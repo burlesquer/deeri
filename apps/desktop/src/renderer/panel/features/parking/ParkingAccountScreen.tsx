@@ -23,7 +23,7 @@ const UNLINK_LABEL = '인증 해제';
 const GUIDE_STEPS = [
   '「브라우저로 로그인」을 누르면 Deeri 전용 Chrome 창이 열립니다.',
   '아이파킹 멤버스에 아이디 · 비밀번호로 로그인합니다. 「자동 로그인」을 꼭 체크합니다.',
-  '로그인을 마치면 Deeri로 돌아와 「로그인 완료」를 누릅니다. Deeri가 창을 닫고 로그인을 확인합니다.',
+  '로그인을 마치면 Deeri로 돌아와 「로그인 완료」를 누릅니다. Deeri가 로그인을 확인합니다.',
 ] as const;
 const DETAILS = [
   '아이디와 비밀번호는 아이파킹 로그인 창에 직접 넣습니다. Deeri는 보지도 저장하지도 않습니다.',
@@ -32,10 +32,10 @@ const DETAILS = [
   'Chrome이 설치돼 있어야 합니다.',
 ] as const;
 const BROWSER_TITLE = 'Chrome 창에서 로그인해 주세요';
-const BROWSER_TEXT = '「자동 로그인」을 체크하고 로그인한 뒤 아래 「로그인 완료」를 눌러 주세요. Deeri가 창을 닫고 로그인을 확인합니다.';
+const BROWSER_TEXT = '「자동 로그인」을 체크하고 로그인한 뒤 아래 「로그인 완료」를 눌러 주세요. Deeri가 로그인을 확인합니다.';
 const FINISH_LABEL = '로그인 완료';
 const CHECKING_TITLE = '로그인을 확인하고 있습니다';
-const CHECKING_TEXT = 'Chrome 창을 닫고, 아이파킹에서 매장과 할인권 현황을 불러옵니다. 30초쯤 걸릴 수 있습니다.';
+const CHECKING_TEXT = '아이파킹에서 매장과 할인권 현황을 불러옵니다. 30초쯤 걸릴 수 있습니다.';
 
 function LoginGuide() {
   return (

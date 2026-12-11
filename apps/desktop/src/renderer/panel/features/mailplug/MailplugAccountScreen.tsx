@@ -23,7 +23,7 @@ const LOGIN_LABEL = '브라우저로 로그인 ↗';
 const GUIDE_STEPS = [
   '「브라우저로 로그인」을 누르면 Deeri 전용 Chrome 창이 열립니다.',
   '아이디 · 비밀번호 · OTP로 로그인합니다. 「로그인 상태 유지」를 꼭 체크합니다.',
-  '근태 화면이 뜨면 Deeri로 돌아와 「로그인 완료」를 누릅니다. Deeri가 창을 닫고 로그인을 확인합니다.',
+  '근태 화면이 뜨면 Deeri로 돌아와 「로그인 완료」를 누릅니다. Deeri가 로그인을 확인합니다.',
 ] as const;
 const DETAILS = [
   '비밀번호와 OTP는 메일플러그 로그인 창에 직접 넣습니다. Deeri는 보지도 저장하지도 않습니다.',
@@ -31,10 +31,10 @@ const DETAILS = [
   'Chrome이 설치돼 있어야 합니다.',
 ] as const;
 const BROWSER_TITLE = 'Chrome 창에서 로그인해 주세요';
-const BROWSER_TEXT = '「로그인 상태 유지」를 체크하고 로그인한 뒤, 근태 화면이 뜨면 아래 「로그인 완료」를 눌러 주세요. Deeri가 창을 닫고 로그인을 확인합니다.';
+const BROWSER_TEXT = '「로그인 상태 유지」를 체크하고 로그인한 뒤, 근태 화면이 뜨면 아래 「로그인 완료」를 눌러 주세요. Deeri가 로그인을 확인합니다.';
 const FINISH_LABEL = '로그인 완료';
 const CHECKING_TITLE = '로그인을 확인하고 있습니다';
-const CHECKING_TEXT = 'Chrome 창을 닫고, 메일플러그에서 내 정보와 연차를 불러옵니다. 잠시만 기다려 주세요.';
+const CHECKING_TEXT = '메일플러그에서 내 정보와 연차를 불러옵니다. 잠시만 기다려 주세요.';
 const SLOW_NOTE = '「로그인 완료」를 누른 뒤 확인이 끝날 때까지 30초쯤 걸릴 수 있습니다.';
 const UNLINK_LABEL = '인증 해제';
 const UNLINK_TITLE = '메일플러그 인증을 해제할까요?';
