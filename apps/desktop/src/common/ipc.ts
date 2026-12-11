@@ -129,6 +129,7 @@ export const IPC = {
   /** 패널 → 메인: 로그인할 브라우저 창을 띄운다 */
   mailplugLogin: 'mailplug:login',
   mailplugLoginCancel: 'mailplug:login-cancel',
+  mailplugLoginFinish: 'mailplug:login-finish',
   mailplugUnlink: 'mailplug:unlink',
   mailplugStatus: 'mailplug:status',
   mailplugDocs: 'mailplug:docs',
@@ -146,6 +147,7 @@ export const IPC = {
   /** 패널 → 메인: 아이파킹에 로그인할 브라우저 창을 띄운다 */
   parkingLogin: 'parking:login',
   parkingLoginCancel: 'parking:login-cancel',
+  parkingLoginFinish: 'parking:login-finish',
   parkingRequestCreate: 'parking:request-create',
   parkingRequestsMine: 'parking:requests-mine',
   parkingRequestCancel: 'parking:request-cancel',

@@ -73,7 +73,7 @@ interface Harness {
   clock: { at: number };
   /** 로그인 창을 닫는다. */
   closeWindow: () => void;
-  window: LoginWindow & { cancel: ReturnType<typeof vi.fn> };
+  window: LoginWindow & { cancel: ReturnType<typeof vi.fn>; finish: ReturnType<typeof vi.fn> };
 }
 
 function harness(): Harness {
@@ -84,6 +84,7 @@ function harness(): Harness {
       closeWindow = resolve;
     }),
     cancel: vi.fn(),
+    finish: vi.fn(),
   };
   const site = {
     core: vi.fn(async () => siteOk(CORE)),
@@ -170,6 +171,33 @@ describe('createMailplugService', () => {
       expect(view.phase).toBe('idle');
       expect(h.window.cancel).toHaveBeenCalled();
       expect(h.site.core).not.toHaveBeenCalled();
+    });
+
+    test('finishing asks the window to close, shows checking at once and confirms when it has closed', async () => {
+      const h = harness();
+      await h.service.login(USER);
+
+      const view = await h.service.finishLogin(USER);
+
+      expect(view.phase).toBe('checking');
+      expect(h.window.finish).toHaveBeenCalledTimes(1);
+      expect(h.site.core).not.toHaveBeenCalled();
+
+      h.closeWindow();
+      await vi.waitFor(async () => expect((await h.service.account(USER)).phase).toBe('idle'));
+      expect(h.site.core).toHaveBeenCalledTimes(1);
+      expect((await h.service.account(USER)).status).toBe('verified');
+    });
+
+    test('finishing twice, or with no window open, does nothing more', async () => {
+      const h = harness();
+      expect((await h.service.finishLogin(USER)).phase).toBe('idle');
+
+      await h.service.login(USER);
+      await h.service.finishLogin(USER);
+      await h.service.finishLogin(USER);
+
+      expect(h.window.finish).toHaveBeenCalledTimes(1);
     });
 
     test('unlinking removes the login and the cached data but keeps the saved line', async () => {

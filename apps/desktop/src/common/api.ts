@@ -245,9 +245,11 @@ export interface DeeriApi {
     /** 메뉴의 느낌표와 잠금에 쓰는 상태. 메일플러그에 묻지 않고 이 PC에 적어 둔 것만 본다. */
     overview(): Promise<Result<MailplugOverview>>;
     account(): Promise<Result<MailplugAccountView>>;
-    /** 로그인할 브라우저 창을 띄운다. 창이 닫히면 로그인을 확인하고 onChanged로 알린다. */
+    /** 로그인할 브라우저 창을 띄운다. 로그인 결과는 onChanged로 알려 온다. */
     login(): Promise<Result<MailplugAccountView>>;
     cancelLogin(): Promise<Result<MailplugAccountView>>;
+    /** 「로그인 완료」: 로그인 창을 닫게 하고 로그인을 확인한다. */
+    finishLogin(): Promise<Result<MailplugAccountView>>;
     /** 인증 해제: 이 PC의 로그인과 불러온 자료를 지운다. */
     unlink(): Promise<Result<MailplugAccountView>>;
     /** 남은 연차와 그 달의 달력. 보관해 둔 자료를 먼저 주고(refreshing), 새로 받으면 onChanged로 알린다. */

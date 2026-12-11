@@ -36,10 +36,12 @@ export interface FormChoice {
 
 /** 사용자가 직접 로그인하는 브라우저 창 */
 export interface LoginWindow {
-  /** 창이 닫히면 풀린다. */
+  /** 창이 닫히면(브라우저가 끝나면) 풀린다. */
   closed: Promise<void>;
-  /** 창을 닫는다. */
+  /** 로그인을 그만둔다: 브라우저를 바로 끝낸다. */
   cancel(): void;
+  /** 로그인을 마쳤다: 로그인 정보가 저장될 시간을 두고 브라우저를 정상 종료한다. 끝나면 closed가 풀린다. */
+  finish(): void;
 }
 
 /**

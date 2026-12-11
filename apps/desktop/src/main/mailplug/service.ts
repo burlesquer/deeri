@@ -63,6 +63,8 @@ export interface MailplugService {
   account(userId: string): Promise<MailplugAccountView>;
   /** 로그인 창을 띄운다. 창이 닫히면 로그인을 확인하고 mailplug:changed로 알린다. */
   login(userId: string): Promise<Result<MailplugAccountView>>;
+  /** 「로그인 완료」: 로그인 창을 닫게 하고 확인 중으로 넘어간다. 창이 닫히면 로그인을 확인한다. */
+  finishLogin(userId: string): Promise<MailplugAccountView>;
   cancelLogin(userId: string): Promise<MailplugAccountView>;
   /** 인증 해제: 이 PC의 로그인과 불러온 자료를 지운다. 저장한 결재선은 남긴다. */
   unlink(userId: string): Promise<Result<MailplugAccountView>>;
@@ -411,6 +413,16 @@ export function createMailplugService({ site, store, onChanged, now = () => new 
       void window.closed.then(() => confirmLogin(userId, turn)).catch(() => undefined);
       onChanged();
       return ok(await account(userId));
+    },
+    async finishLogin(userId) {
+      const state = loginOf(userId);
+      // 창이 떠 있을 때만 받는다(띄우는 중이거나 이미 확인 중이면 그대로 둔다).
+      if (state.phase !== 'browser' || !state.window) return account(userId);
+      // 창은 조금 뒤에 닫힌다. 그동안 다시 누르지 못하게 먼저 확인 중으로 바꾼다.
+      setLogin(userId, { phase: 'checking' });
+      state.window.finish();
+      onChanged();
+      return account(userId);
     },
     async cancelLogin(userId) {
       const { window } = loginOf(userId);

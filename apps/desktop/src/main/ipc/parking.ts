@@ -111,6 +111,9 @@ export function registerParkingIpc(router: IpcRouter, ctx: IpcContext): void {
   router.handle(IPC.parkingLoginCancel, noPayloadSchema, () =>
     asManager(async (user) => ok(await parking.service.cancelLogin(user.id))),
   );
+  router.handle(IPC.parkingLoginFinish, noPayloadSchema, () =>
+    asManager(async (user) => ok(await parking.service.finishLogin(user.id))),
+  );
 
   router.handle(IPC.parkingRequestCreate, parkingRequestCreateSchema, (input) =>
     callAndNotify(() => endpoints.parkingCreateRequest(input)),

@@ -14,6 +14,7 @@ export function createParkingApi({ invoke, subscribe }: ParkingBridge): ParkingA
     account: () => invoke(IPC.parkingAccount),
     login: () => invoke(IPC.parkingLogin),
     cancelLogin: () => invoke(IPC.parkingLoginCancel),
+    finishLogin: () => invoke(IPC.parkingLoginFinish),
     createRequest: (input) => invoke(IPC.parkingRequestCreate, input),
     myRequests: (input) => invoke(IPC.parkingRequestsMine, input),
     cancelRequest: (input) => invoke(IPC.parkingRequestCancel, input),

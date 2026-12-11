@@ -122,6 +122,7 @@ const api: DeeriApi = {
     account: () => invoke(IPC.mailplugAccount),
     login: () => invoke(IPC.mailplugLogin),
     cancelLogin: () => invoke(IPC.mailplugLoginCancel),
+    finishLogin: () => invoke(IPC.mailplugLoginFinish),
     unlink: () => invoke(IPC.mailplugUnlink),
     status: (input) => invoke(IPC.mailplugStatus, input),
     docs: (input) => invoke(IPC.mailplugDocs, input),

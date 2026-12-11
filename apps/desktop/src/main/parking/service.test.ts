@@ -47,7 +47,7 @@ const REQUEST: ParkingRequestDto = {
 
 const APPROVED: ParkingRequestDto = { ...REQUEST, state: 'approved', appliedCarNumber: '12가3456', revoking: true };
 
-function loginWindow(): LoginWindow & { close(): void; cancelled: boolean } {
+function loginWindow(): LoginWindow & { close(): void; cancelled: boolean; finished: number } {
   let release: () => void = () => undefined;
   const window = {
     closed: new Promise<void>((resolve) => {
@@ -56,6 +56,10 @@ function loginWindow(): LoginWindow & { close(): void; cancelled: boolean } {
     cancelled: false,
     cancel() {
       window.cancelled = true;
+    },
+    finished: 0,
+    finish() {
+      window.finished += 1;
     },
     close: () => release(),
   };
@@ -133,6 +137,22 @@ describe('login', () => {
 
     expect((await service.login(USER)).ok).toBe(false);
     expect((await service.account(USER)).phase).toBe('idle');
+  });
+
+  test('finishing asks the window to close once, shows checking at once and confirms when it has closed', async () => {
+    const { service, site, window } = setup();
+    expect((await service.finishLogin(USER)).phase).toBe('idle');
+    await service.login(USER);
+
+    expect((await service.finishLogin(USER)).phase).toBe('checking');
+    await service.finishLogin(USER);
+
+    expect(window.finished).toBe(1);
+    expect(site.status).not.toHaveBeenCalled();
+
+    window.close();
+    await vi.waitFor(async () => expect((await service.account(USER)).phase).toBe('idle'));
+    expect(site.status).toHaveBeenCalledTimes(1);
   });
 
   test('cancelling closes the window and ignores its late result', async () => {

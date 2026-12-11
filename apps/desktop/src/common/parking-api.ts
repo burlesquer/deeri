@@ -23,6 +23,8 @@ export interface ParkingApi {
   /** 로그인 창을 띄운다. 로그인 결과는 onChanged로 알려 온다. */
   login(): Promise<Result<ParkingAccountView>>;
   cancelLogin(): Promise<Result<ParkingAccountView>>;
+  /** 「로그인 완료」: 로그인 창을 닫게 하고 로그인을 확인한다. */
+  finishLogin(): Promise<Result<ParkingAccountView>>;
   createRequest(input: ParkingRequestCreate): Promise<Result<ParkingRequestDto>>;
   /** 내 신청. 받는 순간 처리 결과를 본 것으로 친다. */
   myRequests(input: ParkingMineQuery): Promise<Result<ParkingRequestPage>>;

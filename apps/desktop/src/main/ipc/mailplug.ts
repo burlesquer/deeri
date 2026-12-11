@@ -33,6 +33,7 @@ export function registerMailplugIpc(router: IpcRouter, ctx: IpcContext): void {
   router.handle(IPC.mailplugAccount, noPayloadSchema, () => asUser(async (id) => ok(await mailplug.account(id))));
   router.handle(IPC.mailplugLogin, noPayloadSchema, () => asUser((id) => mailplug.login(id)));
   router.handle(IPC.mailplugLoginCancel, noPayloadSchema, () => asUser(async (id) => ok(await mailplug.cancelLogin(id))));
+  router.handle(IPC.mailplugLoginFinish, noPayloadSchema, () => asUser(async (id) => ok(await mailplug.finishLogin(id))));
   router.handle(IPC.mailplugUnlink, noPayloadSchema, () => asUser((id) => mailplug.unlink(id)));
   router.handle(IPC.mailplugStatus, mailplugStatusQuerySchema, (query) => asUser((id) => mailplug.status(id, query)));
   router.handle(IPC.mailplugDocs, mailplugDocsQuerySchema, (query) => asUser((id) => mailplug.docs(id, query)));

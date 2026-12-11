@@ -21,6 +21,13 @@ const COMMON_ARGS = ['--no-first-run', '--no-default-browser-check'] as const;
 const LAUNCH_ATTEMPTS = 8;
 const LAUNCH_RETRY_MS = 3_000;
 const REMOVE_ATTEMPTS = 6;
+/**
+ * 「로그인 완료」를 누른 뒤 브라우저를 닫기까지 두는 시간. 메일플러그는 로그인 뒤 화면이 뜨고 나서도 한동안
+ * 로그인 정보를 저장한다: 2초 만에 닫으면 「로그인 상태 유지」를 눌렀어도 로그인이 남지 않았고, 10초를 두면 남았다.
+ */
+export const LOGIN_SETTLE_MS = 10_000;
+/** 정상 종료를 부탁하고 이만큼 지나도 살아 있으면 프로세스를 끝낸다. */
+export const QUIT_LIMIT_MS = 15_000;
 
 /** 메일플러그·주차가 쓰는 브라우저: 이 PC에 설치된 Chrome. 없으면 null */
 export function findMailplugBrowser(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string | null {
@@ -52,9 +59,12 @@ export async function launchHeadless(executablePath: string, userDataDir: string
 }
 
 /**
- * 보통 브라우저 창을 로그인 화면으로 띄운다. 로그인을 마친 사용자가 창을 직접 닫으면 그때 로그인을 확인한다.
+ * 보통 브라우저 창을 로그인 화면으로 띄운다. 로그인을 마친 사용자가 Deeri에서 「로그인 완료」를 누르면 finish가
+ * 브라우저를 정상 종료하고, 브라우저가 끝나면 로그인을 확인한다. 창을 닫는 것으로는 알 수 없다: macOS에서는 창을 닫아도
+ * 브라우저가 끝나지 않는다. (사용자가 브라우저를 직접 끝낸 경우에도 closed는 풀린다.)
  * 이 창에는 디버깅 연결을 하나도 달지 않는다: `--remote-debugging-pipe`만 달아도 Chrome이 navigator.webdriver를 켜서
  * 로그인 화면의 사람 확인(Cloudflare)이 사람이 눌러도 실패한다. 그래서 로그인을 마쳤는지 지켜보다 닫아 주지도 못한다.
+ * 닫는 것도 브라우저 안이 아니라 밖에서 한다(운영체제에 종료를 부탁한다): 사이트가 보기에는 사용자가 끈 것과 같다.
  * (주차의 아이파킹 로그인도 이 창을 쓴다)
  */
 export function openLoginWindow(executablePath: string, userDataDir: string, url: string = MAILPLUG_ATTENDANCE_URL): LoginWindow {
@@ -71,10 +81,37 @@ export function openLoginWindow(executablePath: string, userDataDir: string, url
       resolve();
     });
   });
-  return { closed, cancel: () => endTree(child.pid, () => void child.kill()) };
+  let exited = false;
+  void closed.then(() => {
+    exited = true;
+  });
+  const cancel = (): void => endTree(child.pid, () => void child.kill());
+  let finishing = false;
+  const finish = (): void => {
+    if (finishing || exited) return;
+    finishing = true;
+    const quit = setTimeout(() => {
+      if (exited) return;
+      quitGently(child.pid, () => void child.kill());
+      const force = setTimeout(() => !exited && cancel(), QUIT_LIMIT_MS);
+      void closed.then(() => clearTimeout(force));
+    }, LOGIN_SETTLE_MS);
+    void closed.then(() => clearTimeout(quit));
+  };
+  return { closed, cancel, finish };
 }
 
-/** 창을 닫는다. Windows에서는 딸린 프로세스까지 끝내야 프로필 잠금이 풀린다. */
+/**
+ * 브라우저에 정상 종료를 부탁한다: 로그인 정보를 디스크에 쓰고 끝나게 한다(강제로 끝내면 쓰기 전에 꺼질 수 있다).
+ * Windows는 창에 닫기를 보내고(taskkill, /F 없이), 그 밖에서는 SIGTERM을 보낸다.
+ */
+function quitGently(pid: number | undefined, fallback: () => void): void {
+  if (process.platform !== 'win32' || pid === undefined) return fallback();
+  const closer = spawn('taskkill', ['/PID', String(pid)], { stdio: 'ignore', windowsHide: true });
+  closer.once('error', fallback);
+}
+
+/** 브라우저를 바로 끝낸다. Windows에서는 딸린 프로세스까지 끝내야 프로필 잠금이 풀린다. */
 function endTree(pid: number | undefined, fallback: () => void): void {
   if (process.platform !== 'win32' || pid === undefined) return fallback();
   const killer = spawn('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });

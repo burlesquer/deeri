@@ -60,6 +60,8 @@ export interface ParkingService {
   localStatus(userId: string): Promise<ParkingLocalStatus>;
   /** 로그인 창을 띄운다. 창이 닫히면 로그인을 확인하고 parking:changed로 알린다. */
   login(userId: string): Promise<Result<ParkingAccountView>>;
+  /** 「로그인 완료」: 로그인 창을 닫게 하고 확인 중으로 넘어간다. 창이 닫히면 로그인을 확인한다. */
+  finishLogin(userId: string): Promise<ParkingAccountView>;
   cancelLogin(userId: string): Promise<ParkingAccountView>;
   /** 아이파킹에서 현황을 새로 읽어 서버에 올린다. force가 아니면 방금 읽은 것은 다시 읽지 않는다. */
   syncStatus(userId: string, force: boolean): Promise<Result<ParkingStatusDto>>;
@@ -304,6 +306,16 @@ export function createParkingService({ site, store, remote, onChanged, now = () 
       void window.closed.then(() => confirmLogin(userId, turn)).catch(() => undefined);
       onChanged();
       return ok(await account(userId));
+    },
+    async finishLogin(userId) {
+      const state = loginOf(userId);
+      // 창이 떠 있을 때만 받는다(띄우는 중이거나 이미 확인 중이면 그대로 둔다).
+      if (state.phase !== 'browser' || !state.window) return account(userId);
+      // 창은 조금 뒤에 닫힌다. 그동안 다시 누르지 못하게 먼저 확인 중으로 바꾼다.
+      logins.set(userId, { ...state, phase: 'checking' });
+      state.window.finish();
+      onChanged();
+      return account(userId);
     },
     async cancelLogin(userId) {
       const { window } = loginOf(userId);
