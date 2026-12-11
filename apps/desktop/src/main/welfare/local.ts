@@ -65,7 +65,7 @@ export function createWelfareLocal(options: WelfareLocalOptions): WelfareLocal {
 
   const vault = createCredentialVault({ safeStorage, fs, dir });
   const limiter = createVerifyLimiter({ fs, dir, filePath: join(dir, LIMITER_FILE), now: Date.now });
-  // 설치된 Edge/Chrome을 쓴다. 작업마다 새 프로필 폴더를 만들고 끝나면 지운다.
+  // 설치된 Chrome을 쓴다. 작업마다 새 프로필 폴더를 만들고 끝나면 지운다.
   const collector = createCollector({ driver: options.driver, userDataRoot: join(dir, BROWSER_PROFILES_DIR) });
 
   const api: CollectApi = {

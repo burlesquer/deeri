@@ -103,5 +103,5 @@ bash site/deploy.sh
 
 - Windows 설치 파일에는 코드 서명 없음(SmartScreen 경고). macOS는 Developer ID 서명과 Apple 공증을 거침.
 - macOS는 애플 실리콘(M1 이후)만 지원. 릴리스 전에 GitHub의 Mac에서 띄워 보지만, Gatekeeper 확인 창과 앱 안 업데이트는 실제 Mac에서 확인한 적 없음.
-- 복리후생비, 메일플러그, 주차는 PC에 설치된 Chrome 또는 Edge를 사용.
+- 복리후생비, 메일플러그, 주차는 PC에 설치된 Chrome을 사용.
 - 설치본과 개발 실행(`npm run dev`)은 같은 프로필 폴더를 사용. 개발 PC에서 설치본을 실행하면 개발 서버의 로그인이 풀림.

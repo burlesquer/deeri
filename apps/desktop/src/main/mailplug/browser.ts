@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { browserCandidates, firstExisting } from '@deeri/welfare-collector';
+import { findBrowser } from '@deeri/welfare-collector';
 import puppeteer, { type Browser } from 'puppeteer-core';
 import { MAILPLUG_ATTENDANCE_URL } from '../../common/mailplug';
 import { logError } from '../log';
@@ -22,13 +22,9 @@ const LAUNCH_ATTEMPTS = 8;
 const LAUNCH_RETRY_MS = 3_000;
 const REMOVE_ATTEMPTS = 6;
 
-/** 로그인 창은 Chrome을 먼저 찾는다(메일플러그의 사람 확인이 가장 잘 통과한다). 없으면 Edge */
+/** 메일플러그·주차가 쓰는 브라우저: 이 PC에 설치된 Chrome. 없으면 null */
 export function findMailplugBrowser(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string | null {
-  const candidates = browserCandidates(env, platform);
-  // 실행 파일 이름만 본다: 사용자 폴더 이름에 같은 글자가 들어 있어도 순서가 바뀌지 않는다.
-  const isChrome = (path: string): boolean => /chrom[^\\/]*$/i.test(path);
-  const chromeFirst = [...candidates.filter(isChrome), ...candidates.filter((path) => !isChrome(path))];
-  return firstExisting(chromeFirst, existsSync);
+  return findBrowser(env, platform);
 }
 
 export const profileDir = (root: string, userId: string): string => join(root, `profile-${userFileKey(userId)}`);

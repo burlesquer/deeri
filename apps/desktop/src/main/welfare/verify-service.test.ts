@@ -205,7 +205,7 @@ describe('createVerifyService', () => {
 
     expect(limiter.recordFailure).not.toHaveBeenCalled();
     expect(api.reportFailure).toHaveBeenCalledWith({ reason: 'BROWSER_NOT_FOUND', detail: 'detail' });
-    expect(service.stateOf('u1').lastFailure?.message).toBe('Chrome 또는 Edge가 설치되어 있어야 합니다.');
+    expect(service.stateOf('u1').lastFailure?.message).toBe('Chrome이 설치되어 있어야 합니다.');
   });
 
   it('clears the previous failure when a new verify starts', async () => {

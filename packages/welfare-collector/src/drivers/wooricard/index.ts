@@ -41,7 +41,7 @@ export interface WooricardTestOverrides {
 }
 
 export interface WooricardDriverOptions {
-  /** 직접 지정한 브라우저. 없으면 이 PC에 설치된 Edge/Chrome을 찾는다. */
+  /** 직접 지정한 브라우저. 없으면 이 PC에 설치된 Chrome을 찾는다. */
   browserPath?: string | undefined;
   /** 이 아래에 작업마다 새 프로필 폴더를 만들고, 끝나면 지운다. */
   userDataRoot: string;

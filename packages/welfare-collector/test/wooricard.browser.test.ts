@@ -12,7 +12,7 @@ import { openSession } from '../src/drivers/wooricard/session.js';
 import { startMockSite, type MockSite } from './helpers/mockSite.js';
 
 /**
- * 이 PC에 설치된 브라우저(Edge/Chrome)로 로컬 모의 사이트(test/helpers/mockSite.ts)를 상대로 돌려 보는 테스트.
+ * 이 PC에 설치된 Chrome으로 로컬 모의 사이트(test/helpers/mockSite.ts)를 상대로 돌려 보는 테스트.
  * 우리카드 실제 사이트에는 접속하지 않는다. 브라우저가 없으면 통째로 건너뛴다.
  */
 

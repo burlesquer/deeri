@@ -93,7 +93,7 @@ describe('verifyFailureMessage', () => {
   it('has a Korean message for every other reason', () => {
     expect(verifyFailureMessage('CARD_NOT_FOUND', 0)).toContain('끝 4자리');
     expect(verifyFailureMessage('SITE_ERROR', 0)).toContain('우리카드');
-    expect(verifyFailureMessage('BROWSER_NOT_FOUND', 0)).toBe('Chrome 또는 Edge가 설치되어 있어야 합니다.');
+    expect(verifyFailureMessage('BROWSER_NOT_FOUND', 0)).toBe('Chrome이 설치되어 있어야 합니다.');
   });
 });
 

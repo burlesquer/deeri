@@ -1,7 +1,7 @@
 /**
  * @deeri/welfare-collector — Deeri 데스크톱 앱 안에서 도는 우리카드 수집기.
  *
- * 사용자의 PC에서, 사용자 본인의 계정으로, 그 PC에 설치된 Chrome/Edge를 써서
+ * 사용자의 PC에서, 사용자 본인의 계정으로, 그 PC에 설치된 Chrome을 써서
  * 법인카드 이용내역을 읽는다. 아이디·비밀번호는 이 PC 밖으로 나가지 않는다.
  */
 import { createCollectorWithInternals, type Collector, type CollectorOptions } from './collector.js';

@@ -52,7 +52,7 @@ const LOGIN_FAILED_MESSAGE = '아이디 또는 비밀번호가 맞지 않습니�
 const FAILURE_MESSAGES: Readonly<Record<Exclude<WelfareVerifyFailure, 'LOGIN_FAILED'>, string>> = {
   CARD_NOT_FOUND: '카드번호 끝 4자리와 맞는 카드를 찾지 못했습니다. 카드번호를 확인해 주세요.',
   SITE_ERROR: '우리카드 사이트에서 확인하지 못했습니다. 잠시 뒤에 다시 시도해 주세요.',
-  BROWSER_NOT_FOUND: 'Chrome 또는 Edge가 설치되어 있어야 합니다.',
+  BROWSER_NOT_FOUND: 'Chrome이 설치되어 있어야 합니다.',
 };
 
 /**
@@ -82,7 +82,7 @@ export const FAILURE_REASON_LABELS: Readonly<Record<WelfareVerifyFailure, string
   LOGIN_FAILED: '로그인 실패',
   CARD_NOT_FOUND: '카드를 찾지 못함',
   SITE_ERROR: '우리카드 사이트 오류',
-  BROWSER_NOT_FOUND: 'Chrome/Edge 없음',
+  BROWSER_NOT_FOUND: 'Chrome 없음',
 };
 
 /** 서버 계정 상태에 이 PC의 상태를 덧씌운다. 서버가 주는 verifying과 lastFailure는 쓰지 않는다. */

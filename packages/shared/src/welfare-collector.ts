@@ -19,7 +19,7 @@ export type CollectorCredentials = z.infer<typeof collectorCredentialsSchema>;
  * LOGIN_FAILED: 아이디/비밀번호가 틀렸다(우리카드에 실패 횟수가 쌓인다. 절대 자동으로 다시 시도하지 않는다)
  * CARD_NOT_FOUND: 끝 4자리 카드가 없다
  * SITE_ERROR: 그 밖의 모든 것(시간 초과, 화면 구조 변경, 세션 만료 등)
- * BROWSER_NOT_FOUND: 이 PC에서 쓸 Chrome/Edge를 찾지 못했다(로그인 시도 전)
+ * BROWSER_NOT_FOUND: 이 PC에서 쓸 Chrome을 찾지 못했다(로그인 시도 전)
  */
 export const COLLECTOR_FAILURE_REASONS = ['LOGIN_FAILED', 'CARD_NOT_FOUND', 'SITE_ERROR', 'BROWSER_NOT_FOUND'] as const;
 export type CollectorFailureReason = (typeof COLLECTOR_FAILURE_REASONS)[number];

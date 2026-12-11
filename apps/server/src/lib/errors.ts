@@ -61,7 +61,7 @@ export const ERROR_SPECS: Readonly<Record<ErrorCode, ErrorSpec>> = {
   },
   WELFARE_BROWSER_NOT_FOUND: {
     status: 400,
-    message: '이 PC에서 Chrome 또는 Edge를 찾지 못했습니다.',
+    message: '이 PC에서 Chrome을 찾지 못했습니다.',
   },
   WELFARE_UPLOAD_REJECTED: { status: 400, message: '올린 수집 결과가 올바르지 않습니다.' },
   WELFARE_CAPTURE_NOT_FOUND: { status: 404, message: '그 달의 캡처가 없습니다.' },

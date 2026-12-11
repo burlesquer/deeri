@@ -17,7 +17,7 @@ files:
   - out/**
   - package.json
   # node_modules는 적지 않아도 electron-builder가 package.json의 dependencies(운영 의존성)를 넣는다.
-  # 메인 프로세스가 실행 중에 require하는 puppeteer-core(우리카드 수집기가 설치된 Edge/Chrome을 띄운다)와
+  # 메인 프로세스가 실행 중에 require하는 puppeteer-core(우리카드 수집기가 설치된 Chrome을 띄운다)와
   # 그 하위 의존성이 여기에 해당한다. `files`에 `!node_modules` 같은 제외를 추가하지 말 것.
   # (@deeri/shared, @deeri/welfare-collector는 out/main에 번들되어 있다.)
   # 메인 프로세스가 실행 중에 읽는 아이콘 (out/main/index.js가 ../../resources/icons를 가리킨다)

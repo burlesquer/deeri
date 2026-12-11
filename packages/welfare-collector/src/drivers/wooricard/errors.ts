@@ -19,10 +19,10 @@ export class CardNotFoundError extends Error {
   }
 }
 
-/** 이 PC에서 쓸 Chrome/Edge가 없다. 로그인은 시도하지 않았다. */
+/** 이 PC에서 쓸 Chrome이 없다. 로그인은 시도하지 않았다. */
 export class BrowserNotFoundError extends Error {
   constructor() {
-    super('no Chrome or Edge installation found on this PC');
+    super('no Chrome installation found on this PC');
     this.name = 'BrowserNotFoundError';
   }
 }

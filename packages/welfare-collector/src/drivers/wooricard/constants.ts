@@ -17,7 +17,6 @@ export const USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36';
 export const ACCEPT_LANGUAGE = 'ko-KR,ko;q=0.9';
 export const VIEWPORT = { width: 1920, height: 1080 } as const;
-/** Chrome과 Edge(둘 다 Chromium)에서 똑같이 통하는 실행 인자만 쓴다. */
 export const LAUNCH_ARGS: readonly string[] = [
   '--no-first-run',
   '--no-default-browser-check',

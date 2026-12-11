@@ -35,7 +35,7 @@ export interface Session {
 }
 
 export interface SessionOptions {
-  /** 이 PC에 설치된 Chrome/Edge 실행 파일 */
+  /** 이 PC에 설치된 Chrome 실행 파일 */
   executablePath: string;
   /** 이 작업만 쓰는 빈 프로필 폴더. 지우는 것은 만든 쪽의 몫이다. */
   userDataDir: string;
@@ -266,7 +266,7 @@ function createSession(browser: Browser, page: Page, cdp: CDPSession, sleep: Sle
 /** 새 브라우저를 띄우고 우리카드용으로 준비된 탭 하나를 돌려준다. */
 export async function openSession(options: SessionOptions): Promise<Session> {
   const browser = await puppeteer.launch({
-    // puppeteer 22의 true는 새 헤드리스 모드(--headless=new)다. Chrome과 Edge 모두 지원한다.
+    // puppeteer 22의 true는 새 헤드리스 모드(--headless=new)다.
     headless: true,
     executablePath: options.executablePath,
     userDataDir: options.userDataDir,

@@ -66,7 +66,7 @@ describe('lastErrorText', () => {
     expect(lastErrorText({ reason: 'LOGIN_FAILED', at })).toBe('로그인 실패 (2026.12.09 10:30)');
     expect(lastErrorText({ reason: 'CARD_NOT_FOUND', at })).toContain('카드를 찾지 못함');
     expect(lastErrorText({ reason: 'SITE_ERROR', at })).toContain('우리카드 사이트 오류');
-    expect(lastErrorText({ reason: 'BROWSER_NOT_FOUND', at })).toContain('Chrome/Edge 없음');
+    expect(lastErrorText({ reason: 'BROWSER_NOT_FOUND', at })).toContain('Chrome 없음');
   });
 
   it('is empty when the last collection succeeded', () => {

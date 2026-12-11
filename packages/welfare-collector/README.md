@@ -4,7 +4,7 @@
 
 - 서버에서 돌지 않는다. HTTP 서버도, 포트도, 토큰도 없다. 함수를 직접 부른다.
 - 우리카드 아이디·비밀번호는 **그 PC 밖으로 나가지 않는다.** 앱은 수집한 결과(내역, 캡처)만 서버에 올린다.
-- 브라우저를 내려받지 않는다. **PC에 이미 설치된 Edge 또는 Chrome**을 화면 없이(headless) 띄워 쓴다.
+- 브라우저를 내려받지 않는다. **PC에 이미 설치된 Chrome**을 화면 없이(headless) 띄워 쓴다.
 - 작업은 한 번에 하나씩, 들어온 순서대로 돈다(같은 PC에서 우리카드에 동시에 두 번 로그인하지 않게).
 
 주고받는 값의 모양은 `packages/shared/src/welfare-collector.ts`에 있다.
@@ -54,7 +54,7 @@ await collector.dispose(); // 앱을 닫을 때
 | --- | --- |
 | `LOGIN_FAILED` | 로그인 버튼을 누른 뒤에도 로그인 화면(화면 번호 `H2BMM201S01` + 로그인 폼)에 남아 있다. 우리카드에 실패 횟수가 쌓였다. **수집기는 절대 다시 시도하지 않는다.** |
 | `CARD_NOT_FOUND` | 카드번호가 그 4자리로 **끝나는** 카드가 화면에 없다(또는 둘 이상이라 고를 수 없다). |
-| `BROWSER_NOT_FOUND` | 이 PC에서 Edge/Chrome을 찾지 못했다. 로그인은 시도하지 않았다. |
+| `BROWSER_NOT_FOUND` | 이 PC에서 Chrome을 찾지 못했다. 로그인은 시도하지 않았다. |
 | `SITE_ERROR` | 그 밖의 전부: 시간 초과, 화면 구조 변경, 세션 만료, 선택한 카드를 확인하지 못함, 그리드 없음, 수집기 종료 등 |
 
 `detail`은 로그용 영어 문구이고, 내보내기 직전에 아이디·비밀번호·카드 끝자리를 한 번 더 가린다.
@@ -65,9 +65,9 @@ await collector.dispose(); // 앱을 닫을 때
 
 | | 찾는 곳 |
 | --- | --- |
-| Windows | `%ProgramFiles%`, `%ProgramFiles(x86)%`, `%LOCALAPPDATA%` 아래의 `Microsoft\Edge\Application\msedge.exe`, 그다음 같은 세 곳의 `Google\Chrome\Application\chrome.exe` |
-| macOS | `/Applications`와 `~/Applications`의 Microsoft Edge, 그다음 Google Chrome |
-| Linux | `microsoft-edge(-stable)`, `google-chrome(-stable)`, `chromium(-browser)`의 표준 설치 경로 |
+| Windows | `%ProgramFiles%`, `%ProgramFiles(x86)%`, `%LOCALAPPDATA%` 아래의 `Google\Chrome\Application\chrome.exe` |
+| macOS | `/Applications`와 `~/Applications`의 Google Chrome |
+| Linux | `google-chrome(-stable)`, `chromium(-browser)`의 표준 설치 경로 |
 
 Edge와 Chrome 모두 Chromium이라 같은 실행 인자·같은 헤드리스 모드(`--headless=new`)로 띄운다. Windows에는 Edge가 기본으로 들어 있어 대부분 따로 설치할 것이 없다.
 
@@ -98,7 +98,7 @@ npm run test -w @deeri/welfare-collector
 ```
 
 - 대부분의 테스트는 네트워크도 브라우저도 쓰지 않는다(브라우저 경로 후보, 프로필 폴더, 대기열, 수집기, 로그인 흐름의 순서·횟수, 가짜 드라이버, 날짜·파싱·카드 매칭·키패드 라벨 같은 순수 함수).
-- `test/wooricard.browser.test.ts`는 PC에 Edge/Chrome이 있을 때만 돈다. `test/helpers/mockSite.ts`가 띄우는 **로컬 모의 사이트**를 상대로 로그인·키패드·카드 선택·조회·캡처·정리를 끝까지 돌려 본다. 브라우저가 없으면 건너뛴다.
+- `test/wooricard.browser.test.ts`는 PC에 Chrome이 있을 때만 돈다. `test/helpers/mockSite.ts`가 띄우는 **로컬 모의 사이트**를 상대로 로그인·키패드·카드 선택·조회·캡처·정리를 끝까지 돌려 본다. 브라우저가 없으면 건너뛴다.
 - **자동 테스트는 실제 우리카드 사이트에 접속하지 않는다.** 모의 사이트의 카드 목록(`#tb_H2BIM204P03`, `a.H2BIM204P03info`, `span#cardNo`)은 실제 화면 구조를 따랐지만, 나머지는 예전 프로그램의 코드에서 읽어 낸 모양이다.
 
 ## 구조
@@ -107,7 +107,7 @@ npm run test -w @deeri/welfare-collector
 src/
   index.ts           공개 API (createCollector, findBrowser)
   collector.ts       작업 대기열에 태우고, 어떤 식으로 끝나든 결과로 바꿔 준다
-  browser.ts         설치된 Edge/Chrome 찾기
+  browser.ts         설치된 Chrome 찾기
   lib/               직렬 대기열, 비밀 값 가리기
   drivers/
     driver.ts        Driver 인터페이스

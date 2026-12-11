@@ -22,7 +22,7 @@ const MAX_DETAIL_LENGTH = 300;
 export interface CollectorOptions {
   /** 기본 'wooricard'. 'fake'는 브라우저도 네트워크도 쓰지 않는 개발·테스트용이다. */
   driver?: 'wooricard' | 'fake';
-  /** 직접 지정한 브라우저 실행 파일. 없으면 이 PC의 Edge/Chrome을 찾는다. */
+  /** 직접 지정한 브라우저 실행 파일. 없으면 이 PC의 Chrome을 찾는다. */
   browserPath?: string;
   /** 이 아래에 작업마다 새 프로필 폴더를 만들고, 작업이 끝나면 지운다. */
   userDataRoot: string;
