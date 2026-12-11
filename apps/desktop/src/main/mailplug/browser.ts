@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { findBrowser } from '@deeri/welfare-collector';
 import puppeteer, { type Browser } from 'puppeteer-core';
@@ -27,6 +27,30 @@ const REMOVE_ATTEMPTS = 6;
  * 쿠키를 잠그므로, 같은 프로필을 열어도 로그인 쿠키를 읽지 못해 로그인이 안 된 것으로 보인다(macOS에서 그랬다).
  */
 const MOCK_KEY_STORE_ARGS = ['--use-mock-keychain', '--password-store=basic'];
+/**
+ * 로그인 창을 정상 종료로 닫기 시작한 뒤에 쓴 프로필이라는 표시. macOS에서 이 표시가 없는 프로필은 예전 방식(SIGTERM)으로
+ * 닫힌 적이 있어 localStorage 파일이 깨져 있을 수 있다: 깨진 뒤로는 새로 로그인해도 Chrome이 읽지 못한다.
+ */
+const CLEAN_QUIT_MARK = 'deeri-clean-quit';
+
+/**
+ * 로그인 창을 띄우기 전에 프로필 폴더를 마련한다. macOS에서 표시가 없는 예전 프로필은 한 번 지우고 새로 만든다
+ * (로그인 창에서 곧 다시 로그인하므로 잃는 것은 그 프로필에 남아 있던 로그인뿐이다). 지우지 못하면 있는 프로필을 그대로 쓴다.
+ */
+export function prepareLoginProfile(userDataDir: string, platform: NodeJS.Platform = process.platform): void {
+  const mark = join(userDataDir, CLEAN_QUIT_MARK);
+  if (platform === 'darwin' && existsSync(userDataDir) && !existsSync(mark)) {
+    try {
+      rmSync(userDataDir, { recursive: true, force: true });
+    } catch (error) {
+      logError(SCOPE, error instanceof Error ? error.name : 'reset failed');
+      return;
+    }
+  }
+  mkdirSync(userDataDir, { recursive: true });
+  if (platform === 'darwin' && !existsSync(mark)) writeFileSync(mark, '');
+}
+
 /**
  * 「로그인 완료」를 누른 뒤 브라우저를 닫기까지 두는 시간. 메일플러그는 로그인 뒤 화면이 뜨고 나서도 한동안
  * 로그인 정보를 저장한다: 2초 만에 닫으면 「로그인 상태 유지」를 눌렀어도 로그인이 남지 않았고, 10초를 두면 남았다.
@@ -75,7 +99,7 @@ export async function launchHeadless(executablePath: string, userDataDir: string
  * (주차의 아이파킹 로그인도 이 창을 쓴다)
  */
 export function openLoginWindow(executablePath: string, userDataDir: string, url: string = MAILPLUG_ATTENDANCE_URL): LoginWindow {
-  mkdirSync(userDataDir, { recursive: true });
+  prepareLoginProfile(userDataDir);
   // 열 주소는 여기 적힌 하나뿐이다. 로그인 주소가 아니라 근태 화면을 연다: 로그인이 안 돼 있으면 메일플러그가 로그인 화면으로 보내고,
   // 이미 돼 있으면 근태 화면이 바로 뜬다. (로그인된 채 로그인 주소를 열면 로그인 화면에 머문다.)
   // 창을 닫으면 프로세스도 끝나야 한다: 뒤에 남으면 창이 닫힌 것을 알 수 없고 프로필도 잠긴 채다.
@@ -110,13 +134,31 @@ export function openLoginWindow(executablePath: string, userDataDir: string, url
 
 /**
  * 브라우저에 정상 종료를 부탁한다: 로그인 정보를 디스크에 쓰고 끝나게 한다(강제로 끝내면 쓰기 전에 꺼질 수 있다).
- * Windows는 창에 닫기를 보내고(taskkill, /F 없이), 그 밖에서는 SIGTERM을 보낸다.
+ * Windows는 창에 닫기를 보낸다(taskkill, /F 없이). macOS는 앱 종료를 부탁한다(메뉴의 「종료」와 같다): SIGTERM을 보내면
+ * Chrome이 수십 ms 만에 꺼지면서 쓰던 것을 마치지 못해, 쿠키가 남지 않거나 localStorage 파일이 깨졌다.
+ * 그 밖에서는 SIGTERM을 보낸다.
  */
 function quitGently(pid: number | undefined, fallback: () => void): void {
-  if (process.platform !== 'win32' || pid === undefined) return fallback();
-  const closer = spawn('taskkill', ['/PID', String(pid)], { stdio: 'ignore', windowsHide: true });
-  closer.once('error', fallback);
+  if (pid === undefined) return fallback();
+  if (process.platform === 'win32') {
+    const closer = spawn('taskkill', ['/PID', String(pid)], { stdio: 'ignore', windowsHide: true });
+    closer.once('error', fallback);
+    return;
+  }
+  if (process.platform !== 'darwin') return fallback();
+  // 같은 Chrome이 사용자의 평소 창으로도 떠 있을 수 있어, 앱 이름이 아니라 이 프로세스 번호로 부탁한다.
+  const asker = spawn('osascript', ['-l', 'JavaScript', '-e', MAC_QUIT_SCRIPT, String(pid)], { stdio: 'ignore' });
+  asker.once('error', fallback);
+  asker.once('exit', (code) => code !== 0 && fallback());
 }
+
+/** 프로세스 번호로 앱을 찾아 종료를 부탁한다. 못 찾았거나 부탁하지 못했으면 실패로 끝난다. */
+const MAC_QUIT_SCRIPT = `
+ObjC.import('AppKit');
+function run(argv) {
+  const app = $.NSRunningApplication.runningApplicationWithProcessIdentifier(Number(argv[0]));
+  if (app.isNil() || !app.terminate) throw new Error('not asked');
+}`;
 
 /** 브라우저를 바로 끝낸다. Windows에서는 딸린 프로세스까지 끝내야 프로필 잠금이 풀린다. */
 function endTree(pid: number | undefined, fallback: () => void): void {
