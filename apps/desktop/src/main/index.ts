@@ -270,7 +270,11 @@ function start(): void {
   let collectorClosed = false;
   // 업데이트 설치는 설치 프로그램이 이미 돌면서 앱이 꺼지기를 기다린다. 종료를 미루지 않고, 브라우저만 닫으라고 시켜 둔다.
   // (electron-updater가 quitAndInstall에서 Electron의 autoUpdater로 이 이벤트를 낸다.)
+  // macOS에서는 이때 Electron이 창을 모두 닫은 뒤에야 앱을 끈다(before-quit은 그다음에 온다).
+  // 창이 닫히기를 막아 둔 채면 앱이 꺼지지 않아 업데이트가 설치되지 않으므로, 여기서 먼저 풀어 준다.
   nativeUpdater.on('before-quit-for-update', () => {
+    pet.allowClose();
+    panel.allowClose();
     collectorClosed = true;
     void local.dispose();
     void mailplug.dispose();

@@ -31,7 +31,8 @@ sleep 40
 after="$(version_of "$target")"
 echo "--- update-selftest.log"; cat "$log"
 echo "[update-selftest] 끝난 뒤 버전: $after (${waited}초 뒤 판정)" | tee "$out/update-selftest-result.txt"
-pgrep -fl "Deeri.app/Contents/MacOS/Deeri" || echo "[update-selftest] 다시 켜진 앱 없음"
+pgrep -fl "Deeri.app/Contents/MacOS/Deeri" | sed "s/^/[update-selftest] 실행 중: /" || true
+pgrep -f "Deeri.app/Contents/MacOS/Deeri" > /dev/null || echo "[update-selftest] 실행 중인 앱 없음"
 pkill -9 -f "Deeri.app/Contents" 2>/dev/null || true
 
 if [ "$after" = "0.0.1" ] || [ "$after" = "?" ]; then

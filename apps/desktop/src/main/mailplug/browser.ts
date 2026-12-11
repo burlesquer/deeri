@@ -22,6 +22,12 @@ const LAUNCH_ATTEMPTS = 8;
 const LAUNCH_RETRY_MS = 3_000;
 const REMOVE_ATTEMPTS = 6;
 /**
+ * puppeteer가 기본으로 붙이는 인자 가운데 빼는 것. 이 둘이 붙으면 보이지 않는 브라우저가 쿠키를 푸는 열쇠를
+ * 운영체제의 보관함(macOS 키체인)이 아니라 가짜 보관함에서 찾는다. 로그인 창은 보통 Chrome이라 진짜 보관함의 열쇠로
+ * 쿠키를 잠그므로, 같은 프로필을 열어도 로그인 쿠키를 읽지 못해 로그인이 안 된 것으로 보인다(macOS에서 그랬다).
+ */
+const MOCK_KEY_STORE_ARGS = ['--use-mock-keychain', '--password-store=basic'];
+/**
  * 「로그인 완료」를 누른 뒤 브라우저를 닫기까지 두는 시간. 메일플러그는 로그인 뒤 화면이 뜨고 나서도 한동안
  * 로그인 정보를 저장한다: 2초 만에 닫으면 「로그인 상태 유지」를 눌렀어도 로그인이 남지 않았고, 10초를 두면 남았다.
  */
@@ -45,6 +51,7 @@ export async function launchHeadless(executablePath: string, userDataDir: string
         executablePath,
         userDataDir,
         headless: true,
+        ignoreDefaultArgs: MOCK_KEY_STORE_ARGS,
         // 디버깅 포트를 열지 않고 파이프로만 붙는다: 이 PC의 다른 프로세스가 로그인된 브라우저에 붙지 못한다.
         pipe: true,
         defaultViewport: VIEWPORT,
