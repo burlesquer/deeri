@@ -196,6 +196,15 @@ function start(): void {
   });
   const parking = { service: parkingService, changed: parkingChanged };
 
+  // 릴리스 전 확인용: DEERI_UPDATE_SELFTEST를 주면 새 버전을 찾는 즉시 스스로 업데이트하고, 과정을 표준 출력에 적는다.
+  // (scripts/update-selftest-mac.sh가 옛 버전 번호로 만든 앱을 띄워 실제 업데이트를 끝까지 시켜 본다.)
+  const updateSelfTest = Boolean(process.env['DEERI_UPDATE_SELFTEST']);
+  if (updateSelfTest) {
+    const line = (level: string) => (message: unknown): void => {
+      process.stdout.write(`[updater:${level}] ${message instanceof Error ? `${message.name}: ${message.message}` : String(message)}\n`);
+    };
+    autoUpdater.logger = { info: line('info'), warn: line('warn'), error: line('error'), debug: line('debug') };
+  }
   const update = createAppUpdate({
     updater: autoUpdater,
     platform: process.platform,
@@ -206,10 +215,15 @@ function start(): void {
     onChange: (state) => {
       broadcast(pet, panel, IPC.updateChanged, state);
       tray?.refresh();
+      if (updateSelfTest) process.stdout.write(`[update-selftest] phase=${state.phase} version=${state.version ?? '-'}\n`);
     },
     // 새 버전을 처음 알았을 때 업데이트 화면을 띄운다. 그 뒤로는 트레이 메뉴에서 연다.
     // 패널을 쓰고 있는 중이면 끼어들지 않는다(쓰던 화면과 입력이 사라진다). 트레이 메뉴에는 표시된다.
     onAvailable: () => {
+      if (updateSelfTest) {
+        void update.start();
+        return;
+      }
       const open = panel.current();
       if (!open || open.isDestroyed() || !open.isVisible()) panel.open('update');
     },

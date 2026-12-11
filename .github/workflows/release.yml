@@ -19,6 +19,10 @@ on:
         description: 올리기까지 한다 (끄면 만들고 띄워 보기만)
         type: boolean
         default: true
+      update_test:
+        description: macOS 앱 안 업데이트를 시험한다 (옛 버전 번호로 만들어 최신 버전으로 올라가는지 본다. 올리지 않음)
+        type: boolean
+        default: false
 
 permissions:
   id-token: write
@@ -107,6 +111,10 @@ jobs:
             echo "APPLE_API_KEY=$RUNNER_TEMP/apple-api-key.p8" >> "$GITHUB_ENV"
           fi
 
+      - name: 업데이트 시험용으로 버전을 낮춘다
+        if: inputs.update_test
+        run: npm version 0.0.1 -w @deeri/desktop --no-git-tag-version
+
       - name: 설치본 만들기
         env:
           CSC_LINK: ${{ runner.os == 'macOS' && secrets.CSC_LINK || '' }}
@@ -124,6 +132,11 @@ jobs:
         timeout-minutes: 5
         run: bash apps/desktop/scripts/smoke-mac.sh
 
+      - name: macOS 앱 안 업데이트 시험
+        if: runner.os == 'macOS' && inputs.update_test
+        timeout-minutes: 8
+        run: bash apps/desktop/scripts/update-selftest-mac.sh
+
       - name: 띄워 본 결과 보관
         if: always() && runner.os == 'macOS'
         uses: actions/upload-artifact@v4
@@ -133,5 +146,5 @@ jobs:
           if-no-files-found: ignore
 
       - name: 설치본 올리기
-        if: github.event_name == 'push' || inputs.upload
+        if: github.event_name == 'push' || (inputs.upload && !inputs.update_test)
         run: npm run release -w @deeri/desktop -- --upload-only
