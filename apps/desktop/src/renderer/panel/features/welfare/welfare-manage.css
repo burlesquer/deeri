@@ -1,0 +1,286 @@
+/* 복리후생비: 알림, 계정, 다운로드, 관리자 설정. 공통 조각(카드, 목록, 이름–값 줄)은 welfare.css에 있다. */
+
+/* ---------- 알림 ---------- */
+.alarm-list {
+  border: var(--border);
+}
+
+.alarm {
+  padding: var(--space-3);
+}
+
+.alarm + .alarm {
+  border-top: var(--border);
+}
+
+/* ---------- 계정 ---------- */
+.verify-progress {
+  height: 16px;
+  overflow: hidden;
+  border: var(--border);
+}
+
+/* 검은 칸이 네 걸음에 한 바퀴씩 뚝뚝 지나간다. */
+.verify-progress-bar {
+  display: block;
+  width: 25%;
+  height: 100%;
+  background: var(--ink);
+  animation: verify-march 1.6s steps(4, jump-none) infinite;
+}
+
+@keyframes verify-march {
+  100% {
+    transform: translateX(300%);
+  }
+}
+
+/* ---------- 다운로드 ---------- */
+.download-name {
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+/* 팀원별 서명 상태: 닉네임 – 상태. 장부를 막고 있는 사람은 색이 아니라 밑줄로 구분한다. */
+.ledger-state {
+  flex: none;
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+}
+
+.ledger-state[data-blocking] {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---------- 관리자 설정: 팀원 관리 ---------- */
+.admin-members {
+  --member-row-height: 52px;
+  border: var(--border);
+}
+
+.admin-members[data-paged] {
+  box-sizing: border-box;
+  min-height: calc(var(--page-rows) * var(--member-row-height) + (var(--page-rows) + 1) * var(--border-width));
+}
+
+.admin-members-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.admin-member {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  height: var(--member-row-height);
+  padding: var(--space-1) var(--space-3);
+}
+
+.admin-member + .admin-member {
+  border-top: var(--border);
+}
+
+.admin-balance {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.admin-balance-input {
+  flex: none;
+  width: 104px;
+  height: var(--control-height-small);
+  padding: 0 var(--space-2);
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+  text-align: right;
+}
+
+/* ---------- 관리자 설정: 토큰 관리 ---------- */
+.channel-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-bottom: var(--space-1);
+  border-bottom: var(--border);
+  font-size: var(--text-body);
+}
+
+/* 제목 줄 오른쪽: 지금 쓰는 봇과, 토큰을 넣는 동안에만 보이는 닫는 ✕ */
+.channel-title-side {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* ✕의 딱딱한 그림자 자리 */
+.channel-title-side[data-editing] {
+  padding: 0 3px 3px 0;
+}
+
+.channel-mode {
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+}
+
+/* ---------- 관리자 설정: 수집 상태 ---------- */
+.collect-members {
+  --member-row-height: 68px;
+  border: var(--border);
+}
+
+.collect-members[data-paged] {
+  box-sizing: border-box;
+  min-height: calc(var(--page-rows) * var(--member-row-height) + (var(--page-rows) + 1) * var(--border-width));
+}
+
+.collect-member {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  height: var(--member-row-height);
+  padding: var(--space-1) var(--space-3);
+}
+
+.collect-member + .collect-member {
+  border-top: var(--border);
+}
+
+/* 오른쪽: 마지막 수집 / (있으면) 오류 / 지난달 캡처. 줄 높이가 고정이라 넘치는 글자는 줄인다. */
+.collect-detail {
+  flex: none;
+  width: 58%;
+  min-width: 0;
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+  line-height: 1.35;
+}
+
+.collect-detail > p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.collect-error {
+  text-decoration: underline;
+}
+
+/* 인증됨: 꽉 찬 칸 / 미인증: 빈 점선 칸 (재인증 필요는 느낌표) */
+.state-mark {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: var(--border);
+}
+
+.state-mark[data-state='verified'] {
+  background: var(--ink);
+}
+
+.state-mark[data-state='none'] {
+  border: var(--border-disabled);
+}
+
+/* ---------- 계정: 잠긴 계정 경고 ---------- */
+.welfare-blocked {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: var(--border);
+  box-shadow: var(--shadow);
+  font-size: var(--text-body);
+  line-height: 1.4;
+}
+
+.welfare-blocked > .alert-mark {
+  flex: none;
+}
+
+/* ---------- 계정: 인증 폼의 아랫부분 ---------- */
+/* 왼쪽에 "이 PC에만 저장됩니다", 오른쪽에 버튼. 한 줄, 세로 가운데 */
+.verify-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  /* 버튼의 딱딱한 그림자 자리 */
+  padding: 0 var(--space-1) var(--space-1) 0;
+}
+
+.verify-stored {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+  white-space: nowrap;
+}
+
+/* 작은 검은 네모 */
+.verify-stored::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  background: var(--ink);
+}
+
+/* 접어 둔 설명: 점선 위에 "자세히" */
+.verify-details {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: var(--border-disabled);
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+}
+
+.verify-details-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.verify-details-label {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.verify-details-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  line-height: 1.5;
+}
+
+.verify-details-list[hidden] {
+  display: none;
+}
+
+.verify-details-list > li {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.verify-details-list > li::before {
+  content: '·';
+  flex: none;
+}

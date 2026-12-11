@@ -1,0 +1,26 @@
+#!/bin/bash
+# 운영 서버(EC2) 안에서 도는 부분. deploy.sh 가 SSM으로 보내 실행한다.
+#   remote.sh <이미지> <주소> <리전> <Parameter Store 경로>
+# 비밀 값은 이 서버의 역할로 Parameter Store에서 직접 읽어 server.env(0600)에 쓴다. 화면이나 로그에는 찍지 않는다.
+set -euo pipefail
+IMAGE="$1"; DOMAIN="$2"; REGION="$3"; PREFIX="$4"
+DIR=/opt/deeri
+cd "$DIR"
+
+test -f "$DIR/.host-ready" || { echo "호스트 준비(Docker 설치)가 아직 끝나지 않았습니다." >&2; exit 1; }
+
+umask 077
+: > server.env.new
+for name in SLACK_BOT_TOKEN WELFARE_SECRET_KEY; do
+  value=$(aws ssm get-parameter --region "$REGION" --name "$PREFIX/$name" --with-decryption --query Parameter.Value --output text)
+  test -n "$value" || { echo "$PREFIX/$name 값이 비어 있습니다." >&2; exit 1; }
+  printf '%s=%s\n' "$name" "$value" >> server.env.new
+done
+mv server.env.new server.env
+printf 'DEERI_IMAGE=%s\nDEERI_DOMAIN=%s\n' "$IMAGE" "$DOMAIN" > .env
+
+aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "${IMAGE%%/*}" >/dev/null
+docker compose pull --quiet
+docker compose up -d --remove-orphans --wait --wait-timeout 180
+docker compose ps --format 'table {{.Service}}\t{{.Status}}'
+docker image prune -f >/dev/null

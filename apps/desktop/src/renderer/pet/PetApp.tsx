@@ -1,0 +1,237 @@
+import { DEFAULT_CHARACTER } from '@deeri/shared';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSession } from '../shared/hooks/useSession';
+import { CharacterSprite } from '../shared/sprite/CharacterSprite';
+import { armbandsFor } from '../shared/sprite/compose';
+import { askedItemId } from './bubble-state';
+import { MenuChip } from './MenuChip';
+import { effectiveLevel, menuItems, menuStep, type MenuItem, type MenuLevel } from './menu-items';
+import {
+  NO_MENU_MEMORY,
+  panelHiddenStep,
+  reduceMenuMemory,
+  type MenuMemory,
+  type MenuMemoryEvent,
+} from './menu-memory';
+import { SleepGlyphs } from './SleepGlyphs';
+import { SpeechBubble } from './SpeechBubble';
+import { useBubbleSide } from './useBubbleSide';
+import { usePetDrag } from './usePetDrag';
+import { usePetVisibility } from './usePetVisibility';
+import { usePointerPassthrough } from './usePointerPassthrough';
+import { useSpeechBubble } from './useSpeechBubble';
+import { useAsanaStatus } from './useAsanaStatus';
+import { useMailplugStatus } from './useMailplugStatus';
+import { useAssetsOverview } from './useAssetsOverview';
+import { useParkingOverview } from './useParkingOverview';
+import { useMenuPrefs } from './useMenuPrefs';
+import { useTeamSpaceOverview } from './useTeamSpaceOverview';
+import { useWelfareOverview } from './useWelfareOverview';
+
+const PET_SCALE = 6;
+const CHIP_STAGGER_MS = 40;
+
+export function PetApp() {
+  const { user } = useSession();
+  const [open, setOpen] = useState(false);
+  const [level, setLevel] = useState<MenuLevel>('main');
+  /** 칩을 눌러 단계를 바꿨을 때만 첫 칩으로 초점을 옮긴다. (메뉴를 처음 열 때는 옮기지 않는다) */
+  const [focusFirst, setFocusFirst] = useState(false);
+  const [requestCount, setRequestCount] = useState(0);
+  const welfare = useWelfareOverview(user);
+  const refreshWelfare = welfare.refresh;
+  const asana = useAsanaStatus(user);
+  const refreshAsana = asana.refresh;
+  const mailplug = useMailplugStatus(user);
+  const refreshMailplug = mailplug.refresh;
+  const assets = useAssetsOverview(user);
+  const refreshAssets = assets.refresh;
+  const parking = useParkingOverview(user);
+  const refreshParking = parking.refresh;
+  const teamSpace = useTeamSpaceOverview(user);
+  const refreshTeamSpace = teamSpace.refresh;
+  const prefs = useMenuPrefs(user);
+  const { phase } = usePetVisibility();
+  // 잠드는 중, 숨은 동안, 깨어나는 중에는 누르기도 끌기도 받지 않는다.
+  const awake = phase === 'visible';
+  const shownLevel = effectiveLevel(level, user);
+  // 잠긴 칩을 누르면 캐릭터가 이유를 말한다. 메뉴가 닫히거나 단계가 바뀌거나 펫이 숨으면 거둔다.
+  const bubble = useSpeechBubble({ open, level: shownLevel, awake });
+  const bubbleSide = useBubbleSide(awake);
+  // 끌기 시작하면 말풍선을 거둔다.
+  const drag = usePetDrag(bubble.dismiss);
+  usePointerPassthrough(drag.isDragging, awake);
+  /** 칩으로 패널을 열 때 보고 있던 단계. 패널이 닫히면 그 단계로 메뉴를 다시 펼친다. (규칙은 menu-memory.ts) */
+  const memory = useRef<MenuMemory>(NO_MENU_MEMORY);
+  const remember = useCallback((event: MenuMemoryEvent): void => {
+    memory.current = reduceMenuMemory(memory.current, event);
+  }, []);
+
+  // 숨을 때는 메뉴부터 닫고, 돌아올 때도 닫힌 채로 시작한다.
+  useEffect(() => {
+    if (awake) return;
+    setOpen(false);
+    remember({ type: 'asleep' });
+  }, [awake, remember]);
+
+  // 닫힌 메뉴는 다음에 항상 처음 단계에서 열린다.
+  useEffect(() => {
+    if (open) return;
+    setLevel('main');
+    setFocusFirst(false);
+  }, [open]);
+
+  const items = useMemo(
+    () =>
+      menuItems({
+        user,
+        level: shownLevel,
+        requestCount,
+        overview: welfare.overview,
+        asana: asana.status,
+        mailplug: mailplug.status,
+        assets: assets.overview,
+        parking: parking.overview,
+        teamSpace: teamSpace.overview,
+        prefs,
+      }),
+    [user, shownLevel, requestCount, welfare.overview, asana.status, mailplug.status, assets.overview, parking.overview, teamSpace.overview, prefs],
+  );
+
+  /** 메뉴를 열 때만 묻는다. 뒤에서 주기적으로 묻지 않는다. */
+  const refreshOnOpen = useCallback(async (): Promise<void> => {
+    // 서버가 늦게 켜진 경우를 위해, 세션 복원을 다시 시도한다.
+    await window.deeri.session.refresh().catch(() => null);
+    const count = await window.deeri.team.requestCount().catch(() => null);
+    if (count?.ok) setRequestCount(count.data);
+    refreshWelfare();
+    refreshAsana();
+    refreshMailplug();
+    refreshAssets();
+    refreshParking();
+    refreshTeamSpace();
+  }, [refreshWelfare, refreshAsana, refreshMailplug, refreshAssets, refreshParking, refreshTeamSpace]);
+
+  // 패널이 닫히면(X, Esc, 로그인 뒤 앱이 닫은 경우 모두) 메뉴를 보던 단계로 다시 펼친다.
+  // 펼칠 때는 평소 메뉴를 열 때처럼 배지와 잠금을 새로 받고, 초점은 옮기지 않는다(focusFirst는 false인 채다).
+  const moment = useRef({ awake, open });
+  moment.current = { awake, open };
+  const isDragging = drag.isDragging;
+  useEffect(
+    () =>
+      window.deeri.pet.onPanelHidden(() => {
+        const step = panelHiddenStep(memory.current, { ...moment.current, dragging: isDragging() });
+        remember({ type: 'panel-hidden' });
+        if (step.kind !== 'reopen') return;
+        setLevel(step.level);
+        setOpen(true);
+        void refreshOnOpen();
+      }),
+    [isDragging, remember, refreshOnOpen],
+  );
+
+  const toggle = (): void => {
+    if (drag.consumeDragged() || !awake) return;
+    // 사용자가 직접 여닫았으면 패널이 닫혀도 메뉴를 다시 펼치지 않는다.
+    remember({ type: 'user-toggled' });
+    if (!open) void refreshOnOpen();
+    setOpen(!open);
+  };
+
+  const { say, dismiss } = bubble;
+  const choose = useCallback(
+    (item: MenuItem) => {
+      const step = menuStep(item);
+      // 잠긴 칩: 메뉴는 그대로 두고 이유를 말한다. 초점은 누른 칩에 남는다.
+      if (step.kind === 'say') return say(step.itemId, step.reason);
+      // 열린 칩을 골랐으면 하던 말은 거둔다.
+      dismiss();
+      if (step.kind === 'level') {
+        setLevel(step.level);
+        setFocusFirst(true);
+        // 하위 메뉴로 들어갈 때마다 느낌표와 잠금을 새로 받는다.
+        if (step.level === 'welfare') refreshWelfare();
+        if (step.level === 'asana') refreshAsana();
+        if (step.level === 'mailplug') refreshMailplug();
+        if (step.level === 'assets') refreshAssets();
+        if (step.level === 'parking') refreshParking();
+        if (step.level === 'team') refreshTeamSpace();
+        return;
+      }
+      setOpen(false);
+      if (step.action.kind === 'panel') {
+        // 패널을 닫으면 지금 보던 단계로 돌아오도록 기억해 둔다.
+        remember({ type: 'panel-chosen', level: shownLevel });
+        window.deeri.pet.openPanel(step.action.route);
+        return;
+      }
+      remember({ type: 'left' });
+      if (step.action.kind === 'hide') window.deeri.pet.hide();
+      else if (step.action.kind === 'logout') void window.deeri.auth.logout().catch(() => null);
+    },
+    [refreshWelfare, refreshAsana, refreshMailplug, refreshAssets, refreshParking, refreshTeamSpace, say, dismiss, remember, shownLevel],
+  );
+
+  const asked = askedItemId(bubble.state);
+  // 말할 때마다 캐릭터가 한 칸 폴짝 뛴다. 같은 애니메이션을 다시 틀려고 이름을 번갈아 쓴다.
+  const hop = bubble.state.phase === 'showing' ? (bubble.state.seq % 2 === 0 ? 'a' : 'b') : undefined;
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return;
+      remember({ type: 'escape' });
+      setOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, remember]);
+
+  return (
+    <main className="pet-stage" data-phase={phase}>
+      {open && (
+        <nav className="pet-menu" id="pet-menu" aria-label="Deeri 메뉴">
+          <ul className="pet-menu-list">
+            {items.map((item, index) => (
+              // 단계가 바뀌면 칩을 새로 만들어 튀어나오는 움직임과 초점을 다시 시작한다.
+              <li key={`${shownLevel}:${item.id}`}>
+                <MenuChip
+                  item={item}
+                  delayMs={index * CHIP_STAGGER_MS}
+                  autoFocus={focusFirst && index === 0}
+                  asked={item.id === asked}
+                  onChoose={choose}
+                />
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
+      {/* 말풍선은 캐릭터 상자를 기준으로 옆에 떠서, 메뉴와 캐릭터의 자리를 밀지 않는다. */}
+      <div className="pet-anchor" data-hop={hop}>
+        <button
+          type="button"
+          className="pet-button"
+          data-hit
+          // 캐릭터는 마우스로만 다룬다: Tab으로 초점이 오지 않고 초점 테두리도 그리지 않는다.
+          tabIndex={-1}
+          aria-label="Deeri 비서: 누르면 메뉴, 끌면 이동"
+          aria-expanded={open}
+          aria-controls="pet-menu"
+          disabled={!awake}
+          onClick={toggle}
+          {...drag.handlers}
+        >
+          <SleepGlyphs />
+          <CharacterSprite
+            character={user?.character ?? DEFAULT_CHARACTER}
+            armbands={armbandsFor(user?.team)}
+            scale={PET_SCALE}
+            float={awake}
+          />
+        </button>
+        <SpeechBubble state={bubble.state} side={bubbleSide} onDismiss={bubble.dismiss} />
+      </div>
+    </main>
+  );
+}

@@ -1,0 +1,195 @@
+/** IPC 채널 이름. preload에서도 쓰이므로 이 파일은 런타임 의존성을 갖지 않는다. */
+export const IPC = {
+  updateGet: 'update:get',
+  /** 창 → 메인: 새 버전이 있는지 지금 확인한다 */
+  updateCheck: 'update:check',
+  /** 창 → 메인: 업데이트를 시작한다(받아서 설치하거나 설치 파일 받기를 연다) */
+  updateStart: 'update:start',
+  /** 메인 → 두 창: 업데이트 상태가 바뀌었다 */
+  updateChanged: 'update:changed',
+
+  sessionGet: 'session:get',
+  sessionRefresh: 'session:refresh',
+  sessionChanged: 'session:changed',
+
+  authLogin: 'auth:login',
+  authLogout: 'auth:logout',
+  authSignup: 'auth:signup',
+  authLoginIdCheck: 'auth:login-id-check',
+  authVerificationRequest: 'auth:verification-request',
+  authVerificationConfirm: 'auth:verification-confirm',
+  authPasswordReset: 'auth:password-reset',
+
+  meCharacterUpdate: 'me:character-update',
+  meRefresh: 'me:refresh',
+  meProfileUpdate: 'me:profile-update',
+  mePasswordChange: 'me:password-change',
+  meDelete: 'me:delete',
+
+  teamSearch: 'team:search',
+  teamMine: 'team:mine',
+  teamTransfer: 'team:transfer',
+  teamJoin: 'team:join',
+  teamJoinCancel: 'team:join-cancel',
+  teamRequestApprove: 'team:request-approve',
+  teamRequestReject: 'team:request-reject',
+  teamRequestCount: 'team:request-count',
+  teamLeave: 'team:leave',
+  teamCreate: 'team:create',
+  teamUpdate: 'team:update',
+  teamWelfareManager: 'team:welfare-manager',
+  teamAssetManager: 'team:asset-manager',
+  teamParkingManager: 'team:parking-manager',
+
+  welfareOverview: 'welfare:overview',
+  welfareAccount: 'welfare:account',
+  welfareVerify: 'welfare:verify',
+  welfareUnverify: 'welfare:unverify',
+  welfareTransactions: 'welfare:transactions',
+  welfareTransactionsAck: 'welfare:transactions-ack',
+  welfareSummary: 'welfare:summary',
+  welfareCalendar: 'welfare:calendar',
+  welfareCapture: 'welfare:capture',
+  welfareCaptureImage: 'welfare:capture-image',
+  welfareCaptureSign: 'welfare:capture-sign',
+  welfareAlarmsGet: 'welfare:alarms-get',
+  welfareAlarmsSet: 'welfare:alarms-set',
+  welfareAdminMembers: 'welfare:admin-members',
+  welfareAdminPrevBalance: 'welfare:admin-prev-balance',
+  welfareAdminZeroPrevBalances: 'welfare:admin-zero-prev-balances',
+  welfareAdminCreditGet: 'welfare:admin-credit-get',
+  welfareAdminCreditSet: 'welfare:admin-credit-set',
+  welfareAdminCollectStatus: 'welfare:admin-collect-status',
+  welfareAdminSlackGet: 'welfare:admin-slack-get',
+  welfareAdminSlackSet: 'welfare:admin-slack-set',
+  welfareAdminSlackClear: 'welfare:admin-slack-clear',
+  welfareLedgerStatus: 'welfare:ledger-status',
+  welfareLedgerDownload: 'welfare:ledger-download',
+  /** 패널 → 메인: 복후비 상태(인증, 신규 내역, 서명, 전월 잔액)가 바뀌었다 */
+  welfareNotifyChanged: 'welfare:notify-changed',
+  /** 메인 → 두 창: 복후비 요약을 다시 받아야 한다 */
+  welfareChanged: 'welfare:changed',
+
+  assetsOverview: 'assets:overview',
+  assetsOptionsGet: 'assets:options-get',
+  assetsOptionsSet: 'assets:options-set',
+  assetsMine: 'assets:mine',
+  assetsItemCreate: 'assets:item-create',
+  assetsItemUpdate: 'assets:item-update',
+  assetsItemDelete: 'assets:item-delete',
+  assetsConfirm: 'assets:confirm',
+  assetsSignature: 'assets:signature',
+  assetsAdminTeam: 'assets:admin-team',
+  assetsAdminMember: 'assets:admin-member',
+  assetsAdminCollectionSend: 'assets:admin-collection-send',
+  assetsAdminLedgerDownload: 'assets:admin-ledger-download',
+  assetsAdminSlackGet: 'assets:admin-slack-get',
+  assetsAdminSlackSet: 'assets:admin-slack-set',
+  assetsAdminSlackClear: 'assets:admin-slack-clear',
+  /** 패널 → 메인: 팀 자산 상태(기한 지남 등)가 바뀌었다 */
+  assetsNotifyChanged: 'assets:notify-changed',
+  /** 메인 → 두 창: 팀 자산 요약을 다시 받아야 한다 */
+  assetsChanged: 'assets:changed',
+
+  teamSpaceOverview: 'team-space:overview',
+  teamSpacePosts: 'team-space:posts',
+  teamSpacePost: 'team-space:post',
+  teamSpacePostCreate: 'team-space:post-create',
+  teamSpacePostUpdate: 'team-space:post-update',
+  teamSpacePostDelete: 'team-space:post-delete',
+  teamSpaceCommentCreate: 'team-space:comment-create',
+  teamSpaceCommentDelete: 'team-space:comment-delete',
+  teamSpaceScheduleMonth: 'team-space:schedule-month',
+  teamSpaceScheduleCreate: 'team-space:schedule-create',
+  teamSpaceScheduleUpdate: 'team-space:schedule-update',
+  teamSpaceScheduleDelete: 'team-space:schedule-delete',
+  teamSpaceScheduleSeen: 'team-space:schedule-seen',
+  /** 메인 → 두 창: 게시판·일정 요약(느낌표)을 다시 받아야 한다 */
+  teamSpaceChanged: 'team-space:changed',
+
+  asanaOverview: 'asana:overview',
+  asanaAccount: 'asana:account',
+  asanaVerify: 'asana:verify',
+  asanaUnlink: 'asana:unlink',
+  asanaDay: 'asana:day',
+  asanaMine: 'asana:mine',
+  asanaPeople: 'asana:people',
+  asanaCreate: 'asana:create',
+  asanaUpdate: 'asana:update',
+  asanaDelete: 'asana:delete',
+  asanaRepeatCheck: 'asana:repeat-check',
+  asanaCreateRepeat: 'asana:create-repeat',
+  /** 패널 → 메인: 기본 브라우저로 아사나의 토큰 발급 화면을 연다 */
+  asanaOpenTokenPage: 'asana:open-token-page',
+  /** 메인 → 두 창: 아사나 계정 상태가 바뀌었다 */
+  asanaChanged: 'asana:changed',
+
+  mailplugOverview: 'mailplug:overview',
+  mailplugAccount: 'mailplug:account',
+  /** 패널 → 메인: 로그인할 브라우저 창을 띄운다 */
+  mailplugLogin: 'mailplug:login',
+  mailplugLoginCancel: 'mailplug:login-cancel',
+  mailplugUnlink: 'mailplug:unlink',
+  mailplugStatus: 'mailplug:status',
+  mailplugDocs: 'mailplug:docs',
+  mailplugPeople: 'mailplug:people',
+  mailplugLineGet: 'mailplug:line-get',
+  mailplugLineSet: 'mailplug:line-set',
+  mailplugApply: 'mailplug:apply',
+  mailplugWithdraw: 'mailplug:withdraw',
+  /** 메인 → 두 창: 메일플러그 계정 상태나 보관한 자료가 바뀌었다 */
+  mailplugChanged: 'mailplug:changed',
+
+  parkingOverview: 'parking:overview',
+  parkingStatus: 'parking:status',
+  parkingAccount: 'parking:account',
+  /** 패널 → 메인: 아이파킹에 로그인할 브라우저 창을 띄운다 */
+  parkingLogin: 'parking:login',
+  parkingLoginCancel: 'parking:login-cancel',
+  parkingRequestCreate: 'parking:request-create',
+  parkingRequestsMine: 'parking:requests-mine',
+  parkingRequestCancel: 'parking:request-cancel',
+  parkingRequestsAdmin: 'parking:requests-admin',
+  /** 패널 → 메인: 아이파킹에서 입차 차량을 찾는다 (주차 관리자) */
+  parkingCars: 'parking:cars',
+  parkingApprove: 'parking:approve',
+  parkingReject: 'parking:reject',
+  parkingRecordApplied: 'parking:record-applied',
+  parkingReleaseApplying: 'parking:release-applying',
+  parkingRevoke: 'parking:revoke',
+  parkingRecordRevoked: 'parking:record-revoked',
+  parkingReleaseRevoking: 'parking:release-revoking',
+  /** 메인 → 두 창: 주차 계정 상태나 신청이 바뀌었다 */
+  parkingChanged: 'parking:changed',
+
+  menuPrefsGet: 'menu-prefs:get',
+  menuPrefsSet: 'menu-prefs:set',
+  /** 메인 → 두 창: 처음 메뉴 개인화(숨김, 순서)가 바뀌었다 */
+  menuPrefsChanged: 'menu-prefs:changed',
+
+  petSetInteractive: 'pet:set-interactive',
+  petDragStart: 'pet:drag-start',
+  petDragMove: 'pet:drag-move',
+  petDragEnd: 'pet:drag-end',
+  petOpenPanel: 'pet:open-panel',
+  petHide: 'pet:hide',
+  petReady: 'pet:ready',
+  petAnimationDone: 'pet:animation-done',
+  petVisibility: 'pet:visibility',
+  petBubbleSide: 'pet:bubble-side',
+  petBubbleSideChanged: 'pet:bubble-side-changed',
+  petPanelHidden: 'pet:panel-hidden',
+
+  panelClose: 'panel:close',
+  panelGetRoute: 'panel:get-route',
+  panelNavigate: 'panel:navigate',
+  panelFitHeight: 'panel:fit-height',
+  panelSetViewer: 'panel:set-viewer',
+
+  clipboardCopy: 'clipboard:copy',
+} as const;
+
+/** 개발 실행일 때 메인이 렌더러 프로세스 인자에 붙이는 표시 */
+export const DEV_FLAG = '--deeri-dev';
+
+export type IpcChannel = (typeof IPC)[keyof typeof IPC];

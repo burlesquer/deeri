@@ -1,0 +1,2 @@
+# scripts/make-icons.mjs가 dev/build 전에 다시 만든다
+resources/icons/

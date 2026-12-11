@@ -1,0 +1,12 @@
+<!doctype html>
+<html>
+<!-- 제목에 "로그인"이 있어도 로그인 성공을 실패로 읽으면 안 된다. -->
+<head><meta charset="utf-8"><title>모의 카드사 - 로그인 완료</title></head>
+<body>
+<a href="/logout">로그아웃</a>
+<script>
+  // 로그인 직후 보안 프로그램 안내 화면으로 보내려는 동작. 세션이 이 문서 요청을 끊어야 한다.
+  setTimeout(function () { location.href = '/H1MMB205.do'; }, 30);
+</script>
+</body>
+</html>

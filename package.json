@@ -1,0 +1,24 @@
+{
+  "name": "deeri",
+  "private": true,
+  "version": "0.1.0",
+  "description": "픽셀 비서 데스크톱 앱 (데모)",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:server": "npm run dev -w @deeri/server",
+    "dev:desktop": "npm run dev -w @deeri/desktop",
+    "seed": "npm run seed -w @deeri/server --",
+    "dev:mock": "node scripts/dev-mock.mjs",
+    "mock:reset": "npm run mock:reset -w @deeri/server",
+    "mock:ready": "npm run mock:ready -w @deeri/server",
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

@@ -1,0 +1,51 @@
+.update {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+  padding-top: var(--space-4);
+}
+
+.update-title {
+  font-family: var(--font-small);
+  font-size: var(--text-title);
+  line-height: 1.25;
+}
+
+.update-versions {
+  padding: var(--space-1) var(--space-3);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.update-notes {
+  align-self: stretch;
+  padding: var(--space-4);
+  border: var(--border);
+}
+
+.update-notes-title {
+  margin-bottom: var(--space-2);
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+}
+
+.update-notes-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.update-actions {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.update-progress {
+  align-self: stretch;
+  padding: var(--space-4);
+  border: var(--border-disabled);
+}
+
+.update-hint {
+  font-size: var(--text-small);
+}

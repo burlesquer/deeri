@@ -1,0 +1,42 @@
+/* ---------- 가입 단계 표시 ---------- */
+.stepper {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  border: var(--border);
+}
+
+.stepper-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+  line-height: 1.25;
+}
+
+.stepper-item + .stepper-item {
+  border-left: var(--border);
+}
+
+.stepper-item[aria-current='step'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+/* 끝난 단계는 숫자 대신 같은 높이의 체크 아이콘을 보여 준다. (숫자에 줄을 긋지 않는다.) */
+.stepper-number {
+  display: flex;
+  align-items: center;
+  height: var(--text-title);
+  font-size: var(--text-title);
+  line-height: 1;
+}
+
+/* ---------- 인증 ---------- */
+.countdown {
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+}

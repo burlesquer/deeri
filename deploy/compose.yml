@@ -1,0 +1,49 @@
+# 운영 서버(EC2)에서 도는 구성: Deeri 서버 + https를 붙여 주는 Caddy.
+# 같은 폴더의 .env 가 DEERI_IMAGE, DEERI_DOMAIN 을, server.env 가 서버의 비밀 값을 준다(둘 다 deploy 스크립트가 만든다).
+# 로그가 디스크를 채우지 않게 컨테이너마다 10MB짜리 5개까지만 둔다.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  server:
+    logging: *logging
+    image: ${DEERI_IMAGE}
+    restart: unless-stopped
+    env_file: ./server.env
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "8787"
+      DATABASE_PATH: /data/deeri.sqlite
+      # 서버 포트는 밖으로 열지 않고 Caddy만 닿으므로 Caddy가 알려 주는 접속자 주소를 믿는다.
+      TRUST_PROXY: "1"
+    volumes:
+      - /opt/deeri/data:/data
+    expose:
+      - "8787"
+    stop_grace_period: 30s
+
+  caddy:
+    image: caddy:2
+    logging: *logging
+    restart: unless-stopped
+    depends_on:
+      server:
+        condition: service_healthy
+    environment:
+      DEERI_DOMAIN: ${DEERI_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # 발급받은 인증서. 지우면 다시 발급받게 되고 Let's Encrypt의 발급 횟수 제한에 걸릴 수 있다.
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

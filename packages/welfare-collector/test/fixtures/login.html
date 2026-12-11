@@ -1,0 +1,113 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>모의 카드사 로그인</title>
+<style>
+  #kp { display: none; width: 640px; }
+  #kp [role=button] { display: inline-block; width: 40px; height: 30px; border: 1px solid #999; }
+</style>
+</head>
+<body>
+<div class="wrap_popup" id="notice">
+  공지 <button type="button" class="btn_close" onclick="document.getElementById('notice').remove()">X</button>
+</div>
+<input id="userId" type="text">
+<input id="userPwd" type="password" readonly>
+<button type="button" id="kbBtn">보안키패드</button>
+<button type="button" id="doLogin">go</button>
+<div id="kp"></div>
+<script>
+(function () {
+  // 세션이 심어 주는 보안 프로그램 스텁이 없으면 로그인 폼을 없앤다(= 실제 사이트의 설치 안내에 해당).
+  var stubsOk = typeof window.vp_checkVp20Install === 'function' && window.vp_checkVp20Install() === true &&
+    typeof window.vp_isUse === 'function' && window.vp_isUse() === true &&
+    document.cookie.indexOf('IPinside6.isInstalled=YES') !== -1;
+  if (!stubsOk) { document.getElementById('userId').remove(); return; }
+
+  var SYMBOL_LABELS = { '-': '빼기', '.': '마침표' };
+  var SHIFT_DIGIT = { '1': '!', '2': '@', '3': '#', '4': '$', '5': '%', '6': '^', '7': '&', '8': '*', '9': '(', '0': ')' };
+  var SHIFT_LABEL = { '!': '느낌표', '@': '골뱅이', '#': '우물정', '$': '달러기호', '%': '퍼센트', '^': '꺽쇠', '&': '엠퍼샌드', '*': '별표', '(': '왼쪽괄호', ')': '오른쪽괄호' };
+  var base = 'abcdefghijklmnopqrstuvwxyz0123456789'.split('').concat(['-', '.', null, null]);
+  var order = base.slice();
+  var typed = '';
+  var presses = 0;
+  var kp = document.getElementById('kp');
+  // keyType: 누를 때 적용되는 상태, domMode: 화면에 그려진 라벨의 상태.
+  // tk.cap()은 keyType만 바꾸고 화면은 그대로 둔다(실제 키패드에서 관찰된 동작).
+  var state = { allocate: false, mainDiv: kp, keyType: 'lower', domMode: 'lower' };
+  window.transkey = { userPwd: state };
+  window.tk = {
+    now: null,
+    cap: function () { state.keyType = state.keyType === 'upper' ? 'lower' : 'upper'; },
+    shift: function () {
+      state.domMode = state.domMode === 'upper' ? 'lower' : 'upper';
+      state.keyType = state.domMode;
+      render();
+    },
+    start: function (ev, idx) {
+      var c = order[idx];
+      if (c === null || c === undefined) return;
+      var out = c;
+      if (state.keyType === 'upper') {
+        if (/[a-z]/.test(c)) out = c.toUpperCase();
+        else if (SHIFT_DIGIT[c]) out = SHIFT_DIGIT[c];
+      }
+      typed += out;
+      presses += 1;
+      shuffle();
+      render();
+    },
+    done: function () {
+      state.allocate = false;
+      kp.style.display = 'none';
+      window.__typed = typed;
+    }
+  };
+
+  // 키를 누를 때마다 자리를 섞는다. 7과 40(키 개수)은 서로소라 항상 순열이 된다.
+  function shuffle() {
+    var k = 7 + presses;
+    order = base.map(function (_unused, i) { return base[(i * 7 + k) % base.length]; });
+  }
+
+  function labelFor(c) {
+    if (c === null) return '빈칸';
+    if (state.domMode === 'upper') {
+      if (/[a-z]/.test(c)) return '대문자' + c;
+      if (SHIFT_DIGIT[c]) return SHIFT_LABEL[SHIFT_DIGIT[c]];
+    }
+    return SYMBOL_LABELS[c] || c;
+  }
+
+  function addKey(label, onclick) {
+    var el = document.createElement('div');
+    el.setAttribute('role', 'button');
+    el.setAttribute('aria-label', label);
+    el.setAttribute('onclick', onclick);
+    kp.appendChild(el);
+  }
+
+  function render() {
+    kp.innerHTML = '';
+    order.forEach(function (c, i) { addKey(labelFor(c), 'tk.start(event,' + i + ')'); });
+    addKey('왼쪽 쉬프트', 'tk.shift()');
+    addKey('완료', 'tk.done()');
+  }
+
+  document.getElementById('kbBtn').onclick = function () {
+    state.allocate = true;
+    kp.style.display = 'block';
+    render();
+    // 키패드가 뜨면서 아이디 칸이 비워지는 현상을 흉내 낸다.
+    document.getElementById('userId').value = '';
+  };
+
+  document.getElementById('doLogin').onclick = function () {
+    location.href = '/auth?id=' + encodeURIComponent(document.getElementById('userId').value) +
+      '&pw=' + encodeURIComponent(window.__typed || '');
+  };
+})();
+</script>
+</body>
+</html>

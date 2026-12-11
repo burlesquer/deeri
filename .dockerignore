@@ -1,0 +1,13 @@
+# 이미지에 들어가면 안 되는 것: 비밀 값, 개발 DB·캡처, 로컬 빌드 산출물
+**/node_modules
+**/.env
+**/.env.*
+!**/.env.example
+**/data
+**/dist
+**/out
+**/coverage
+**/.mock-user-data
+.git
+.omc
+deploy

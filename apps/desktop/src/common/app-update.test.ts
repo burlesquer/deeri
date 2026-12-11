@@ -1,0 +1,65 @@
+import { describe, expect, it } from 'vitest';
+import { manualDownloadUrl, MAX_NOTES_LENGTH, releaseNotesText, trayUpdateLabel, updateModeFor } from './app-update';
+
+describe('releaseNotesText', () => {
+  it('keeps plain text and trims it', () => {
+    expect(releaseNotesText('  - 장부 다운로드 수정\n- 알림 추가\n')).toBe('- 장부 다운로드 수정\n- 알림 추가');
+  });
+
+  it('joins per-version notes', () => {
+    expect(releaseNotesText([{ version: '0.2.0', note: '둘' }, { version: '0.1.1', note: '하나' }])).toBe('둘\n\n하나');
+  });
+
+  it('drops HTML tags so nothing but text reaches the screen', () => {
+    expect(releaseNotesText('<p>수정 <b>하나</b></p><script>alert(1)</script>')).toBe('수정 하나alert(1)');
+  });
+
+  it.each([null, undefined, '', '   ', 5, [], [{ version: '1', note: null }]])('has no notes for %j', (raw) => {
+    expect(releaseNotesText(raw)).toBeNull();
+  });
+
+  it('cuts very long notes', () => {
+    const text = releaseNotesText('가'.repeat(MAX_NOTES_LENGTH + 50));
+    expect(text).toHaveLength(MAX_NOTES_LENGTH + 1);
+    expect(text?.endsWith('…')).toBe(true);
+  });
+});
+
+describe('manualDownloadUrl', () => {
+  const feed = 'https://releases.example.com/deeri/';
+
+  it('points at the dmg next to the feed', () => {
+    expect(manualDownloadUrl(feed, [{ url: 'Deeri-0.2.0-universal-mac.zip' }, { url: 'Deeri-0.2.0-universal.dmg' }])).toBe(
+      'https://releases.example.com/deeri/Deeri-0.2.0-universal.dmg',
+    );
+  });
+
+  it('has no link when there is no dmg', () => {
+    expect(manualDownloadUrl(feed, [{ url: 'Deeri-Setup-0.2.0.exe' }])).toBeNull();
+    expect(manualDownloadUrl(feed, [])).toBeNull();
+  });
+
+  it.each(['https://evil.example.com/Deeri.dmg', 'http://releases.example.com/deeri/Deeri.dmg', '//evil.example.com/x.dmg'])(
+    'refuses a file outside the release site: %s',
+    (url) => {
+      expect(manualDownloadUrl(feed, [{ url }])).toBeNull();
+    },
+  );
+});
+
+describe('updateModeFor', () => {
+  it('installs by itself on Windows and macOS and hands over the installer elsewhere', () => {
+    expect(updateModeFor('win32')).toBe('auto');
+    expect(updateModeFor('darwin')).toBe('auto');
+    expect(updateModeFor('linux')).toBe('manual');
+  });
+});
+
+describe('trayUpdateLabel', () => {
+  it('names the new version when there is one', () => {
+    expect(trayUpdateLabel({ phase: 'none', version: null })).toBe('업데이트 확인');
+    expect(trayUpdateLabel({ phase: 'available', version: '0.2.0' })).toBe('새 버전 0.2.0 업데이트');
+    expect(trayUpdateLabel({ phase: 'failed', version: '0.2.0' })).toBe('새 버전 0.2.0 업데이트');
+    expect(trayUpdateLabel({ phase: 'downloading', version: '0.2.0' })).toBe('새 버전 0.2.0 받는 중');
+  });
+});

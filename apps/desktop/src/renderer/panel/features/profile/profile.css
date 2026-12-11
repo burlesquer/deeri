@@ -1,0 +1,192 @@
+/* ---------- 구역 고르기 ---------- */
+.profile-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+  padding: 0 var(--space-1) var(--space-1) 0;
+}
+
+/* ---------- 계정 ---------- */
+.account-rows {
+  margin: 0;
+  border: var(--border);
+}
+
+.account-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+  /* 오른쪽 버튼의 딱딱한 그림자 자리까지 */
+  padding: 0 var(--space-3);
+}
+
+.account-row + .account-row {
+  border-top: var(--border);
+}
+
+.account-label {
+  flex: none;
+  width: 64px;
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+}
+
+.account-value {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: text;
+}
+
+/* 바꿀 수 없는 값: 점선 밑줄 없이 빗금 바탕으로 잠겨 있음을 보인다. */
+.account-row-fixed {
+  min-height: var(--control-height-small);
+  background: url('../../../shared/styles/dither.svg');
+}
+
+.account-row-fixed > * {
+  padding: 0 var(--space-1);
+  background: var(--paper);
+}
+
+.account-row-fixed .account-value {
+  flex: none;
+}
+
+.account-fixed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.account-note {
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+}
+
+.account-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: var(--border);
+  box-shadow: var(--shadow);
+  margin: 0 var(--space-1) var(--space-1) 0;
+}
+
+/* 제목 줄(제목 + 닫는 ✕) 아래에 줄을 긋는다. */
+.account-editor-title {
+  padding-bottom: var(--space-1);
+  border-bottom: var(--border);
+}
+
+.account-editor-note {
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+}
+
+/* ---------- 탈퇴 ---------- */
+/* 관리자에게만 보이는 안내: 검정 바탕으로 뒤집어 눈에 띄게 한다. */
+.delete-section {
+  margin-top: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: var(--border);
+}
+
+.delete-notice {
+  padding: var(--space-2) var(--space-3);
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+  line-height: 1.5;
+  /* 복후비 관리자 안내처럼 줄을 바꿔 덧붙인 문장을 그대로 보여 준다. */
+  white-space: pre-line;
+}
+
+.delete-open {
+  align-self: flex-start;
+}
+
+.delete-retry {
+  align-self: flex-start;
+}
+
+/* ---------- 메뉴 ----------
+   처음 메뉴의 칩을 한 줄씩: 그림과 이름, 위/아래로 옮기기, 보임/숨김. 칩이 적어 한 화면에 다 들어간다. */
+.menu-note {
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+  line-height: 1.5;
+}
+
+.menu-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: var(--border);
+}
+
+.menu-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--control-height);
+  padding: 0 var(--space-3);
+  --icon-fill: var(--paper);
+}
+
+.menu-row + .menu-row {
+  border-top: var(--border);
+}
+
+.menu-row-name {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.menu-move {
+  width: var(--control-height-small);
+  padding: 0;
+}
+
+/* 손잡이 글자가 ON/OFF보다 길다(보임/숨김). */
+.menu-row .switch {
+  margin-left: var(--space-1);
+}
+
+/* 숨기거나 옮길 수 없는 칩: 점선 상자 안에 작게 늘어놓는다. */
+.menu-fixed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.menu-fixed-list {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0 var(--space-3);
+  height: 38px;
+  list-style: none;
+  border: var(--border-disabled);
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+  --icon-fill: var(--paper);
+}
+
+.menu-fixed-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}

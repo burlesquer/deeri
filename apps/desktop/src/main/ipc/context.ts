@@ -1,0 +1,46 @@
+import type { UserDto } from '@deeri/shared';
+import type { Result } from '../../common/result';
+import type { AsanaService } from '../asana/service';
+import type { Endpoints } from '../api/endpoints';
+import type { MailplugService } from '../mailplug/service';
+import type { ParkingService } from '../parking/service';
+import type { MenuPrefsStore } from '../menu-prefs-store';
+import type { SessionManager } from '../session/manager';
+import type { VerificationVault } from '../session/verification-vault';
+import type { WelfareHub } from '../welfare-hub';
+import type { WelfareLocal } from '../welfare/local';
+import type { PanelWindow } from '../windows/panel';
+import type { PetWindow } from '../windows/pet';
+
+/** IPC 핸들러들이 공유하는 의존성 */
+export interface IpcContext {
+  endpoints: Endpoints;
+  session: SessionManager;
+  vault: VerificationVault;
+  pet: PetWindow;
+  panel: PanelWindow;
+  welfare: WelfareHub;
+  /** 팀 자산 상태가 바뀌었다: 두 창에 요약을 다시 받으라고 알린다(assets:changed). */
+  assets: { changed(): void };
+  /** 팀 게시판·일정의 느낌표가 바뀌었을 수 있다: 두 창에 요약을 다시 받으라고 알린다(team-space:changed). */
+  teamSpace: { changed(): void };
+  /** 이 PC에서 하는 복후비 일(우리카드 인증, 계정 보관, 자동 수집) */
+  welfareLocal: WelfareLocal;
+  /** 아사나 회의실 예약. 토큰은 이 PC에만 있다. */
+  asana: AsanaService;
+  /** 메일플러그 연차. 로그인은 이 PC의 전용 브라우저 프로필에만 있다. */
+  mailplug: MailplugService;
+  /** 주차 할인권. 아이파킹 로그인은 주차 관리자 PC의 전용 브라우저 프로필에만 있다. changed는 두 창에 parking:changed를 알린다. */
+  parking: { service: ParkingService; changed(): void };
+  /** 처음 메뉴 개인화. 이 PC에 계정별로 저장한다. */
+  menuPrefs: MenuPrefsStore;
+}
+
+/** /me를 다시 받아 두 창(펫의 완장 포함)에 알린다. */
+export async function refreshMe(ctx: Pick<IpcContext, 'endpoints' | 'session'>): Promise<Result<UserDto>> {
+  const me = await ctx.session.guard(() => ctx.endpoints.me());
+  if (me.ok) ctx.session.setUser(me.data);
+  return me;
+}
+
+export const VERIFICATION_REQUIRED_MESSAGE = 'Slack 인증이 만료되었습니다. 다시 인증해 주세요.';

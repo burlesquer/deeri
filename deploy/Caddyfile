@@ -1,0 +1,21 @@
+# 주소({$DEERI_DOMAIN})의 인증서를 Let's Encrypt에서 받아 https로 받고, 요청을 Deeri 서버로 넘긴다.
+# 80번은 인증서 발급과 https로 돌려보내는 데만 쓴다.
+{
+	servers {
+		# 요청을 아주 천천히 보내며 연결을 붙잡지 못하게 한다.
+		timeouts {
+			read_header 10s
+			read_body 60s
+		}
+	}
+}
+
+{$DEERI_DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
+	reverse_proxy server:8787
+}

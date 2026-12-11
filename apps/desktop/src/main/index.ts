@@ -1,0 +1,327 @@
+import fs from 'node:fs';
+import { join } from 'node:path';
+import type { UserDto } from '@deeri/shared';
+import { app, autoUpdater as nativeUpdater, powerMonitor, safeStorage, shell } from 'electron';
+import { autoUpdater } from 'electron-updater';
+import { trayUpdateLabel } from '../common/app-update';
+import { IPC, type IpcChannel } from '../common/ipc';
+import { noPayloadSchema } from '../common/payloads';
+import { APP_NAME, APP_USER_MODEL_ID } from './app-identity';
+import { createApiClient } from './api/client';
+import { createEndpoints } from './api/endpoints';
+import { createAsanaClient } from './asana/client';
+import { createAsanaService } from './asana/service';
+import { createAsanaTokenVault } from './asana/token-vault';
+import { createAutostart } from './autostart';
+import { shouldWakeOnSecondInstance } from './autostart-rules';
+import {
+  API_URL_PROBLEM_MESSAGES,
+  resolveApiBaseUrl,
+  resolveUserDataDir,
+  resolveWelfareDriver,
+  USER_DATA_DIR_PROBLEM_MESSAGES,
+  WELFARE_DRIVER_PROBLEM_MESSAGES,
+} from './env';
+import { registerAsanaIpc } from './ipc/asana';
+import { registerMailplugIpc } from './ipc/mailplug';
+import { registerAssetsIpc } from './ipc/assets';
+import { registerParkingIpc } from './ipc/parking';
+import { createParkingService } from './parking/service';
+import { createParkingSite } from './parking/site';
+import { createParkingStore } from './parking/store';
+import { registerTeamSpaceIpc } from './ipc/team-space';
+import { registerAuthIpc } from './ipc/auth';
+import { createIpcRouter } from './ipc/router';
+import { registerMeIpc } from './ipc/me';
+import { registerMenuPrefsIpc } from './ipc/menu-prefs';
+import { registerTeamIpc } from './ipc/team';
+import { registerWelfareIpc } from './ipc/welfare';
+import { registerWindowIpc } from './ipc/window';
+import { logError } from './log';
+import { createMailplugService } from './mailplug/service';
+import { createMailplugSite } from './mailplug/site';
+import { createMailplugStore } from './mailplug/store';
+import { createMenuPrefsStore } from './menu-prefs-store';
+import { createSessionManager } from './session/manager';
+import { createTokenStore } from './session/store';
+import { createVerificationVault } from './session/verification-vault';
+import { createTray, type AppTray } from './tray';
+import { RELEASES_URL, UPDATE_CHECK_INTERVAL_MS } from './update/feed';
+import { createAppUpdate } from './update/service';
+import { createWelfareHub } from './welfare-hub';
+import { createWelfareLocal, type WelfareLocal } from './welfare/local';
+import { createPanelWindow, type PanelWindow } from './windows/panel';
+import { createPetWindow, type PetWindow } from './windows/pet';
+import { createPositionStore } from './windows/position-store';
+import { installGlobalGuards } from './windows/security';
+
+const SESSION_FILE = 'session.bin';
+const POSITION_FILE = 'pet-position.json';
+const SETTINGS_FILE = 'settings.json';
+const MENU_PREFS_FILE = 'menu-prefs.json';
+const ASANA_DIR = 'asana';
+const MAILPLUG_DIR = 'mailplug';
+const PARKING_DIR = 'parking';
+/** 끌 때 돌던 브라우저가 닫히기를 기다려 주는 시간 */
+const QUIT_GRACE_MS = 5_000;
+
+// 트레이는 참조가 사라지면 아이콘도 사라지므로 모듈 수준에서 붙잡아 둔다.
+let tray: AppTray | null = null;
+
+/** 펫 창과 (열려 있으면) 패널 창 모두에 알린다. */
+function broadcast(pet: PetWindow, panel: PanelWindow, channel: IpcChannel, payload?: unknown): void {
+  const targets = [pet.window, panel.current()];
+  for (const target of targets) {
+    if (target && !target.isDestroyed()) target.webContents.send(channel, payload);
+  }
+}
+
+const broadcastSession = (pet: PetWindow, panel: PanelWindow, user: UserDto | null): void =>
+  broadcast(pet, panel, IPC.sessionChanged, user);
+
+function start(): void {
+  installGlobalGuards();
+  const userData = app.getPath('userData');
+
+  const tokenStore = createTokenStore({ safeStorage, fs, filePath: join(userData, SESSION_FILE) });
+
+  const { baseUrl, problem } = resolveApiBaseUrl(process.env['DEERI_API_URL'], {
+    builtIn: import.meta.env.MAIN_VITE_DEERI_API_URL,
+    isPackaged: app.isPackaged,
+  });
+  if (problem) logError('env', API_URL_PROBLEM_MESSAGES[problem]);
+
+  const endpoints = createEndpoints(
+    createApiClient({
+      baseUrl,
+      fetchFn: (input, init) => fetch(input, init),
+      getToken: tokenStore.get,
+    }),
+  );
+
+  // 켠 뒤 펫이 화면에 나오기까지 걸린 시간. DEERI_STARTUP_TIMING을 준 실행(릴리스 전 확인)에서만 한 번 적는다.
+  let startupTimed = !process.env['DEERI_STARTUP_TIMING'];
+  const pet = createPetWindow(createPositionStore(fs, join(userData, POSITION_FILE)), (visibility) => {
+    tray?.update(visibility.phase);
+    if (startupTimed || visibility.phase === 'hidden') return;
+    startupTimed = true;
+    process.stdout.write(`[startup] pet-shown ${Math.round(process.uptime() * 1000)}ms\n`);
+  });
+  // 패널이 닫히면 펫 창에 알려, 메뉴를 보던 자리로 다시 펼치게 한다.
+  const panel = createPanelWindow(() => {
+    if (!pet.window.isDestroyed()) pet.window.webContents.send(IPC.petPanelHidden);
+  });
+  const vault = createVerificationVault();
+  // 세션과 서로를 참조하므로 세션을 만든 뒤에 채운다.
+  let welfareLocal: WelfareLocal | null = null;
+  const session = createSessionManager({
+    endpoints,
+    tokenStore,
+    vault,
+    onChange: (user) => {
+      broadcastSession(pet, panel, user);
+      // 로그인했거나 세션이 복원되면 밀린 수집을 하고, 팀을 나갔으면 저장한 우리카드 계정을 지운다.
+      welfareLocal?.onSession(user);
+    },
+  });
+
+  const autostart = createAutostart({
+    app,
+    fs,
+    settingsPath: join(userData, SETTINGS_FILE),
+    platform: process.platform,
+    execPath: process.execPath,
+    argv: process.argv,
+  });
+  autostart.applyDefault();
+
+  const router = createIpcRouter((senderId) =>
+    [pet.window, panel.current()].some(
+      (window) => window && !window.isDestroyed() && window.webContents.id === senderId,
+    ),
+  );
+  const welfare = createWelfareHub({
+    fetchOverview: () => session.guard(() => endpoints.welfareOverview()),
+    broadcast: () => broadcast(pet, panel, IPC.welfareChanged),
+  });
+  const assets = { changed: () => broadcast(pet, panel, IPC.assetsChanged) };
+  const teamSpace = { changed: () => broadcast(pet, panel, IPC.teamSpaceChanged) };
+  const welfareDriver = resolveWelfareDriver(process.env['DEERI_WELFARE_DRIVER'], app.isPackaged);
+  if (welfareDriver.problem) logError('env', WELFARE_DRIVER_PROBLEM_MESSAGES[welfareDriver.problem]);
+  const local = createWelfareLocal({
+    userData,
+    fs,
+    safeStorage,
+    driver: welfareDriver.driver,
+    endpoints,
+    getUser: session.getUser,
+    guard: session.guard,
+    onChanged: welfare.changed,
+    autostarted: autostart.launchedAtLogin,
+  });
+  welfareLocal = local;
+  local.start();
+  powerMonitor.on('resume', local.resumed);
+
+  const asana = createAsanaService({
+    client: createAsanaClient((input, init) => fetch(input, init)),
+    vault: createAsanaTokenVault({ safeStorage, fs, dir: join(userData, ASANA_DIR) }),
+    onChanged: () => broadcast(pet, panel, IPC.asanaChanged),
+  });
+
+  const mailplugDir = join(userData, MAILPLUG_DIR);
+  const mailplug = createMailplugService({
+    site: createMailplugSite({ profileRoot: mailplugDir }),
+    store: createMailplugStore({ safeStorage, fs, dir: mailplugDir }),
+    onChanged: () => broadcast(pet, panel, IPC.mailplugChanged),
+  });
+
+  const parkingDir = join(userData, PARKING_DIR);
+  const parkingChanged = (): void => broadcast(pet, panel, IPC.parkingChanged);
+  const parkingService = createParkingService({
+    site: createParkingSite({ profileRoot: parkingDir }),
+    store: createParkingStore({ safeStorage, fs, dir: parkingDir }),
+    remote: {
+      status: () => session.guard(() => endpoints.parkingStatus()),
+      push: (snapshot) => session.guard(() => endpoints.parkingPushAccount(snapshot)),
+      expire: () => session.guard(() => endpoints.parkingExpireAccount()),
+      claim: (id) => session.guard(() => endpoints.parkingClaim({ id })),
+      release: (id) => session.guard(() => endpoints.parkingRelease({ id })),
+      revokeClaim: (id) => session.guard(() => endpoints.parkingRevokeClaim({ id })),
+      revokeRelease: (id) => session.guard(() => endpoints.parkingRevokeRelease({ id })),
+      revoke: (id) => session.guard(() => endpoints.parkingRevoke({ id })),
+      approve: (id, appliedCarNumber) => session.guard(() => endpoints.parkingApprove({ id, appliedCarNumber })),
+    },
+    onChanged: parkingChanged,
+  });
+  const parking = { service: parkingService, changed: parkingChanged };
+
+  const update = createAppUpdate({
+    updater: autoUpdater,
+    platform: process.platform,
+    enabled: app.isPackaged,
+    currentVersion: app.getVersion(),
+    feedUrl: RELEASES_URL,
+    openExternal: (url) => shell.openExternal(url),
+    onChange: (state) => {
+      broadcast(pet, panel, IPC.updateChanged, state);
+      tray?.refresh();
+    },
+    // 새 버전을 처음 알았을 때 업데이트 화면을 띄운다. 그 뒤로는 트레이 메뉴에서 연다.
+    // 패널을 쓰고 있는 중이면 끼어들지 않는다(쓰던 화면과 입력이 사라진다). 트레이 메뉴에는 표시된다.
+    onAvailable: () => {
+      const open = panel.current();
+      if (!open || open.isDestroyed() || !open.isVisible()) panel.open('update');
+    },
+    log: logError,
+  });
+  router.query(IPC.updateGet, () => update.state());
+  router.on(IPC.updateCheck, noPayloadSchema, () => void update.check());
+  router.on(IPC.updateStart, noPayloadSchema, () => void update.start());
+
+  const menuPrefs = createMenuPrefsStore(fs, join(userData, MENU_PREFS_FILE));
+  const ctx = { endpoints, session, vault, pet, panel, welfare, assets, teamSpace, welfareLocal: local, asana, mailplug, parking, menuPrefs };
+  registerAuthIpc(router, ctx);
+  registerTeamIpc(router, ctx);
+  registerMeIpc(router, ctx);
+  registerWelfareIpc(router, ctx);
+  registerAssetsIpc(router, ctx);
+  registerTeamSpaceIpc(router, ctx);
+  registerAsanaIpc(router, ctx);
+  registerMailplugIpc(router, ctx);
+  registerParkingIpc(router, ctx);
+  registerWindowIpc(router, ctx);
+  registerMenuPrefsIpc(router, {
+    session,
+    store: menuPrefs,
+    changed: (prefs) => broadcast(pet, panel, IPC.menuPrefsChanged, prefs),
+  });
+
+  tray = createTray(
+    {
+      showPet: pet.requestShow,
+      hidePet: pet.requestHide,
+      quit: () => app.quit(),
+      autostart: autostart.available ? autostart : null,
+      update: { label: () => trayUpdateLabel(update.state()), open: () => panel.open('update') },
+    },
+    pet.visibility().phase,
+  );
+
+  // 앱을 다시 실행하면(바탕화면 아이콘 등) 숨어 있던 펫이 깨어난다.
+  // 컴퓨터를 켤 때의 자동 실행이 겹친 것이면 조용히 둔다.
+  app.on('second-instance', (_event, argv) => {
+    if (shouldWakeOnSecondInstance(argv)) pet.requestShow();
+  });
+  let collectorClosed = false;
+  // 업데이트 설치는 설치 프로그램이 이미 돌면서 앱이 꺼지기를 기다린다. 종료를 미루지 않고, 브라우저만 닫으라고 시켜 둔다.
+  // (electron-updater가 quitAndInstall에서 Electron의 autoUpdater로 이 이벤트를 낸다.)
+  nativeUpdater.on('before-quit-for-update', () => {
+    collectorClosed = true;
+    void local.dispose();
+    void mailplug.dispose();
+    void parkingService.dispose();
+  });
+  app.on('before-quit', (event) => {
+    pet.allowClose();
+    panel.allowClose();
+    tray?.destroy();
+    tray = null;
+    if (collectorClosed) return;
+    // 수집하던 브라우저가 남지 않도록 닫은 뒤에 끝낸다. 닫히지 않아도 오래 기다리지는 않는다.
+    collectorClosed = true;
+    event.preventDefault();
+    const grace = new Promise<void>((resolve) => setTimeout(resolve, QUIT_GRACE_MS));
+    void Promise.race([Promise.all([local.dispose(), mailplug.dispose(), parkingService.dispose()]), grace]).finally(() => app.quit());
+  });
+
+  // 켤 때 한 번, 그 뒤로는 켜 둔 채 쓰는 사람도 알 수 있게 주기적으로 새 버전을 확인한다.
+  void update.check();
+  setInterval(() => void update.check(), UPDATE_CHECK_INTERVAL_MS).unref();
+
+  // 서버가 꺼져 있어도 앱은 로그아웃 상태의 펫으로 뜬다.
+  tokenStore
+    .load()
+    .then(() => session.restore())
+    .catch((error: unknown) => logError('session-restore', error));
+}
+
+/**
+ * 개발용 실행(목 서버 등)은 DEERI_USER_DATA_DIR로 세션, 우리카드 계정 보관함, 창 위치를 평소 프로필과 따로 쓴다.
+ * 단일 실행 잠금도 userData 폴더 기준이므로, 잠금을 청하기 전이자 userData를 처음 읽기 전에 정한다.
+ * 계속 실행해도 되면 true. 값이 잘못됐거나 폴더를 쓸 수 없으면 평소 프로필로 돌아가지 않고 멈춘다.
+ */
+function applyUserDataDir(): boolean {
+  const { dir, problem } = resolveUserDataDir(process.env['DEERI_USER_DATA_DIR'], app.isPackaged);
+  if (problem) logError('env', USER_DATA_DIR_PROBLEM_MESSAGES[problem]);
+  if (problem === 'invalid') return false;
+  if (!dir) return true;
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    app.setPath('userData', dir);
+    return true;
+  } catch (error) {
+    logError('env', `DEERI_USER_DATA_DIR 폴더를 쓸 수 없습니다 (${error instanceof Error ? error.name : 'error'}). 실행을 멈춥니다.`);
+    return false;
+  }
+}
+
+app.setName(APP_NAME);
+// 작업 표시줄이 electron.exe가 아니라 우리 앱으로 묶이고, 창 아이콘을 따르게 한다.
+if (process.platform === 'win32') app.setAppUserModelId(APP_USER_MODEL_ID);
+
+if (!applyUserDataDir()) {
+  app.exit(1);
+} else if (app.requestSingleInstanceLock()) {
+  // 트레이 앱이므로 창이 모두 숨겨져도 종료하지 않는다.
+  app.on('window-all-closed', () => undefined);
+  app
+    .whenReady()
+    .then(start)
+    .catch((error: unknown) => {
+      logError('startup', error);
+      app.exit(1);
+    });
+} else {
+  app.quit();
+}

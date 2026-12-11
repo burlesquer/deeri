@@ -1,0 +1,19 @@
+node_modules/
+dist/
+out/
+coverage/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite-*
+data/
+.omc/
+# 목업(테스트용) 환경: 목업 DB·캡처(예전 프로젝트의 실제 자료가 들어갈 수 있다)와 목업용 앱 데이터
+apps/server/data/mock/
+apps/desktop/.mock-user-data/
+# 브라우저 확인 도구가 남기는 기록
+.playwright-mcp/
+# 운영 배포 대상(계정 번호, 서버 ID, 주소). 예시는 deploy/prod.conf.example
+deploy/prod.conf

@@ -1,0 +1,86 @@
+/* 팀 자산 화면들. 틀은 복리후생비(카드, 작은 목록, 뷰어)와 팀 관리(팀원 줄, 폼 상자)의 것을 그대로 쓰고, 여기에는 팀 자산에만 있는 것을 둔다. */
+
+/* 뷰어(서명, 크게 보기, 팀원 한 명 보기)가 덮는 동안 화면이 너무 낮아지지 않게 한다: 자산 확인서를 놓고 서명할 만한 높이 */
+.assets-screen:has(.viewer) {
+  min-height: 500px;
+}
+
+/* ---------- 자산 확인서 ---------- */
+/* 스크롤 막대가 생기든 말든 확인서의 너비가 같게 한다: 서명 획은 확인서에 대한 비율이다. */
+.assets-viewer .viewer-scroll {
+  scrollbar-gutter: stable;
+}
+
+/* 종이. 아래 여백은 목록이 짧아도 서명을 그릴 자리다. 모든 줄의 높이를 정해 두어 서명할 때와 볼 때 꼭 같이 놓인다. */
+.asset-sheet {
+  padding: var(--space-4) var(--space-4) 72px;
+  background: var(--paper);
+}
+
+/* 서명을 받는 동안: 종이 가장자리 안쪽의 점선 */
+.asset-sheet[data-signing] {
+  outline: var(--border-disabled);
+  outline-offset: calc(-1 * var(--border-width));
+}
+
+.asset-sheet-title {
+  height: 24px;
+  margin: 0;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: normal;
+  line-height: 24px;
+  white-space: nowrap;
+}
+
+.asset-sheet-line {
+  height: 28px;
+  margin: 0;
+  overflow: hidden;
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+  line-height: 28px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 줄 안의 글은 서명 면 아래에 있어 고를 수 없다. 길면 줄이지 않고 자른다. */
+.asset-sheet-list .tx {
+  user-select: none;
+}
+
+.asset-sheet-category,
+.asset-sheet-detail {
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- 설정: 구분·용도 항목 ---------- */
+/* 새 항목 입력칸과 추가 버튼 한 줄 */
+.assets-option-add {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  /* 버튼의 딱딱한 그림자 자리 */
+  padding: var(--space-1) 3px 3px 0;
+}
+
+.assets-option-input {
+  flex: 1;
+  min-width: 0;
+  height: var(--control-height-small);
+  padding: 0 var(--space-2);
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+}
+
+/* 목록 줄 안의 작은 밑줄 버튼 */
+.assets-option-remove {
+  flex: none;
+  height: auto;
+  padding: 0;
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+}

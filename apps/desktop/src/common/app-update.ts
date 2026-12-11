@@ -1,0 +1,73 @@
+/** 앱 업데이트의 상태와 규칙. 메인과 두 창이 함께 쓴다. (순수 계산) */
+
+/**
+ * none: 새 버전이 없다(또는 아직 모른다) → available: 새 버전이 있다 → downloading: 받는 중
+ * → installing: 설치하고 다시 켜는 중. failed: 받거나 설치하지 못했다(다시 시도할 수 있다).
+ */
+export type AppUpdatePhase = 'none' | 'available' | 'downloading' | 'installing' | 'failed';
+
+/** auto: 앱이 받아서 스스로 설치한다(Windows, 서명된 macOS). manual: 설치 파일만 받아 주고 설치는 사용자가 한다(그 밖의 OS). */
+export type AppUpdateMode = 'auto' | 'manual';
+
+export interface AppUpdateState {
+  currentVersion: string;
+  phase: AppUpdatePhase;
+  /** 새 버전. none이면 null */
+  version: string | null;
+  /** 패치노트(글자만). 없으면 null */
+  notes: string | null;
+  mode: AppUpdateMode;
+  /** 받은 비율(0~100). 받는 중이 아니면 null */
+  percent: number | null;
+  /** 새 버전을 확인할 수 있는 실행인지. 개발 실행은 확인하지 않는다. */
+  checkable: boolean;
+}
+
+export const updateModeFor = (platform: string): AppUpdateMode => (platform === 'win32' || platform === 'darwin' ? 'auto' : 'manual');
+
+/** 패치노트가 창 높이를 넘기지 않게 이 길이에서 자른다. */
+export const MAX_NOTES_LENGTH = 1200;
+
+const noteOf = (entry: unknown): string => {
+  if (typeof entry === 'string') return entry;
+  if (typeof entry === 'object' && entry !== null && 'note' in entry && typeof entry.note === 'string') return entry.note;
+  return '';
+};
+
+/**
+ * 릴리스 정보의 패치노트를 화면에 쓸 글자로 바꾼다. 문자열이거나 버전별 목록일 수 있다.
+ * 릴리스 서버에서 온 값이므로 태그는 걷어 내고 글자만 남긴다(화면에서도 글자로만 그린다).
+ */
+export function releaseNotesText(raw: unknown): string | null {
+  const parts = (Array.isArray(raw) ? raw : [raw]).map(noteOf).map((note) => note.replace(/<[^>]*>/g, '').trim());
+  const text = parts.filter((part) => part !== '').join('\n\n');
+  if (text === '') return null;
+  return text.length > MAX_NOTES_LENGTH ? `${text.slice(0, MAX_NOTES_LENGTH)}…` : text;
+}
+
+/**
+ * 직접 설치할 때 받을 설치 파일(.dmg)의 주소. 릴리스 주소(feedUrl) 아래의 https 파일만 인정한다:
+ * 릴리스 정보가 다른 곳의 파일을 가리켜도 그것을 열어 주지 않는다.
+ */
+export function manualDownloadUrl(feedUrl: string, files: readonly { url: string }[]): string | null {
+  const base = new URL(feedUrl.endsWith('/') ? feedUrl : `${feedUrl}/`);
+  for (const file of files) {
+    let url: URL;
+    try {
+      url = new URL(file.url, base);
+    } catch {
+      continue;
+    }
+    if (!url.pathname.toLowerCase().endsWith('.dmg')) continue;
+    if (url.protocol !== 'https:' || url.origin !== base.origin || !url.pathname.startsWith(base.pathname)) continue;
+    return url.href;
+  }
+  return null;
+}
+
+/** 트레이 메뉴의 업데이트 항목에 쓸 글자 */
+export function trayUpdateLabel(state: Pick<AppUpdateState, 'phase' | 'version'>): string {
+  if (state.phase === 'none' || !state.version) return '업데이트 확인';
+  if (state.phase === 'downloading' || state.phase === 'installing') return `새 버전 ${state.version} 받는 중`;
+  return `새 버전 ${state.version} 업데이트`;
+}

@@ -1,0 +1,515 @@
+@import '../shared/styles/base.css';
+
+html,
+body {
+  background: transparent;
+  overflow: hidden;
+}
+
+/* 캐릭터는 창의 아래 가운데, 메뉴는 그 위에 쌓인다.
+   창은 양옆으로 말풍선 자리(common/pet-layout.ts의 PET_BUBBLE_ROOM)만큼 더 넓지만,
+   그 자리는 비어 있고 마우스가 통과한다. */
+.pet-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 14px;
+  height: 100%;
+  /* 아래 여백: 잠들 때 2칸(12px) 가라앉아도 발이 창 밖으로 잘리지 않게 한다. */
+  padding: var(--space-2) var(--space-2) calc(var(--space-1) + 12px);
+}
+
+.pet-menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 168px;
+  /* 둥실 떠오르는 캐릭터(-2칸)와 겹치지 않을 여백 */
+  margin-bottom: 12px;
+}
+
+.pet-chip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: var(--control-height);
+  padding: 0 14px 0 10px;
+  background: var(--paper);
+  color: var(--ink);
+  border: var(--border);
+  box-shadow: var(--shadow);
+  font-size: var(--text-body);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  --icon-fill: var(--paper);
+  animation: pet-chip-pop var(--step-fast) steps(3) backwards;
+}
+
+.pet-chip:hover,
+.pet-chip:focus-visible {
+  background: var(--ink);
+  color: var(--paper);
+  --icon-fill: var(--ink);
+}
+
+.pet-chip:focus-visible {
+  outline-color: var(--paper);
+  outline-offset: -8px;
+}
+
+.pet-chip:active {
+  transform: translateY(3px);
+}
+
+/* 가입 요청 수: 칩이 뒤집히면 배지도 함께 뒤집힌다. */
+.pet-chip-badge {
+  min-width: 18px;
+  margin-left: auto;
+  padding: 3px 4px;
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+  line-height: 1;
+  text-align: center;
+}
+
+.pet-chip:hover .pet-chip-badge,
+.pet-chip:focus-visible .pet-chip-badge {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+/* 확인할 것이 있다는 느낌표: 가입 요청 수와 같은 자리(오른쪽 끝) */
+.pet-chip-alert {
+  display: flex;
+  margin-left: auto;
+}
+
+/* 잠긴 칩: 점선 테두리에 그림자가 없고, 올려도 뒤집히지 않으며 눌리지 않는다. 초점은 지나갈 수 있고,
+   누르면 캐릭터가 이유를 말한다(그래서 금지 커서가 아니라 물음 커서다). */
+.pet-chip[aria-disabled='true'] {
+  border: var(--border-disabled);
+  box-shadow: none;
+  cursor: help;
+}
+
+.pet-chip[aria-disabled='true']:hover,
+.pet-chip[aria-disabled='true']:focus-visible {
+  background: var(--paper);
+  color: var(--ink);
+  --icon-fill: var(--paper);
+}
+
+.pet-chip[aria-disabled='true']:focus-visible {
+  outline-color: var(--ink);
+}
+
+.pet-chip[aria-disabled='true']:active {
+  transform: none;
+}
+
+/* 캐릭터가 이 칩이 잠긴 이유를 말하는 동안: 노란 테두리 */
+.pet-chip[aria-disabled='true'][data-asked],
+.pet-chip[aria-disabled='true'][data-asked]:focus-visible {
+  outline: var(--border-width) solid var(--accent);
+  outline-offset: 2px;
+}
+
+@keyframes pet-chip-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+.pet-button {
+  display: block;
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: grab;
+  touch-action: none;
+}
+
+.pet-button:active {
+  cursor: grabbing;
+}
+
+/* 캐릭터에는 초점 테두리를 그리지 않는다. 화면 위에 떠 있는 캐릭터 둘레의 점선은 오류처럼 보인다. */
+.pet-button:focus,
+.pet-button:focus-visible {
+  outline: none;
+}
+
+/* ---------- 숨기기 / 보이기 ----------
+   길이는 common/pet-visibility.ts의 PET_HIDE_MS(1400) / PET_SHOW_MS(1000) / PET_REDUCED_MS(240)와 같아야 한다.
+   모든 움직임은 steps(1): 키프레임 사이를 보간하지 않고 칸 단위로 뚝뚝 넘어간다. */
+.pet-stage {
+  --pet-px: 6px;
+}
+
+.pet-button {
+  position: relative;
+}
+
+.pet-button:disabled {
+  cursor: default;
+}
+
+/* 전환 중과 숨은 동안에는 아무것도 눌리지 않는다. */
+.pet-stage:not([data-phase='visible']) {
+  pointer-events: none;
+}
+
+.pet-stage[data-phase='hidden'] .pet-button {
+  opacity: 0;
+}
+
+/* 눈: 스프라이트의 깜빡임 프레임을 그대로 쓴다. */
+.pet-stage[data-phase='hiding'] .sprite-frame-open,
+.pet-stage[data-phase='hidden'] .sprite-frame-open {
+  animation: none;
+  opacity: 0;
+}
+
+.pet-stage[data-phase='hiding'] .sprite-frame-closed,
+.pet-stage[data-phase='hidden'] .sprite-frame-closed {
+  animation: none;
+  opacity: 1;
+}
+
+/* 잠들기: 눈 감고 멈춤 → z → 5단계로 흐려지며 2칸 가라앉음 */
+.pet-stage[data-phase='hiding'] .pet-button {
+  animation: pet-sleep 1400ms steps(1) forwards;
+}
+
+@keyframes pet-sleep {
+  0% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  64% {
+    opacity: 0.8;
+    transform: translateY(0);
+  }
+  71% {
+    opacity: 0.6;
+    transform: translateY(var(--pet-px));
+  }
+  78% {
+    opacity: 0.4;
+    transform: translateY(var(--pet-px));
+  }
+  85% {
+    opacity: 0.2;
+    transform: translateY(calc(var(--pet-px) * 2));
+  }
+  92%,
+  100% {
+    opacity: 0;
+    transform: translateY(calc(var(--pet-px) * 2));
+  }
+}
+
+.pet-zs {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 0;
+  height: 0;
+}
+
+.pet-z {
+  position: absolute;
+  opacity: 0;
+}
+
+.pet-z[data-z='1'] {
+  right: 4px;
+  top: 30px;
+}
+
+.pet-z[data-z='2'] {
+  right: -10px;
+  top: 8px;
+}
+
+.pet-z[data-z='3'] {
+  right: -26px;
+  top: -20px;
+}
+
+.pet-stage[data-phase='hiding'] .pet-z {
+  /* 차례가 오기 전에는 보이지 않아야 하므로 앞쪽으로는 채우지 않는다. */
+  animation: pet-z 560ms steps(1) forwards;
+}
+
+.pet-stage[data-phase='hiding'] .pet-z[data-z='1'] {
+  animation-delay: 140ms;
+}
+
+.pet-stage[data-phase='hiding'] .pet-z[data-z='2'] {
+  animation-delay: 380ms;
+}
+
+.pet-stage[data-phase='hiding'] .pet-z[data-z='3'] {
+  animation-delay: 620ms;
+}
+
+@keyframes pet-z {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0);
+  }
+  33% {
+    opacity: 1;
+    transform: translate(2px, calc(var(--pet-px) * -1));
+  }
+  66% {
+    opacity: 1;
+    transform: translate(4px, calc(var(--pet-px) * -2));
+  }
+  100% {
+    opacity: 0;
+    transform: translate(4px, calc(var(--pet-px) * -2));
+  }
+}
+
+/* 깨어나기: 5단계로 나타나며 2칸 떠오름 → 눈 뜸 → 깜빡 → 폴짝 */
+.pet-stage[data-phase='showing'] .pet-button {
+  animation: pet-wake 1000ms steps(1) both;
+}
+
+@keyframes pet-wake {
+  0% {
+    opacity: 0;
+    transform: translateY(calc(var(--pet-px) * 2));
+  }
+  8% {
+    opacity: 0.2;
+    transform: translateY(calc(var(--pet-px) * 2));
+  }
+  16% {
+    opacity: 0.4;
+    transform: translateY(var(--pet-px));
+  }
+  24% {
+    opacity: 0.6;
+    transform: translateY(var(--pet-px));
+  }
+  32% {
+    opacity: 0.8;
+    transform: translateY(0);
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  80% {
+    opacity: 1;
+    transform: translateY(calc(var(--pet-px) * -2));
+  }
+  90%,
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.pet-stage[data-phase='showing'] .sprite-frame-open {
+  animation: pet-wake-eyes-open 1000ms steps(1) both;
+}
+
+.pet-stage[data-phase='showing'] .sprite-frame-closed {
+  animation: pet-wake-eyes-closed 1000ms steps(1) both;
+}
+
+@keyframes pet-wake-eyes-open {
+  0% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
+  62% {
+    opacity: 0;
+  }
+  70%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes pet-wake-eyes-closed {
+  0% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+  62% {
+    opacity: 1;
+  }
+  70%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* 움직임 줄이기: base.css가 모든 애니메이션을 끄므로 z·가라앉기·폴짝·깜빡임은 사라지고,
+   여기서 2단계로 흐려지는 것만 되살린다. */
+@media (prefers-reduced-motion: reduce) {
+  .pet-stage[data-phase='hiding'] .pet-button {
+    animation: pet-fade-out 240ms steps(1) forwards !important;
+  }
+
+  .pet-stage[data-phase='showing'] .pet-button {
+    animation: pet-fade-in 240ms steps(1) both !important;
+  }
+}
+
+@keyframes pet-fade-out {
+  0% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes pet-fade-in {
+  0% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 0.5;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+/* ---------- 말풍선 ----------
+   잠긴 칩을 누르면 캐릭터가 얼굴 높이 옆에서 이유를 말한다. 기본은 오른쪽, 화면 오른쪽에 자리가 없으면 왼쪽.
+   캐릭터 상자(.pet-anchor) 기준으로 떠 있어 메뉴와 캐릭터를 밀지 않는다.
+   길이는 bubble-state.ts의 BUBBLE_ENTER_MS(240) / BUBBLE_LEAVE_MS(200)와 같아야 한다. */
+.pet-anchor {
+  position: relative;
+  flex: none;
+}
+
+.pet-bubble {
+  position: absolute;
+  top: 6px;
+  z-index: 1;
+  padding: 10px 12px;
+  background: var(--paper);
+  color: var(--ink);
+  border: var(--border);
+  box-shadow: var(--shadow);
+  font-size: var(--text-body);
+  line-height: 1.45;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pet-bubble[data-side='right'] {
+  left: calc(100% + 16px);
+  --bubble-from: -12px;
+}
+
+.pet-bubble[data-side='left'] {
+  right: calc(100% + 16px);
+  --bubble-from: 12px;
+}
+
+/* 줄바꿈은 정해 둔 자리에서만 한다. */
+.pet-bubble-line {
+  display: block;
+  white-space: nowrap;
+}
+
+/* 계단 모양 꼬리: 맨 안쪽 열이 말풍선 테두리(3px) 위에 겹친다. */
+.pet-bubble-tail {
+  position: absolute;
+  top: 12px;
+  left: -12px;
+}
+
+.pet-bubble[data-side='left'] .pet-bubble-tail {
+  left: auto;
+  right: -12px;
+  transform: scaleX(-1);
+}
+
+/* 등장: 꼬리 쪽(캐릭터 쪽)에서 3단계로 튀어나온다. 칩이 튀어나오는 것(pet-chip-pop)과 같은 방식이다. */
+.pet-bubble[data-phase='showing'] {
+  animation: pet-bubble-in 240ms steps(3) backwards;
+}
+
+/* 퇴장: 2단계로 캐릭터 쪽으로 되돌아가며 사라진다. 끝난 뒤에 지워진다. */
+.pet-bubble[data-phase='leaving'] {
+  pointer-events: none;
+  animation: pet-bubble-out 200ms steps(2) forwards;
+}
+
+@keyframes pet-bubble-in {
+  0% {
+    opacity: 0;
+    transform: translateX(var(--bubble-from));
+  }
+}
+
+@keyframes pet-bubble-out {
+  100% {
+    opacity: 0;
+    transform: translateX(calc(var(--bubble-from) / 2));
+  }
+}
+
+/* 말을 시작할 때 캐릭터가 한 칸 폴짝. 말이 바뀔 때마다 다시 뛰도록 같은 움직임에 이름이 둘이다. */
+.pet-stage[data-phase='visible'] .pet-anchor[data-hop='a'] .pet-button {
+  animation: pet-hop-a 240ms steps(1);
+}
+
+.pet-stage[data-phase='visible'] .pet-anchor[data-hop='b'] .pet-button {
+  animation: pet-hop-b 240ms steps(1);
+}
+
+@keyframes pet-hop-a {
+  0%,
+  50% {
+    transform: translateY(calc(var(--pet-px) * -1));
+  }
+  51%,
+  100% {
+    transform: translateY(0);
+  }
+}
+
+@keyframes pet-hop-b {
+  0%,
+  50% {
+    transform: translateY(calc(var(--pet-px) * -1));
+  }
+  51%,
+  100% {
+    transform: translateY(0);
+  }
+}
+
+/* 움직임 줄이기: base.css가 애니메이션을 모두 끄므로 말풍선은 그냥 나타나고, 떠날 때는 바로 감춘다.
+   (지우는 것은 타이머가 한다: bubble-state.ts의 bubbleTimer) */
+@media (prefers-reduced-motion: reduce) {
+  .pet-bubble[data-phase='leaving'] {
+    visibility: hidden;
+  }
+}

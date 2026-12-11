@@ -1,0 +1,99 @@
+@import '../shared/styles/base.css';
+
+html,
+body {
+  background: var(--paper);
+  overflow: hidden;
+}
+
+.panel-frame {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  border: var(--border);
+}
+
+/* 제목 띠: 창을 끄는 손잡이 */
+.panel-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  height: var(--title-strip-height);
+  padding-left: var(--space-3);
+  background: var(--ink);
+  color: var(--paper);
+  -webkit-app-region: drag;
+}
+
+.panel-title-text {
+  font-size: var(--text-body);
+  line-height: 1;
+}
+
+.panel-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--title-strip-height);
+  height: var(--title-strip-height);
+  padding: 0;
+  background: var(--ink);
+  color: var(--paper);
+  border: 0;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+
+.panel-close:hover,
+.panel-close:focus-visible {
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 var(--border-width) var(--ink);
+}
+
+.panel-close:focus-visible {
+  outline-offset: -8px;
+}
+
+.panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-5);
+}
+
+/* ---------- 배치 도우미 ---------- */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.stack-tight {
+  gap: var(--space-2);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  /* 버튼의 딱딱한 그림자가 잘리지 않게 한다. */
+  padding: 0 var(--space-1) var(--space-1) 0;
+}
+
+.row-between {
+  justify-content: space-between;
+}
+
+.row-end {
+  justify-content: flex-end;
+}
+
+.stack > .btn:not(.btn-link) {
+  margin: 0 var(--space-1) var(--space-1) 0;
+}
+
+.stack > .btn-link {
+  align-self: flex-start;
+}

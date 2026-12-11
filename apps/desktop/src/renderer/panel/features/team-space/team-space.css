@@ -1,0 +1,215 @@
+/*
+ * 팀 게시판·팀 일정. 틀은 팀원 화면(team.css)과 복후비 목록·달력(welfare.css)의 것을 그대로 쓰고, 여기에는 그 둘에 없는 것만 둔다.
+ * 높이 예산은 team-space-layout.ts와 맞춰져 있다: 치수를 바꾸면 그쪽도 바꾼다.
+ * (team.css와 welfare.css는 TeamSpaceGate가 함께 불러온다.)
+ */
+
+.space-screen {
+  /* 글 내용과 입력칸의 한 줄 높이 (team-space-layout.ts의 TEXT_LINE_HEIGHT) */
+  --space-text-line: 21px;
+}
+
+/* 긴 글자는 아무 데서나 접는다: 가장 넓은 글자 기준으로 센 줄 수를 넘지 않게 한다. */
+.space-wrap {
+  overflow-wrap: anywhere;
+  word-break: break-all;
+  white-space: pre-wrap;
+  tab-size: 1;
+  user-select: text;
+}
+
+/* 공지 표시: 작은 테두리 글자 */
+.space-notice-mark {
+  flex: none;
+  padding: 0 2px;
+  box-shadow: inset 0 0 0 2px var(--ink);
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+  line-height: 1.5;
+}
+
+/* ---------- 게시판 목록 ---------- */
+.space-post-item + .space-post-item {
+  border-top: 1px solid var(--ink);
+}
+
+.space-post-open {
+  width: 100%;
+  background: var(--paper);
+  border: 0;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.space-post-open:hover,
+.space-post-open:focus-visible {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.space-post-open:hover .space-notice-mark,
+.space-post-open:focus-visible .space-notice-mark {
+  box-shadow: inset 0 0 0 2px var(--paper);
+}
+
+.space-post-open:focus-visible {
+  outline: 2px dashed var(--paper);
+  outline-offset: -5px;
+}
+
+/* 긴 제목은 제목만 줄이고, 댓글 수는 늘 보이게 둔다. */
+.space-post-title {
+  display: flex;
+  align-items: baseline;
+}
+
+.space-post-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.space-post-count {
+  flex: none;
+  margin-left: var(--space-1);
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+}
+
+/* 글쓴이 · 날짜: 긴 닉네임은 줄인다. */
+.space-post-by {
+  flex: none;
+  max-width: 132px;
+  overflow: hidden;
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- 글 보기 ---------- */
+/* 제목은 두 줄까지 접힌다(30자). 닫기 ✕는 첫 줄 오른쪽에 붙는다. */
+.space-title-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-height: var(--control-height-small);
+  padding-right: 3px;
+}
+
+.space-post-title {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--text-body);
+  line-height: 1.5;
+}
+
+.space-post-title > .space-wrap {
+  min-width: 0;
+}
+
+.space-post-body {
+  padding: var(--space-3);
+  border: var(--border);
+  line-height: var(--space-text-line);
+}
+
+.space-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  /* 버튼의 딱딱한 그림자 자리 */
+  padding: 0 3px 3px 0;
+}
+
+/* 댓글 줄: 이름 줄 + 댓글 한 줄. 댓글은 한 줄 칸에 들어가는 길이로 제한되어 있다. */
+.space-comment-text {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: text;
+}
+
+.space-comment-form {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 3px 3px 0;
+}
+
+.space-comment-input {
+  height: var(--control-height-small);
+}
+
+.space-counter {
+  flex: none;
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+}
+
+/* ---------- 글쓰기 ---------- */
+/* 내용 입력칸: 줄 수가 정해져 있고, 가장 길게 접히는 글도 들어가므로 스크롤하지 않는다. */
+.space-textarea {
+  height: auto;
+  padding: var(--space-2);
+  font: inherit;
+  line-height: var(--space-text-line);
+  resize: none;
+  overflow: hidden;
+  border-radius: 0;
+}
+
+/* ---------- 일정 ---------- */
+.space-day-total {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* 고른 날의 일정 한 줄: 내용은 줄이고 때는 그대로 둔다. */
+.space-entry-meta > .space-entry-title {
+  flex: 0 1 auto;
+  /* min-width가 없으면 한 줄짜리 글의 폭만큼 버텨서 줄지 않고, 뒤의 때가 잘린다. */
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.member-meta > span.space-entry-when:last-child {
+  flex: none;
+  overflow: visible;
+}
+
+/* 일정 폼: 날짜 둘, 시간 둘을 한 줄에 나란히. 한쪽에만 오류가 나도 위를 맞춘다. */
+.space-field-pair {
+  align-items: flex-start;
+}
+
+.space-field-pair > .field {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 목록 제목 줄 오른쪽의 작은 버튼(글쓰기, 내 일정 추가): 딱딱한 그림자 자리를 둔다. */
+.space-head-action {
+  flex: none;
+  padding: 0 3px 3px 0;
+}
+
+/* 목록 아래 가운데의 쪽 이동. 한 쪽뿐이면 줄도 없다. */
+.space-pager-row {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--space-2);
+}
+
+.space-pager-row:empty {
+  display: none;
+}

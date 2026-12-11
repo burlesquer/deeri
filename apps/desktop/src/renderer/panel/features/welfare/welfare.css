@@ -1,0 +1,384 @@
+/* 복리후생비 화면들. 목록은 스크롤 대신 쪽으로 넘기고, 화면 전체가 창(최대 800px) 안에 들어가도록 줄 수를 정해 두었다(labels.ts). */
+
+.welfare-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.welfare-small {
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+  line-height: 1.5;
+}
+
+.welfare-right {
+  text-align: right;
+}
+
+.welfare-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: var(--border);
+  box-shadow: var(--shadow);
+  margin: 0 var(--space-1) var(--space-1) 0;
+}
+
+.welfare-card-empty {
+  border: var(--border-disabled);
+  box-shadow: none;
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+}
+
+/* ---------- 기간 조회 ---------- */
+.period {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  /* 조회 버튼의 딱딱한 그림자 자리 */
+  padding: 0 3px 3px 0;
+}
+
+.period-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.period-input {
+  width: 100%;
+  height: var(--control-height-small);
+  padding: 0 var(--space-2);
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+}
+
+/* ---------- 달 넘기기 ---------- */
+.month-nav {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 24px;
+  padding: 0 2px 2px 0;
+}
+
+.month-nav-label {
+  min-width: 96px;
+  font-size: var(--text-body);
+  line-height: 1;
+  text-align: center;
+}
+
+.month-nav-extra {
+  margin-left: auto;
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+}
+
+/* ---------- 결제내역 목록 ---------- */
+.tx-list {
+  --tx-row-height: 32px;
+  border: var(--border);
+}
+
+/* 한 쪽 분량(--page-rows는 화면이 넘겨 준다): 줄 + 줄 사이 가는 선 + 위아래 테두리 */
+.tx-list[data-paged] {
+  box-sizing: border-box;
+  min-height: calc(var(--page-rows) * var(--tx-row-height) + (var(--page-rows) - 1) * 1px + 2 * var(--border-width));
+}
+
+.tx {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--tx-row-height);
+  padding: 0 var(--space-3);
+  user-select: text;
+}
+
+.tx + .tx {
+  border-top: 1px solid var(--ink);
+}
+
+.tx-empty,
+.tx-date {
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+}
+
+.tx-date {
+  flex: none;
+}
+
+.tx-merchant {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tx-amount {
+  flex: none;
+}
+
+/* ---------- 이름 – 값 줄 ---------- */
+.info-rows {
+  margin: 0;
+  border: var(--border);
+}
+
+.info-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-3);
+}
+
+.info-row + .info-row {
+  border-top: 1px solid var(--ink);
+}
+
+.info-label {
+  flex: none;
+  min-width: 84px;
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+}
+
+.info-value {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: right;
+  user-select: text;
+}
+
+.info-note {
+  display: block;
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+}
+
+/* ---------- 이번달 요약 ---------- */
+.summary-hero {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border: var(--border);
+  box-shadow: var(--shadow);
+  margin: 0 var(--space-1) var(--space-1) 0;
+}
+
+.summary-hero-amount {
+  font-family: var(--font-small);
+  font-size: 36px;
+  line-height: 1.25;
+  user-select: text;
+}
+
+/* 칸으로 끊어진 1비트 막대: 쓴 만큼 검게 찬다. */
+.summary-bar {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: var(--border);
+}
+
+.summary-bar-cell {
+  flex: 1;
+  height: 14px;
+}
+
+.summary-bar-cell[data-filled] {
+  background: var(--ink);
+}
+
+/* ---------- 캘린더 ---------- */
+.cal {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border-top: var(--border);
+  border-left: var(--border);
+}
+
+.cal-weekday,
+.cal-blank,
+.cal-day {
+  border-right: var(--border);
+  border-bottom: var(--border);
+}
+
+.cal-weekday {
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+  line-height: 20px;
+  text-align: center;
+}
+
+.cal-blank {
+  background: url('../../../shared/styles/dither.svg');
+}
+
+.cal-day {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  height: 38px;
+  padding: 2px 3px;
+  background: var(--paper);
+  color: var(--ink);
+  border-top: 0;
+  border-left: 0;
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.cal-day-total {
+  align-self: flex-end;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* 쓴 날: 오른쪽 위 모서리에 검은 칸 */
+.cal-day[data-used]::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 8px;
+  height: 8px;
+  background: currentColor;
+}
+
+/* 오늘: 안쪽 굵은 테두리 */
+.cal-day[data-today] {
+  box-shadow: inset 0 0 0 3px var(--ink);
+}
+
+.cal-day:hover:not(:disabled),
+.cal-day[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.cal-day[data-today]:hover,
+.cal-day[data-today][aria-pressed='true'] {
+  box-shadow: inset 0 0 0 3px var(--ink), inset 0 0 0 5px var(--paper);
+}
+
+.cal-day:focus-visible {
+  outline: 2px dashed var(--ink);
+  outline-offset: -5px;
+}
+
+.cal-day[aria-pressed='true']:focus-visible,
+.cal-day:hover:focus-visible {
+  outline-color: var(--paper);
+}
+
+/* 아직 오지 않은 날 */
+.cal-day:disabled {
+  cursor: default;
+}
+
+.cal-day:disabled .cal-day-number {
+  text-decoration: line-through;
+}
+
+/* ---------- 캡처 ---------- */
+.capture-state {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.capture-mark {
+  padding: 0 2px;
+  box-shadow: inset 0 0 0 2px var(--ink);
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+}
+
+/* 크게 보기: 제목 띠 아래를 덮는다. 열려 있는 동안 창이 넓고 높아진다. */
+.viewer {
+  position: fixed;
+  z-index: 10;
+  top: calc(var(--title-strip-height) + var(--border-width));
+  right: var(--border-width);
+  bottom: var(--border-width);
+  left: var(--border-width);
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+}
+
+.viewer-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3) calc(var(--space-2) + 3px);
+  border-bottom: var(--border);
+}
+
+.viewer-state {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+}
+
+/* 서명을 받지 못했을 때의 안내: 스크롤되는 캡처 위에 머문다. */
+.viewer-notice {
+  flex: none;
+  padding: var(--space-2) var(--space-3) calc(var(--space-2) + 3px);
+  border-bottom: var(--border);
+}
+
+/* 세로로 긴 캡처는 여기 안에서만 스크롤한다. */
+.viewer-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.viewer-scroll > .stack {
+  padding: var(--space-4);
+}
+
+.viewer-sheet {
+  position: relative;
+}
+
+.viewer-image {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* 이미지를 꼭 덮는 서명 면. 끌어도 스크롤되지 않고 그려진다(스크롤은 휠과 스크롤 막대로). */
+.signature-pad {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.signature-pad[data-disabled] {
+  cursor: default;
+}

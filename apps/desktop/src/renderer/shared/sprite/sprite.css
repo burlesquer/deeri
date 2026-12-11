@@ -1,0 +1,73 @@
+.sprite {
+  display: block;
+  flex: none;
+}
+
+/* 승인된 "모노 고스트" 움직임: 보간 없이 0 / -1 / -2 / -1칸 */
+.sprite-float {
+  animation: sprite-float 1.6s steps(1) infinite;
+}
+
+@keyframes sprite-float {
+  0% {
+    transform: translateY(0);
+  }
+  25% {
+    transform: translateY(calc(var(--sprite-px) * -1));
+  }
+  50% {
+    transform: translateY(calc(var(--sprite-px) * -2));
+  }
+  75% {
+    transform: translateY(calc(var(--sprite-px) * -1));
+  }
+}
+
+/* 3초마다 마지막 10% 동안 눈을 감는다. */
+.sprite-frame-open {
+  animation: sprite-blink-open 3s steps(1) infinite;
+}
+
+.sprite-frame-closed {
+  opacity: 0;
+  animation: sprite-blink-closed 3s steps(1) infinite;
+}
+
+@keyframes sprite-blink-open {
+  0% {
+    opacity: 1;
+  }
+  90% {
+    opacity: 0;
+  }
+}
+
+@keyframes sprite-blink-closed {
+  0% {
+    opacity: 0;
+  }
+  90% {
+    opacity: 1;
+  }
+}
+
+.pixel-icon {
+  display: block;
+  flex: none;
+}
+
+.pixel-icon-ink {
+  fill: currentColor;
+}
+
+.pixel-icon-fill {
+  fill: var(--icon-fill, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sprite-float,
+  .sprite-frame-open,
+  .sprite-frame-closed {
+    animation: none;
+  }
+}

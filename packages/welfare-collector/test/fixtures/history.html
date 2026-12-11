@@ -1,0 +1,61 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>승인내역조회</title></head>
+<body>
+<a href="/logout">로그아웃</a>
+<!-- 실제 화면의 구조를 따른다: 카드 목록 표의 링크를 누르면 목록이 접히고 선택한 번호가 span#cardNo에 적힌다. -->
+<div id="cardListWrap">
+  <table id="tb_H2BIM204P03">
+    <tbody>
+      <tr><td><a href="#none" class="btn_l H2BIM204P03info" data-card="C1">5412-****-****-<strong>2222</strong></a></td><td>김철수</td></tr>
+      <tr><td><a href="#none" class="btn_l H2BIM204P03info" data-card="C3">5412-7890-****-<strong>1111</strong></a></td><td>박영희</td></tr>
+      <tr><td><a href="#none" class="btn_l H2BIM204P03info" data-card="C2">5412-****-****-<strong>7890</strong></a></td><td>홍길동</td></tr>
+    </tbody>
+  </table>
+</div>
+<div>선택 카드 <span id="cardNo"></span></div>
+<span>이용기간</span>
+<input id="inqStaDy8" type="text" value="2026.12.01">
+<input id="inqEndDy8" type="text" value="2026.12.09">
+<button type="button" id="btnSearch">조회</button>
+<select id="maxCount"><option value="50" selected>50</option><option value="100">100</option></select>
+<button type="button" id="btnCntView">확인</button>
+<div id="apvAm"></div>
+<script>
+(function () {
+  var rows = [];
+  var selectedCard = '';
+  var grid = { _getGridDataAll: function () { return rows; } };
+  window._SBGrid = { getGrid: function (id) { return id === 'mainGridId' ? grid : null; } };
+  if (location.search.indexOf('nogrid=1') !== -1) window._SBGrid = { getGrid: function () { return null; } };
+  // stalecard=1: 링크를 눌러도 선택 표시가 바뀌지 않는 고장 난 화면
+  var staleCard = location.search.indexOf('stalecard=1') !== -1;
+
+  Array.prototype.forEach.call(document.querySelectorAll('a.H2BIM204P03info'), function (link) {
+    link.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      if (staleCard) return;
+      selectedCard = link.getAttribute('data-card');
+      document.getElementById('cardNo').textContent = link.textContent.trim();
+      document.getElementById('cardListWrap').style.display = 'none';
+    });
+  });
+
+  function load() {
+    var query = 'card=' + encodeURIComponent(selectedCard) +
+      '&from=' + encodeURIComponent(document.getElementById('inqStaDy8').value) +
+      '&to=' + encodeURIComponent(document.getElementById('inqEndDy8').value) +
+      '&max=' + encodeURIComponent(document.getElementById('maxCount').value);
+    fetch('/api/history?' + query, { credentials: 'include' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        rows = d.rows;
+        document.getElementById('apvAm').textContent = d.total;
+      });
+  }
+  document.getElementById('btnSearch').onclick = load;
+  document.getElementById('btnCntView').onclick = load;
+})();
+</script>
+</body>
+</html>

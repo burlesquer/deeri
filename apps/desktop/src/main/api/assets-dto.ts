@@ -1,0 +1,91 @@
+import {
+  characterSchema,
+  type AssetLedgerDto,
+  type AssetListDto,
+  type AssetMemberDetailDto,
+  type AssetOptionsDto,
+  type AssetOverviewDto,
+  type AssetSignatureDto,
+  type AssetTeamDto,
+} from '@deeri/shared';
+import { z } from 'zod';
+
+/** 팀 자산 응답 검증용 스키마. 모양은 @deeri/shared assets.ts의 DTO 인터페이스와 같아야 한다. */
+const confirmStatusSchema = z.enum(['pending', 'confirmed', 'deemed']);
+const count = z.number().int().nonnegative();
+
+export const assetOptionsDtoSchema: z.ZodType<AssetOptionsDto> = z.object({
+  categories: z.array(z.string()),
+  purposes: z.array(z.string()),
+});
+
+const assetDtoSchema = z.object({
+  id: z.string(),
+  ownerId: z.string().nullable(),
+  ownerLabel: z.string(),
+  category: z.string(),
+  assetCode: z.string(),
+  purpose: z.string(),
+  note: z.string(),
+  reissue: z.boolean(),
+  serial: z.string(),
+  request: z.string(),
+});
+
+export const assetListDtoSchema: z.ZodType<AssetListDto> = z.object({ assets: z.array(assetDtoSchema) });
+
+const collectionSchema = z.object({
+  id: z.string(),
+  requestedAt: z.string(),
+  deadline: z.string(),
+  active: z.boolean(),
+});
+
+export const assetOverviewDtoSchema: z.ZodType<AssetOverviewDto> = z.object({
+  isManager: z.boolean(),
+  managerNickname: z.string(),
+  collection: collectionSchema.nullable(),
+  myStatus: confirmStatusSchema.nullable(),
+  confirmedAt: z.string().nullable(),
+  badge: z.boolean(),
+});
+
+const teamMemberSchema = z.object({
+  userId: z.string(),
+  nickname: z.string(),
+  name: z.string().nullable(),
+  character: characterSchema,
+  status: confirmStatusSchema.nullable(),
+  confirmedAt: z.string().nullable(),
+  assetCount: count,
+  sharedCount: count,
+});
+
+export const assetTeamDtoSchema: z.ZodType<AssetTeamDto> = z.object({
+  collection: collectionSchema.nullable(),
+  members: z.array(teamMemberSchema),
+  canSend: z.boolean(),
+  ledgerReady: z.boolean(),
+  counts: z.object({ assets: count, reissues: count }),
+});
+
+const ratio = z.number().min(0).max(1);
+
+/** 서명과 그때의 목록. 획은 그리기 전에 좌표가 0~1 안인지 확인한다. */
+export const assetSignatureDtoSchema: z.ZodType<AssetSignatureDto> = z.object({
+  userId: z.string(),
+  signedAt: z.string(),
+  strokes: z.array(z.array(z.object({ x: ratio, y: ratio }))),
+  assets: z.array(assetDtoSchema).nullable(),
+});
+
+export const assetMemberDetailDtoSchema: z.ZodType<AssetMemberDetailDto> = z.object({
+  member: teamMemberSchema,
+  assets: z.array(assetDtoSchema),
+  signature: assetSignatureDtoSchema.nullable(),
+});
+
+export const assetLedgerDtoSchema: z.ZodType<AssetLedgerDto> = z.object({
+  fileName: z.string(),
+  base64: z.string().min(1),
+});

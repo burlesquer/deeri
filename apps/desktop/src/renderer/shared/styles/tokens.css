@@ -1,0 +1,40 @@
+:root {
+  /* 팔레트: 엄격한 1비트. 색은 셋뿐이다:
+     노랑은 팀 관리자 완장과 확인이 필요하다는 느낌표(!), 초록은 복후비 관리자 완장, 파랑은 자산 관리자 완장.
+     (sprite/grid.ts와 같은 값) */
+  --ink: #111111;
+  --paper: #ffffff;
+  --accent: #ffcc00;
+  --welfare: #12a150;
+  --asset: #1a5fe0;
+  --parking: #9b30e0;
+
+  /* 비트맵 글꼴은 설계된 크기(또는 정수배)에서만 또렷하다: Galmuri14 = 15px, Galmuri11 = 12px */
+  --font-body: 'Galmuri14', 'Malgun Gothic', sans-serif;
+  --font-small: 'Galmuri11', 'Malgun Gothic', sans-serif;
+  --text-body: 15px;
+  --text-small: 12px;
+  --text-title: 24px;
+  --text-display: 30px;
+
+  --border-width: 3px;
+  --border: var(--border-width) solid var(--ink);
+  --border-disabled: var(--border-width) dashed var(--ink);
+  --shadow: 4px 4px 0 var(--ink);
+  --shadow-small: 3px 3px 0 var(--ink);
+  --focus-ring: 3px dashed var(--ink);
+  --focus-offset: 4px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 36px;
+
+  --control-height: 44px;
+  --control-height-small: 32px;
+  --title-strip-height: 40px;
+
+  --step-fast: 0.3s;
+}

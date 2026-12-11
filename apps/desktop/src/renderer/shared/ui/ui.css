@@ -1,0 +1,408 @@
+/* ---------- 버튼 ---------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  height: var(--control-height);
+  padding: 0 var(--space-4);
+  background: var(--paper);
+  color: var(--ink);
+  border: var(--border);
+  box-shadow: var(--shadow);
+  white-space: nowrap;
+  cursor: pointer;
+  --icon-fill: var(--paper);
+}
+
+.btn-primary,
+.btn[aria-pressed='true'],
+.btn:hover:not(:disabled) {
+  background: var(--ink);
+  color: var(--paper);
+  --icon-fill: var(--ink);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--paper);
+  color: var(--ink);
+  --icon-fill: var(--paper);
+}
+
+.btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 var(--ink);
+}
+
+.btn:disabled {
+  border: var(--border-disabled);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.btn-primary:disabled {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.btn-small {
+  height: var(--control-height-small);
+  padding: 0 var(--space-2);
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+  box-shadow: var(--shadow-small);
+}
+
+.btn-link {
+  height: auto;
+  padding: var(--space-1) 0;
+  border: 0;
+  box-shadow: none;
+  background: none;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+
+.btn-link:hover:not(:disabled) {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.btn-link:active:not(:disabled) {
+  transform: none;
+  box-shadow: none;
+}
+
+.btn-link:disabled {
+  border: 0;
+  text-decoration-style: dashed;
+}
+
+/* 진행 중 표시: 점이 한 칸씩 늘어난다. */
+.btn-dots::after {
+  content: '...';
+  display: inline-block;
+  animation: btn-dots 0.9s steps(1) infinite;
+}
+
+@keyframes btn-dots {
+  0% {
+    clip-path: inset(0 66% 0 0);
+  }
+  33% {
+    clip-path: inset(0 33% 0 0);
+  }
+  66% {
+    clip-path: inset(0);
+  }
+}
+
+/* ---------- 입력 필드 ---------- */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+/* 짧은 입력칸 둘을 한 줄에 나란히 (닉네임·이름, 부서명·팀명). 화면이 길어지지 않게 한다. */
+.field-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-3);
+}
+
+.field-label {
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+}
+
+.field-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.field-input {
+  flex: 1;
+  min-width: 0;
+  height: var(--control-height);
+  padding: 0 var(--space-3);
+  background: var(--paper);
+  border: var(--border);
+  user-select: text;
+}
+
+/* 드롭다운: 입력칸과 같은 상자. 글꼴과 모서리는 브라우저 기본값을 따르지 않는다. */
+.field-select {
+  border-radius: 0;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.field-select:disabled {
+  cursor: default;
+  opacity: 1;
+}
+
+.field-input::placeholder {
+  color: var(--ink);
+  opacity: 1;
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+}
+
+.field-input:focus-visible {
+  outline-offset: 2px;
+}
+
+.field-input:disabled,
+.field-input:read-only {
+  border: var(--border-disabled);
+}
+
+.field-input[aria-invalid='true'] {
+  box-shadow: inset 0 -4px 0 var(--ink);
+}
+
+.field-hint,
+.field-success,
+.field-error {
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+  line-height: 1.5;
+}
+
+/* 색이 아니라 표시로 구분한다: 확인됨은 테두리 상자 안의 OK, 오류는 검정 상자 안의 ! */
+.field-success::before {
+  content: 'OK';
+  display: inline-block;
+  margin-right: var(--space-1);
+  padding: 0 2px;
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+.field-error::before {
+  content: '!';
+  display: inline-block;
+  width: 14px;
+  margin-right: var(--space-1);
+  background: var(--ink);
+  color: var(--paper);
+  text-align: center;
+}
+
+/* ---------- 안내 ---------- */
+.notice {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: var(--border);
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+  line-height: 1.5;
+  user-select: text;
+}
+
+.notice-error {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.notice-detail {
+  display: block;
+  padding-top: var(--space-1);
+}
+
+.notice-dev {
+  border: var(--border-disabled);
+}
+
+.notice-tag {
+  flex: none;
+  padding: 0 var(--space-1);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.notice-error .notice-tag {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+/* ---------- 확인 창 ---------- */
+.dialog {
+  width: min(360px, calc(100vw - 48px));
+  padding: var(--space-5);
+  background: var(--paper);
+  color: var(--ink);
+  border: var(--border);
+  box-shadow: 8px 8px 0 var(--ink);
+}
+
+.dialog[open] {
+  animation: dialog-pop var(--step-fast) steps(3) backwards;
+}
+
+.dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.dialog::backdrop {
+  background: url('../styles/dither.svg') var(--paper);
+}
+
+.dialog-title {
+  font-size: var(--text-body);
+  padding-bottom: var(--space-2);
+  border-bottom: var(--border);
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
+@keyframes dialog-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+/* ---------- 목록 제목 줄 + 쪽 이동 ---------- */
+.list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  /* 쪽 이동이 없을 때도 같은 높이를 지켜 목록이 오르내리지 않게 한다. */
+  min-height: 22px;
+}
+
+.list-head-title {
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+}
+
+/* 작은 한 줄: [◀] 1 / 2 [▶]. 제목 줄 오른쪽 끝에 붙는다. */
+.pager {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  /* 버튼의 딱딱한 그림자 자리 */
+  padding: 0 2px 2px 0;
+}
+
+.pager-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+  cursor: pointer;
+}
+
+.pager-btn:hover:not(:disabled),
+.pager-btn:focus-visible {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+/* 작은 버튼에 맞춘 가는 초점 테두리 */
+.pager-btn:focus-visible {
+  outline: 2px dashed var(--ink);
+  outline-offset: 2px;
+}
+
+.pager-btn:disabled {
+  border-style: dashed;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.pager-status {
+  min-width: 30px;
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+  line-height: 1;
+  text-align: center;
+}
+
+/* 확인 창과 안내의 줄바꿈(\n)을 그대로 보여 준다. */
+.dialog-message,
+.notice > span:last-child {
+  white-space: pre-line;
+}
+
+/* ---------- 닫는 ✕ ---------- */
+/* 화면 안의 폼과 덮개를 닫는 작은 정사각형 버튼. 오른쪽 위에 하나만 둔다. */
+.close-btn {
+  flex: none;
+  width: var(--control-height-small);
+  padding: 0;
+}
+
+/* 펼친 폼의 제목 줄: 왼쪽에 제목, 오른쪽 끝에 ✕ */
+.form-title-row,
+.dialog-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  /* ✕의 딱딱한 그림자 자리 */
+  padding-right: 3px;
+}
+
+.form-title-row {
+  padding-bottom: 3px;
+}
+
+.form-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 창 제목 줄의 제목은 .dialog-title과 같은 크기다. */
+.dialog-title-row > h2 {
+  font-size: inherit;
+}
+
+/* select는 :read-only에 걸려 점선(비활성)으로 보인다. 쓸 수 있을 때는 실선으로 되돌린다. */
+.field-input.field-select:not(:disabled) {
+  border: var(--border);
+}
+
+/* ---------- 폼의 버튼 줄 ---------- */
+/* 왼쪽에 「취소」, 오른쪽에 주 동작. 확인 창과 같은 순서다. */
+.form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  /* 버튼의 딱딱한 그림자 자리 */
+  padding: 0 var(--space-1) var(--space-1) 0;
+}
+
+.form-actions-summary {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+}

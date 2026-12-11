@@ -1,0 +1,253 @@
+import { useMemo, useState } from 'react';
+import { floorLabel, type AsanaBooking, type AsanaDayView, type AsanaFloorId } from '../../../../common/asana';
+import { dayLabel, formatDuration, formatMin, kstToday, shiftDay } from '../../../../common/asana-time';
+import { PixelIcon } from '../../../shared/sprite/PixelIcon';
+import { Button } from '../../../shared/ui/Button';
+import { LoadGuard } from '../welfare/parts';
+import { adjustRange, extendTo, FINE_PAGE_COUNT, gridView, pageOf, pickSlot, viewEnd, ZOOMS, type Zoom } from './grid';
+import { shortRoomName, Timetable, type RoomSelection } from './Timetable';
+import { useKstNowMinutes, type AsanaLoad } from './useAsana';
+
+export interface FloorViewProps {
+  floor: AsanaFloorId;
+  day: string;
+  load: AsanaLoad<AsanaDayView>;
+  selection: RoomSelection | null;
+  /** 고치는 중인 예약: 그 예약의 지금 시간은 비어 있는 것으로 본다. */
+  editingGid: string | null;
+  /** 위에 안내가 떠 있다: 칸을 낮춰 패널이 넘치지 않게 한다. */
+  crowded: boolean;
+  onDay: (day: string) => void;
+  onSelect: (selection: RoomSelection | null) => void;
+  /** 반복 설정 버튼에 적을 말('안 함', '매주 수 · 4주'). 반복을 쓸 수 없으면(고치는 중) null */
+  repeatLabel: string | null;
+  onRepeat: () => void;
+  /** 고른 시간으로 예약 폼을 연다. */
+  onBook: () => void;
+  onEdit: (booking: AsanaBooking) => void;
+  onDelete: (booking: AsanaBooking) => void;
+}
+
+const STEP = 10;
+const ATTENDEES_SHOWN = 3;
+
+const attendeeSummary = (booking: AsanaBooking): string => {
+  const names = booking.attendees.map((person) => person.name);
+  if (names.length === 0) return '없음';
+  const rest = names.length - ATTENDEES_SHOWN;
+  return `${names.slice(0, ATTENDEES_SHOWN).join(', ')}${rest > 0 ? ` 외 ${rest}명` : ''}`;
+};
+
+interface StepperProps {
+  label: string;
+  value: string;
+  onStep: (delta: number) => void;
+}
+
+/** ◀ 14:00 ▶ : 10분씩 옮긴다. */
+function Stepper({ label, value, onStep }: StepperProps) {
+  return (
+    <>
+      <button type="button" className="pager-btn" aria-label={`${label} 10분 앞으로`} onClick={() => onStep(-STEP)}>
+        <PixelIcon name="prev" scale={1} />
+      </button>
+      <span className="asana-step-value" aria-live="polite">
+        {value}
+      </span>
+      <button type="button" className="pager-btn" aria-label={`${label} 10분 뒤로`} onClick={() => onStep(STEP)}>
+        <PixelIcon name="next" scale={1} />
+      </button>
+    </>
+  );
+}
+
+/** 한 층의 하루: 날짜 이동, 확대, 타임테이블, 그리고 고른 시간이나 회의 내용 */
+export function FloorView(props: FloorViewProps) {
+  const { floor, day, load, selection, editingGid, crowded, repeatLabel, onDay, onSelect, onRepeat, onBook, onEdit, onDelete } = props;
+  const [zoom, setZoom] = useState<Zoom>(30);
+  const [page, setPage] = useState(0);
+  const [openGid, setOpenGid] = useState<string | null>(null);
+
+  const today = kstToday();
+  const now = useKstNowMinutes();
+  /** 오늘일 때만 지난 시간이 있다. */
+  const nowMin = day === today ? now : null;
+  const view = gridView(zoom, page, crowded || load.error !== null);
+  const rooms = load.data?.rooms ?? [];
+  const bookings = useMemo(
+    () => (load.data?.bookings ?? []).filter((booking) => booking.gid !== editingGid),
+    [load.data, editingGid],
+  );
+  const busyOf = (roomGid: string): AsanaBooking[] => bookings.filter((booking) => booking.roomGid === roomGid);
+  const opened = bookings.find((booking) => booking.gid === openGid) ?? null;
+  /** 고른 뒤 시간이 흘러 통째로 지나 버렸다. */
+  const selectionPast = selection !== null && nowMin !== null && selection.endMin <= nowMin;
+  const selectedRoom = rooms.find((room) => room.gid === selection?.roomGid) ?? null;
+
+  const pick = (roomGid: string, slotStart: number): void => {
+    const current = selection?.roomGid === roomGid ? selection : null;
+    const picked = pickSlot(busyOf(roomGid), current, slotStart, view.unit, nowMin);
+    if (!picked) return;
+    setOpenGid(null);
+    onSelect({ roomGid, ...picked });
+  };
+
+  const drag = (roomGid: string, slotStart: number): void => {
+    if (!selection || selection.roomGid !== roomGid) return;
+    const extended = extendTo(busyOf(roomGid), selection, slotStart, view.unit);
+    if (extended) onSelect({ roomGid, ...extended });
+  };
+
+  const adjust = (startDelta: number, endDelta: number): void => {
+    if (!selection) return;
+    const next = adjustRange(busyOf(selection.roomGid), selection, startDelta, endDelta, nowMin);
+    if (!next) return;
+    onSelect({ roomGid: selection.roomGid, ...next });
+    // 10분 보기에서 고른 시간이 창 밖으로 나가면 그 쪽으로 따라간다.
+    if (next.startMin < view.start || next.endMin > viewEnd(view)) setPage(pageOf(startDelta ? next.startMin : next.endMin - STEP));
+  };
+
+  const changeZoom = (next: Zoom): void => {
+    setZoom(next);
+    // 10분 보기로 바꾸면 고른 시간이 있는 쪽을 연다.
+    setPage(pageOf(selection?.startMin ?? opened?.startMin ?? view.start));
+  };
+
+  const changeDay = (next: string): void => {
+    setOpenGid(null);
+    onSelect(null);
+    onDay(next);
+  };
+
+  return (
+    <div className="stack stack-tight">
+      <div className="asana-bar">
+        <button type="button" className="pager-btn" aria-label="전날" disabled={day <= today} onClick={() => changeDay(shiftDay(day, -1))}>
+          <PixelIcon name="prev" scale={1} />
+        </button>
+        <h3 className="asana-day" aria-live="polite">
+          {dayLabel(day)}
+        </h3>
+        <button type="button" className="pager-btn" aria-label="다음 날" onClick={() => changeDay(shiftDay(day, 1))}>
+          <PixelIcon name="next" scale={1} />
+        </button>
+        {day !== today && (
+          <Button variant="link" size="small" onClick={() => changeDay(today)}>
+            오늘
+          </Button>
+        )}
+        <span className="asana-zoom-label">한 칸</span>
+        <span className="asana-seg" role="group" aria-label="한 칸의 길이">
+          {ZOOMS.map((value) => (
+            <button type="button" key={value} className="asana-seg-btn" aria-pressed={value === zoom} onClick={() => changeZoom(value)}>
+              {value}분
+            </button>
+          ))}
+        </span>
+      </div>
+      <LoadGuard empty={load.data === null} loading={load.loading} error={load.error} onRetry={load.reload}>
+        <Timetable
+          view={view}
+          rooms={rooms}
+          bookings={bookings}
+          selection={selection}
+          openGid={openGid}
+          nowMin={nowMin}
+          onPick={pick}
+          onDrag={drag}
+          onClear={() => onSelect(null)}
+          onOpen={setOpenGid}
+        />
+        <div className="asana-legend">
+          <span className="asana-legend-item" data-kind="busy">예약됨</span>
+          <span className="asana-legend-item" data-kind="mine">내 예약</span>
+          <span className="asana-legend-item" data-kind="picked">고른 시간</span>
+          <span className="asana-legend-item" data-kind="past">지남</span>
+          {zoom === 10 ? (
+            <span className="asana-window">
+              <button type="button" className="pager-btn" aria-label="앞 시간대" disabled={page <= 0} onClick={() => setPage(page - 1)}>
+                <PixelIcon name="prev" scale={1} />
+              </button>
+              <span className="asana-window-label" aria-live="polite">
+                {formatMin(view.start)}–{formatMin(viewEnd(view))}
+              </span>
+              <button
+                type="button"
+                className="pager-btn"
+                aria-label="뒤 시간대"
+                disabled={page >= FINE_PAGE_COUNT - 1}
+                onClick={() => setPage(page + 1)}
+              >
+                <PixelIcon name="next" scale={1} />
+              </button>
+            </span>
+          ) : (
+            <span className="asana-window">
+              {formatMin(view.start)} – {formatMin(viewEnd(view))}
+            </span>
+          )}
+        </div>
+        {opened && (
+          <section className="asana-detail" aria-label="회의 내용">
+            <div className="asana-detail-head">
+              <p className="asana-ellipsis">{opened.title}</p>
+              <button type="button" className="pager-btn" aria-label="내용 닫기" onClick={() => setOpenGid(null)}>
+                <PixelIcon name="close" scale={1} />
+              </button>
+            </div>
+            <p className="welfare-small">
+              {floorLabel(floor)} · {shortRoomName(opened.roomName)} · {formatMin(opened.startMin)} – {formatMin(opened.endMin)}
+            </p>
+            <p className="welfare-small">
+              담당자 {opened.ownerName}
+              {opened.mine ? ' (나)' : ''}
+            </p>
+            {/* 내 예약이면 마지막 줄 오른쪽에 수정·삭제가 나란히 놓인다. */}
+            <div className="asana-detail-foot">
+              <p className="welfare-small asana-ellipsis">참석자 {attendeeSummary(opened)}</p>
+              {opened.mine && (
+                <div className="asana-detail-actions">
+                  <Button size="small" onClick={() => onEdit(opened)}>
+                    수정
+                  </Button>
+                  <Button size="small" onClick={() => onDelete(opened)}>
+                    삭제
+                  </Button>
+                </div>
+              )}
+            </div>
+          </section>
+        )}
+        {!opened && selection && selectedRoom && (
+          <section className="stack stack-tight" aria-label="고른 시간">
+            <div className="asana-pick-head">
+              <p className="welfare-small asana-ellipsis">
+                {floorLabel(floor)} · {shortRoomName(selectedRoom.name)} · {dayLabel(day)}
+              </p>
+              {repeatLabel !== null && (
+                <Button size="small" onClick={onRepeat}>
+                  반복 · {repeatLabel} ▶
+                </Button>
+              )}
+              <Button size="small" onClick={() => onSelect(null)}>
+                선택 해제
+              </Button>
+            </div>
+            <div className="asana-pick">
+              <Stepper label="시작" value={formatMin(selection.startMin)} onStep={(delta) => adjust(delta, 0)} />
+              <span aria-hidden="true">~</span>
+              <Stepper label="마감" value={formatMin(selection.endMin)} onStep={(delta) => adjust(0, delta)} />
+              <span className="asana-pick-duration">{formatDuration(selection.endMin - selection.startMin)}</span>
+              <Button variant="primary" onClick={onBook} disabled={selectionPast}>
+                {editingGid ? '이 시간으로' : '예약하기'}
+              </Button>
+            </div>
+          </section>
+        )}
+        {!opened && !(selection && selectedRoom) && (
+          <p className="asana-hint">빈 칸은 시작 → 끝 순서로 · 우클릭으로 선택 해제</p>
+        )}
+      </LoadGuard>
+    </div>
+  );
+}

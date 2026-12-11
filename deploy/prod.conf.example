@@ -1,0 +1,10 @@
+# 이 파일을 prod.conf 로 복사해 실제 값을 채운다. prod.conf 는 저장소에 올리지 않는다.
+# 운영 배포 대상 (비밀 값 아님). deploy/deploy.sh 가 읽는다.
+AWS_REGION=ap-northeast-2
+AWS_ACCOUNT_ID=123456789012
+ECR_REPOSITORY=deeri-server
+INSTANCE_ID=i-0123456789abcdef0
+# 고정 IP 를 그대로 이름으로 바꾼 주소. 인증서는 이 이름으로 발급된다.
+DEERI_DOMAIN=203-0-113-10.sslip.io
+# 서버의 비밀 값(SLACK_BOT_TOKEN, WELFARE_SECRET_KEY)이 들어 있는 Parameter Store 경로
+SSM_PREFIX=/deeri/prod

@@ -1,0 +1,46 @@
+{
+  "name": "@deeri/desktop",
+  "productName": "Deeri",
+  "version": "0.1.6",
+  "private": true,
+  "description": "deeri 픽셀 비서 데스크톱 클라이언트",
+  "main": "out/main/index.js",
+  "scripts": {
+    "icons": "node scripts/make-icons.mjs",
+    "predev": "npm run icons",
+    "dev": "electron-vite dev",
+    "prebuild": "npm run icons",
+    "build": "electron-vite build",
+    "prestart": "npm run icons",
+    "start": "electron-vite preview",
+    "predist": "npm run icons",
+    "dist": "electron-vite build --mode release && electron-builder --win --publish never",
+    "predist:mac": "npm run icons",
+    "dist:mac": "electron-vite build --mode release && electron-builder --mac --publish never",
+    "release": "node scripts/release.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@deeri/shared": "*",
+    "@deeri/welfare-collector": "*",
+    "electron-updater": "^6.8.11",
+    "puppeteer-core": "^22.15.0",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "electron": "45.6.1",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "galmuri": "^2.40.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^5.6.0",
+    "vite": "^7.0.0",
+    "vitest": "^5.1.2"
+  }
+}

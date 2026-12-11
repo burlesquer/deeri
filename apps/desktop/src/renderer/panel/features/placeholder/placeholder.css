@@ -1,0 +1,25 @@
+.placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+  padding-top: var(--space-6);
+}
+
+.placeholder-title {
+  font-family: var(--font-small);
+  font-size: var(--text-title);
+  line-height: 1.25;
+}
+
+.placeholder-status {
+  padding: var(--space-1) var(--space-3);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.placeholder-description {
+  padding: var(--space-4);
+  border: var(--border-disabled);
+  align-self: stretch;
+}

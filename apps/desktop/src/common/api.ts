@@ -1,0 +1,306 @@
+import type {
+  MailplugAccountView,
+  MailplugApplyInput,
+  MailplugDocRef,
+  MailplugDocsQuery,
+  MailplugDocsView,
+  MailplugLine,
+  MailplugOverview,
+  MailplugPerson,
+  MailplugStatusQuery,
+  MailplugStatusView,
+} from './mailplug';
+import type {
+  AsanaAccountView,
+  AsanaBooking,
+  AsanaBookingInput,
+  AsanaBookingRef,
+  AsanaBookingUpdateInput,
+  AsanaDayQuery,
+  AsanaDayView,
+  AsanaOverview,
+  AsanaPerson,
+  AsanaRepeatBookingInput,
+  AsanaRepeatCheckInput,
+  AsanaRepeatDay,
+  AsanaRepeatResult,
+  AsanaVerifyInput,
+} from './asana';
+import type { AssetsApi } from './assets-api';
+import type { ParkingApi } from './parking-api';
+import type { TeamSpaceApi } from './team-space-api';
+import type { AppUpdateState } from './app-update';
+import type { MenuPrefs } from './menu-prefs';
+import type { BubbleSide } from './pet-layout';
+import type {
+  AccountDeleteRequest,
+  AdminTransferRequest,
+  AssetManagerAssignRequest,
+  ParkingManagerAssignRequest,
+  CharacterUpdateRequest,
+  JoinDecisionRequest,
+  LoginRequest,
+  PasswordChangeRequest,
+  ProfileUpdateRequest,
+  TeamCreateRequest,
+  TeamDto,
+  TeamJoinRequest,
+  TeamLeaveRequest,
+  TeamSearchResult,
+  TeamUpdateRequest,
+  UserDto,
+  VerificationConfirm,
+  VerificationRequest,
+  VerificationRequestResult,
+  WelfareAdminMembersDto,
+  WelfareAlarmsDto,
+  WelfareCalendarDto,
+  WelfareCaptureDto,
+  WelfareCaptureImageDto,
+  WelfareCollectStatusDto,
+  WelfareCreditDto,
+  WelfareCreditRequest,
+  WelfareLedgerStatusDto,
+  WelfareManagerAssignRequest,
+  WelfareMonthQuery,
+  WelfareOverviewDto,
+  WelfareSlackDto,
+  WelfareSlackTokenRequest,
+  WelfareSummaryDto,
+  WelfareTransactionsDto,
+  WelfareTransactionsQuery,
+  WelfareVerifyRequest,
+} from '@deeri/shared';
+import type { WelfareAccountView } from './welfare-account';
+import type {
+  LedgerSaveResult,
+  LoginIdAvailability,
+  LoginIdCheckInput,
+  PasswordResetInput,
+  SignupInput,
+  TeamSearchInput,
+  VerificationConfirmed,
+  WelfarePrevBalanceInput,
+  WelfareSignInput,
+} from './payloads';
+import type { Result } from './result';
+import type { PetVisibility } from './pet-visibility';
+import type { PanelLocation, PanelRoute } from './routes';
+
+export type Unsubscribe = () => void;
+export interface Done {
+  ok: true;
+}
+
+/** preload가 contextBridge로 내보내는 `window.deeri`의 전체 모양 */
+export interface DeeriApi {
+  /** 앱 업데이트: 새 버전 확인과 설치 */
+  update: {
+    get(): Promise<AppUpdateState>;
+    check(): void;
+    start(): void;
+    onChanged(listener: (state: AppUpdateState) => void): Unsubscribe;
+  };
+  app: {
+    /** 패키징하지 않은 개발 실행인지. 개발자용 안내 문구를 보여 줄 때만 쓴다. */
+    isDev: boolean;
+  };
+  session: {
+    get(): Promise<UserDto | null>;
+    /** 토큰은 있는데 서버에 닿지 못해 로그아웃처럼 보이는 경우 다시 확인한다. */
+    refresh(): Promise<UserDto | null>;
+    onChanged(listener: (user: UserDto | null) => void): Unsubscribe;
+  };
+  auth: {
+    login(input: LoginRequest): Promise<Result<UserDto>>;
+    logout(): Promise<Result<Done>>;
+    signup(input: SignupInput): Promise<Result<UserDto>>;
+    /** 가입 중 아이디 중복 확인. 슬랙 인증을 마친 뒤에만 쓸 수 있다. */
+    checkLoginId(input: LoginIdCheckInput): Promise<Result<LoginIdAvailability>>;
+    requestVerification(input: VerificationRequest): Promise<Result<VerificationRequestResult>>;
+    confirmVerification(input: VerificationConfirm): Promise<Result<VerificationConfirmed>>;
+    resetPassword(input: PasswordResetInput): Promise<Result<Done>>;
+  };
+  me: {
+    updateCharacter(input: CharacterUpdateRequest): Promise<Result<UserDto>>;
+    /** /me를 다시 받아 세션에 반영한다. (가입 승인 여부 확인 등) */
+    refresh(): Promise<Result<UserDto>>;
+    /** 닉네임을 바꾼다. */
+    updateProfile(input: ProfileUpdateRequest): Promise<Result<UserDto>>;
+    /** 비밀번호를 바꾼다. 다른 기기의 세션은 끊긴다. */
+    changePassword(input: PasswordChangeRequest): Promise<Result<Done>>;
+    /** 회원 탈퇴. 성공하면 로그아웃된 상태가 되고 패널이 닫힌다. */
+    deleteAccount(input: AccountDeleteRequest): Promise<Result<Done>>;
+  };
+  team: {
+    /** 로그인한 사람만 찾을 수 있다. */
+    /** 팀 이름으로만 찾는다. 결과의 팀 코드는 가려져 있다. */
+    search(input: TeamSearchInput): Promise<Result<TeamSearchResult>>;
+    mine(): Promise<Result<TeamDto>>;
+    transfer(input: AdminTransferRequest): Promise<Result<TeamDto>>;
+    /** 팀이 없는 사람이 가입을 요청한다: 찾은 팀의 id나, 전해 들은 팀 코드 중 하나로. 관리자가 승인해야 팀원이 된다. */
+    join(input: TeamJoinRequest): Promise<Result<UserDto>>;
+    cancelJoin(): Promise<Result<UserDto>>;
+    /** 관리자만: 가입 요청을 승인/거절한다. 바뀐 팀을 돌려준다. */
+    approveRequest(input: JoinDecisionRequest): Promise<Result<TeamDto>>;
+    rejectRequest(input: JoinDecisionRequest): Promise<Result<TeamDto>>;
+    /** 내가 관리자인 팀에서 승인을 기다리는 요청 수. 관리자가 아니면 0. */
+    requestCount(): Promise<Result<number>>;
+    leave(input: TeamLeaveRequest): Promise<Result<UserDto>>;
+    /** 팀이 없는 사람이 새 팀을 만들고 관리자가 된다. */
+    create(input: TeamCreateRequest): Promise<Result<TeamDto>>;
+    /** 부서명·팀명 고치기 (팀 관리자만) */
+    update(input: TeamUpdateRequest): Promise<Result<TeamDto>>;
+    /** 관리자만: 팀원(자신 포함) 한 명을 복후비 관리자로 지정한다. 내 완장도 바로 바뀐다. */
+    assignWelfareManager(input: WelfareManagerAssignRequest): Promise<Result<TeamDto>>;
+    /** 관리자만: 팀원(자신 포함) 한 명을 자산 관리자로 지정한다. 내 완장도 바로 바뀐다. */
+    assignAssetManager(input: AssetManagerAssignRequest): Promise<Result<TeamDto>>;
+    /** 관리자만: 팀원(자신 포함) 한 명을 주차 관리자로 지정한다. 내 완장도 바로 바뀐다. */
+    assignParkingManager(input: ParkingManagerAssignRequest): Promise<Result<TeamDto>>;
+  };
+  /** 복리후생비. 팀이 있어야 하고, 계정 조회/인증과 요약 말고는 우리카드 인증을 마쳐야 쓸 수 있다. */
+  welfare: {
+    /** 메뉴의 느낌표와 잠금에 쓰는 요약 */
+    overview(): Promise<Result<WelfareOverviewDto>>;
+    /** 서버의 계정 상태에 이 PC의 상태(인증 중, 마지막 실패, 저장 여부)를 덧씌운 값 */
+    account(): Promise<Result<WelfareAccountView>>;
+    /**
+     * 이 PC에서 우리카드 인증을 시작한다(최초/재인증). 결과는 onChanged가 온 뒤 account()로 확인한다.
+     * 아이디와 비밀번호는 메인 프로세스까지만 가고 서버로는 가지 않는다.
+     */
+    verify(input: WelfareVerifyRequest): Promise<Result<WelfareAccountView>>;
+    /**
+     * 인증 해제: 미인증으로 돌아가고, 이 PC에 저장한 우리카드 계정을 지우고 수집을 멈춘다.
+     * 수집한 내역과 캡처는 서버에 남는다. 복후비 관리자는 FORBIDDEN.
+     */
+    unverify(): Promise<Result<WelfareAccountView>>;
+    transactions(input: WelfareTransactionsQuery): Promise<Result<WelfareTransactionsDto>>;
+    /** 신규 내역을 확인함으로 표시한다. */
+    ackTransactions(): Promise<Result<Done>>;
+    summary(): Promise<Result<WelfareSummaryDto>>;
+    calendar(input: WelfareMonthQuery): Promise<Result<WelfareCalendarDto>>;
+    capture(input: WelfareMonthQuery): Promise<Result<WelfareCaptureDto>>;
+    captureImage(input: WelfareMonthQuery): Promise<Result<WelfareCaptureImageDto>>;
+    /** 캡처에 서명한다. 되돌릴 수 없다. */
+    signCapture(input: WelfareSignInput): Promise<Result<WelfareCaptureDto>>;
+    alarms(): Promise<Result<WelfareAlarmsDto>>;
+    setAlarms(input: WelfareAlarmsDto): Promise<Result<WelfareAlarmsDto>>;
+    /** 아래는 복후비 관리자만 */
+    adminMembers(): Promise<Result<WelfareAdminMembersDto>>;
+    setPrevBalance(input: WelfarePrevBalanceInput): Promise<Result<WelfareAdminMembersDto>>;
+    /** 인증한 팀원 모두의 전월 잔액을 0원으로 맞춘다(이미 넣은 값도 덮어쓴다). */
+    zeroPrevBalances(): Promise<Result<WelfareAdminMembersDto>>;
+    adminCredit(): Promise<Result<WelfareCreditDto>>;
+    setAdminCredit(input: WelfareCreditRequest): Promise<Result<WelfareCreditDto>>;
+    /** 팀원별 수집 상태 */
+    collectStatus(): Promise<Result<WelfareCollectStatusDto>>;
+    /** 팀의 슬랙 봇 설정. 토큰 원문은 돌아오지 않는다. */
+    slack(): Promise<Result<WelfareSlackDto>>;
+    /** 팀 봇 토큰을 서버가 실제로 확인한 뒤 저장한다. 토큰은 보낸 뒤 메인 프로세스에도 남지 않는다. */
+    setSlackToken(input: WelfareSlackTokenRequest): Promise<Result<WelfareSlackDto>>;
+    /** 팀 봇 토큰을 지우고 기본 봇으로 돌아간다. */
+    clearSlackToken(): Promise<Result<WelfareSlackDto>>;
+    /** 그 달 장부를 지금 받을 수 있는지와, 누구를 기다리고 있는지 */
+    ledgerStatus(input: WelfareMonthQuery): Promise<Result<WelfareLedgerStatusDto>>;
+    /** 월별 장부를 받아 저장 창을 띄우고 고른 자리에 쓴다. 파일은 메인 프로세스가 쓴다. */
+    downloadLedger(input: WelfareMonthQuery): Promise<Result<LedgerSaveResult>>;
+    /** 화면에서 복후비 상태를 바꿨음을 알린다: 펫 메뉴의 느낌표와 잠금이 다시 계산된다. */
+    notifyChanged(): void;
+    onChanged(listener: () => void): Unsubscribe;
+  };
+  /** 팀 자산. 팀이 있어야 쓸 수 있다. (모양은 assets-api.ts) */
+  assets: AssetsApi;
+  /** 주차 할인권. 팀이 있어야 쓸 수 있다. (모양은 parking-api.ts) */
+  parking: ParkingApi;
+  /** 팀 게시판과 팀 일정. 팀이 있어야 쓸 수 있다. (모양은 team-space-api.ts) */
+  teamSpace: TeamSpaceApi;
+  /** 아사나 회의실 예약. 토큰은 메인 프로세스에만 있고, 계정 조회와 인증 말고는 인증을 마쳐야 쓸 수 있다. */
+  asana: {
+    /** 메뉴의 느낌표와 잠금에 쓰는 상태. 아사나에 묻지 않고 이 PC의 보관함만 본다. */
+    overview(): Promise<Result<AsanaOverview>>;
+    account(): Promise<Result<AsanaAccountView>>;
+    /** 토큰으로 내 정보를 불러와 확인하고 이 PC에 저장한다. 확인되기 전에는 예전 토큰을 지우지 않는다. */
+    verify(input: AsanaVerifyInput): Promise<Result<AsanaAccountView>>;
+    /** 인증 해제: 이 PC에 저장한 토큰을 지운다. 아사나에 있는 토큰은 그대로 남는다. */
+    unlink(): Promise<Result<AsanaAccountView>>;
+    /** 한 층의 하루: 룸들과 그날의 예약 */
+    day(input: AsanaDayQuery): Promise<Result<AsanaDayView>>;
+    /** 내가 담당자인, 아직 끝나지 않은 예약 */
+    mine(): Promise<Result<readonly AsanaBooking[]>>;
+    /** 참석자로 고를 수 있는 사람들 */
+    people(): Promise<Result<readonly AsanaPerson[]>>;
+    create(input: AsanaBookingInput): Promise<Result<AsanaBooking>>;
+    /** 내가 담당자인 예약만 고치고 지울 수 있다. */
+    update(input: AsanaBookingUpdateInput): Promise<Result<AsanaBooking>>;
+    remove(input: AsanaBookingRef): Promise<Result<Done>>;
+    /** 매주 반복할 날마다 그 시간이 비어 있는지 */
+    repeatCheck(input: AsanaRepeatCheckInput): Promise<Result<readonly AsanaRepeatDay[]>>;
+    /** 비어 있는 날마다 예약을 하나씩 만든다. 겹치는 날은 건너뛴다. */
+    createRepeat(input: AsanaRepeatBookingInput): Promise<Result<AsanaRepeatResult>>;
+    openTokenPage(): void;
+    onChanged(listener: () => void): Unsubscribe;
+  };
+  /** 메일플러그 연차. 로그인은 이 PC의 전용 브라우저 프로필에만 있고, 계정 화면 말고는 로그인을 마쳐야 쓸 수 있다. */
+  mailplug: {
+    /** 메뉴의 느낌표와 잠금에 쓰는 상태. 메일플러그에 묻지 않고 이 PC에 적어 둔 것만 본다. */
+    overview(): Promise<Result<MailplugOverview>>;
+    account(): Promise<Result<MailplugAccountView>>;
+    /** 로그인할 브라우저 창을 띄운다. 창이 닫히면 로그인을 확인하고 onChanged로 알린다. */
+    login(): Promise<Result<MailplugAccountView>>;
+    cancelLogin(): Promise<Result<MailplugAccountView>>;
+    /** 인증 해제: 이 PC의 로그인과 불러온 자료를 지운다. */
+    unlink(): Promise<Result<MailplugAccountView>>;
+    /** 남은 연차와 그 달의 달력. 보관해 둔 자료를 먼저 주고(refreshing), 새로 받으면 onChanged로 알린다. */
+    status(input: MailplugStatusQuery): Promise<Result<MailplugStatusView>>;
+    /** 내 신청 문서 */
+    docs(input: MailplugDocsQuery): Promise<Result<MailplugDocsView>>;
+    /** 결재선에 넣을 수 있는 구성원 */
+    people(): Promise<Result<readonly MailplugPerson[]>>;
+    /** 저장해 둔 결재선. 없으면 null */
+    line(): Promise<Result<MailplugLine | null>>;
+    saveLine(input: MailplugLine): Promise<Result<MailplugLine>>;
+    apply(input: MailplugApplyInput): Promise<Result<Done>>;
+    /** 결재 대기 문서를 철회한다. 메일플러그에서 바로 지워져 되돌릴 수 없다. */
+    withdraw(input: MailplugDocRef): Promise<Result<Done>>;
+    onChanged(listener: () => void): Unsubscribe;
+  };
+  /** 처음 메뉴 개인화(숨김, 순서). 이 PC에 계정별로 저장한다. */
+  menu: {
+    /** 로그인한 계정의 설정. 저장한 적이 없거나 로그아웃 상태면 기본값 */
+    prefs(): Promise<MenuPrefs>;
+    setPrefs(input: MenuPrefs): Promise<Result<MenuPrefs>>;
+    onPrefsChanged(listener: (prefs: MenuPrefs) => void): Unsubscribe;
+  };
+  pet: {
+    setInteractive(interactive: boolean): void;
+    dragStart(): void;
+    dragMove(): void;
+    dragEnd(): void;
+    openPanel(route: PanelRoute): void;
+    /** 잠들어 사라지게 한다. 다시 보이기는 트레이나 앱 재실행으로 한다. */
+    hide(): void;
+    /** 펫 창이 그려졌음을 알리고 지금 상태를 받는다. 앱을 켠 뒤 처음이면 나타나는 전환이 시작된다. */
+    ready(): Promise<PetVisibility>;
+    onVisibility(listener: (visibility: PetVisibility) => void): Unsubscribe;
+    /** 전환 애니메이션이 끝났음을 알린다. */
+    animationDone(seq: number): void;
+    /** 말풍선이 캐릭터의 어느 쪽에 뜰지. 메인 프로세스가 창과 화면의 자리로 정한다. */
+    bubbleSide(): Promise<BubbleSide>;
+    /** 끌어다 놓거나 화면 구성이 바뀌어 말풍선 쪽이 달라졌다. */
+    onBubbleSide(listener: (side: BubbleSide) => void): Unsubscribe;
+    /** 패널 창이 닫혔다(X, Esc, 앱이 닫은 경우 모두). 메뉴를 보던 자리로 다시 펼치는 데 쓴다. */
+    onPanelHidden(listener: () => void): Unsubscribe;
+  };
+  panel: {
+    close(): void;
+    getRoute(): Promise<PanelLocation>;
+    onNavigate(listener: (location: PanelLocation) => void): Unsubscribe;
+    /** 화면 내용의 높이를 알려 창 높이를 맞춘다. */
+    fitHeight(height: number): void;
+    /** 캡처를 크게 보는 동안 창을 넓고 높게 한다. false면 원래 크기로 돌아간다. */
+    setViewer(on: boolean): void;
+  };
+  clipboard: {
+    copy(text: string): Promise<Result<Done>>;
+  };
+}

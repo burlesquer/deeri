@@ -1,0 +1,288 @@
+/* 메일플러그 연차. 달력(.cal)과 계정 화면의 뼈대는 복리후생비의 것을 그대로 쓴다. */
+.mp-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: var(--border);
+  box-shadow: var(--shadow);
+  margin: 0 4px 4px 0;
+}
+
+.mp-small {
+  font-family: var(--font-small);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.mp-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border: var(--border);
+  box-shadow: var(--shadow);
+  margin: 0 4px 4px 0;
+}
+
+.mp-hero-amount {
+  font-family: var(--font-small);
+  font-size: 36px;
+  line-height: 1.25;
+}
+
+.mp-bar {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: var(--border);
+}
+
+.mp-bar-cell {
+  flex: 1;
+  height: 14px;
+}
+
+.mp-bar-cell[data-fill='used'] {
+  background: var(--ink);
+}
+
+.mp-bar-cell[data-fill='wait'] {
+  background: repeating-conic-gradient(var(--ink) 0% 25%, var(--paper) 0% 50%) 0 0 / 4px 4px;
+}
+
+/* 달력의 내 휴가 표시: 승인은 채운 모서리, 결재 대기는 점선 모서리 */
+.cal-day[data-mine] {
+  position: relative;
+}
+
+.cal-day[data-mine]::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 9px;
+  height: 9px;
+  background: currentColor;
+}
+
+.cal-day[data-mine='wait']::after {
+  background: none;
+  border: 2px dashed currentColor;
+}
+
+.mp-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-family: var(--font-small);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.mp-legend > span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.mp-lg {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  background: var(--ink);
+}
+
+.mp-lg-wait {
+  background: none;
+  border: 2px dashed var(--ink);
+}
+
+.mp-rows {
+  border: var(--border);
+}
+
+.mp-rows-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  font-family: var(--font-small);
+  font-size: 12px;
+  text-align: center;
+}
+
+.mp-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 32px;
+  padding: 0 12px;
+}
+
+.mp-row + .mp-row,
+.mp-doc + .mp-doc,
+.mp-person + .mp-person {
+  border-top: 1px solid var(--ink);
+}
+
+.mp-row-main {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mp-row-side {
+  flex: none;
+  font-family: var(--font-small);
+  font-size: 12px;
+}
+
+.mp-doc {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 54px;
+  padding: 0 12px;
+}
+
+.mp-doc-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.mp-doc-text > p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.35;
+}
+
+.mp-state {
+  flex: none;
+  min-width: 38px;
+  padding: 2px 4px;
+  border: 2px solid var(--ink);
+  font-family: var(--font-small);
+  font-size: 12px;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.mp-state[data-state='wait'] {
+  border-style: dashed;
+}
+
+.mp-state[data-state='approve'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.mp-state[data-state='reject'] {
+  text-decoration: line-through;
+}
+
+.mp-me {
+  flex: none;
+  padding: 0 3px;
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--font-small);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.mp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.mp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 6px;
+  border: 2px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-small);
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+button.mp-chip {
+  cursor: pointer;
+}
+
+button.mp-chip:disabled {
+  border-style: dashed;
+  cursor: default;
+}
+
+button.mp-chip:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.mp-chip[data-on] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.mp-line {
+  border: var(--border);
+}
+
+.mp-line-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 38px;
+  padding: 6px 12px;
+}
+
+.mp-line-row + .mp-line-row {
+  border-top: 1px solid var(--ink);
+}
+
+.mp-line-label {
+  flex: none;
+  width: 32px;
+  font-family: var(--font-small);
+  font-size: 12px;
+}
+
+.mp-person {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 6px 0 12px;
+}
+
+.mp-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mp-submit {
+  padding-top: 8px;
+  border-top: 3px dashed var(--ink);
+}
+
+.mp-submit > p {
+  flex: 1;
+}
+
+/* 확인한 시각과 새로 고침 버튼 사이를 띄운다. */
+.mp-checked {
+  margin-right: var(--space-3);
+}

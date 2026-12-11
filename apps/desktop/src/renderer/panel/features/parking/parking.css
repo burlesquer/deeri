@@ -1,0 +1,111 @@
+/*
+ * 주차. 목록(.mp-rows, .mp-doc, .mp-state)과 폼의 아랫줄(.mp-submit), 카드(.mp-hero)는 메일플러그의 것을,
+ * 고르는 목록(.successor)은 팀원 화면의 것을 그대로 쓴다. 여기에는 주차에만 있는 것만 둔다.
+ */
+
+/* ---------- 신청 목록 ---------- */
+/* 줄의 첫 줄: 좁아서 차량 · 할인권 이름이 줄어도 개수(× 2)는 잘리지 않게 따로 놓는다. 그 밖의 줄 모양은 메일플러그의 .mp-doc 그대로다. */
+.mp-doc-text > .pk-title {
+  display: flex;
+}
+
+.pk-title > :first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pk-title > :last-child:not(:first-child) {
+  flex: none;
+  white-space: pre;
+}
+
+/* ---------- 신청 폼 ---------- */
+/* 아이파킹에 들어갈 메모 미리 보기: 길어도 한 줄을 지켜 화면이 늘어나지 않게 한다. */
+.notice.pk-memo > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- 할인권 현황: 두 칸 격자 ---------- */
+.pk-coupons {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pk-coupon-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pk-unit {
+  margin-left: var(--space-2);
+  font-size: var(--text-small);
+}
+
+.pk-status-foot {
+  justify-content: space-between;
+}
+
+.pk-status-foot > p {
+  min-width: 0;
+}
+
+/* ---------- 승인 창: 입차 차량 고르기 ---------- */
+/* 차량번호와 입차 시각 두 줄: 넘치는 글은 줄인다. */
+.pk-line {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.35;
+}
+
+/* fieldset은 내용만큼 넓어지려 한다: 창 너비를 넘지 않게 한다. */
+.pk-cars {
+  min-width: 0;
+}
+
+.pk-cars-empty {
+  padding: var(--space-3);
+  border: var(--border-disabled);
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+  line-height: 1.5;
+  text-align: center;
+}
+
+/* 차량번호와 입차 시각을 두 줄로: 좁은 창에서도 번호가 잘리지 않는다. */
+.pk-car {
+  min-height: 48px;
+}
+
+.pk-car-text {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ---------- 적용 확인 창 ---------- */
+/* 세 가지 선택을 한 줄씩: 이름이 길어 나란히 놓을 수 없다. 버튼의 딱딱한 그림자 자리를 둔다. */
+.pk-confirm-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: 0 var(--space-1) var(--space-1) 0;
+}
+
+.pk-confirm {
+  gap: var(--space-3);
+}
+
+/* 창 안의 경고: 느낌표와 글을 나란히 */
+.pk-warning {
+  align-items: flex-start;
+}
