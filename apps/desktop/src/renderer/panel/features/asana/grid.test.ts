@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   adjustRange,
   clipBox,
-  extendTo,
+  dragAnchor,
+  dragTo,
   FINE_PAGE_COUNT,
   gridView,
   isFree,
@@ -95,6 +96,14 @@ describe('picking', () => {
     });
   });
 
+  it('moves the end back when a cell inside the selection is picked', () => {
+    const wide = { startMin: H(11), endMin: H(13) };
+
+    expect(pickSlot(busy, wide, H(11, 30), 30, null)).toEqual({ startMin: H(11), endMin: H(12) });
+    expect(pickSlot(busy, wide, H(11), 30, null)).toEqual({ startMin: H(11), endMin: H(11, 30) });
+    expect(pickSlot(busy, wide, H(11, 10), 10, null)).toEqual({ startMin: H(11), endMin: H(11, 20) });
+  });
+
   it('refuses cells that already ended today', () => {
     expect(pickSlot([], null, H(9), 30, H(9, 30))).toBeNull();
     expect(pickSlot([], null, H(9, 30), 30, H(9, 40))).toEqual({ startMin: H(9, 30), endMin: H(10) });
@@ -105,18 +114,44 @@ describe('picking', () => {
   });
 });
 
-describe('extendTo', () => {
-  const current = { startMin: H(11, 30), endMin: H(12) };
+describe('dragging', () => {
+  const cell = { startMin: H(11, 30), endMin: H(12) };
 
-  it('stretches down or up to the dragged cell', () => {
-    expect(extendTo(busy, current, H(12, 30), 30)).toEqual({ startMin: H(11, 30), endMin: H(13) });
-    expect(extendTo(busy, current, H(11), 30)).toEqual({ startMin: H(11), endMin: H(12) });
+  it('spans from the pressed cell to the dragged cell, down or up', () => {
+    expect(dragTo(busy, cell, H(12, 30), 30)).toEqual({ startMin: H(11, 30), endMin: H(13) });
+    expect(dragTo(busy, cell, H(11), 30)).toEqual({ startMin: H(11), endMin: H(12) });
   });
 
-  it('does not shrink, and stops at a meeting', () => {
-    expect(extendTo(busy, { startMin: H(11), endMin: H(13) }, H(11, 30), 30)).toEqual({ startMin: H(11), endMin: H(13) });
-    expect(extendTo(busy, current, H(13), 30)).toBeNull();
-    expect(extendTo(busy, current, H(10, 30), 30)).toBeNull();
+  it('shrinks again when the drag comes back', () => {
+    expect(dragTo(busy, cell, H(12, 30), 30)).toEqual({ startMin: H(11, 30), endMin: H(13) });
+    expect(dragTo(busy, cell, H(12), 30)).toEqual({ startMin: H(11, 30), endMin: H(12, 30) });
+    expect(dragTo(busy, cell, H(11, 30), 30)).toEqual(cell);
+  });
+
+  it('stops at a meeting and at 19:00', () => {
+    expect(dragTo(busy, cell, H(13), 30)).toBeNull();
+    expect(dragTo(busy, cell, H(10, 30), 30)).toBeNull();
+    expect(dragTo([], { startMin: H(18), endMin: H(18, 30) }, H(18, 30), 30)).toEqual({ startMin: H(18), endMin: H(19) });
+  });
+
+  it('anchors a fresh pick on the pressed cell', () => {
+    const picked = pickSlot(busy, null, H(11, 30), 30, null);
+
+    expect(picked && dragAnchor(null, picked, H(11, 30))).toEqual(cell);
+    // 고른 구간의 첫 칸을 다시 눌러도 그 칸에서 새로 시작한 것이다.
+    expect(dragAnchor({ startMin: H(11, 30), endMin: H(13) }, cell, H(11, 30))).toEqual(cell);
+    // 사이에 회의가 있어 새로 시작한 경우
+    expect(dragAnchor({ startMin: H(9), endMin: H(9, 30) }, cell, H(11, 30))).toEqual(cell);
+  });
+
+  it('anchors a continued pick on where the selection starts, so dragging back shrinks it', () => {
+    const current = { startMin: H(11), endMin: H(11, 30) };
+    const picked = pickSlot(busy, current, H(12, 30), 30, null);
+    const anchor = picked && dragAnchor(current, picked, H(12, 30));
+
+    expect(anchor).toEqual({ startMin: H(11), endMin: H(11) });
+    expect(anchor && dragTo(busy, anchor, H(11, 30), 30)).toEqual({ startMin: H(11), endMin: H(12) });
+    expect(anchor && dragTo(busy, anchor, H(11), 30)).toEqual({ startMin: H(11), endMin: H(11, 30) });
   });
 });
 

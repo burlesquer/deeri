@@ -66,8 +66,11 @@ export const OPERATOR_LIMITS = {
   /** 공지 제목: 한 줄. 목록에는 제목만 보인다 */
   noticeTitleMax: 40,
   noticeBodyMax: 200,
-  /** 공지 내용의 줄 수(줄바꿈 기준). 공지를 연 화면이 길어지지 않게 한다 */
-  noticeBodyLinesMax: 4,
+  /**
+   * 공지 내용의 줄 수(줄바꿈 기준). 가장 긴 공지도 보기·쓰기 화면에 스크롤 없이 들어가는 값이어야 한다:
+   * 늘릴 때는 데스크톱의 notice-layout.test.ts가 통과하는지 본다
+   */
+  noticeBodyLinesMax: 10,
   /** 사용자에게 한 번에 내려 주는 게시 중인 공지 수 */
   noticesActiveMax: 10,
   /** 운영 화면 공지 목록 한 쪽 */

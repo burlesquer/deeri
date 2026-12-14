@@ -57,7 +57,8 @@ const stepDown = (min: number): number => Math.floor(min / BOOKING_STEP_MIN) * B
 
 /**
  * 빈 칸을 눌렀을 때의 선택. 칸 안에서 비어 있는 부분만 고른다(앞 회의가 끝난 뒤부터, 다음 회의가 시작하기 전까지).
- * 이미 고른 구간보다 뒤의 칸을 누르면, 사이가 비어 있을 때 거기까지 늘린다. 고를 수 없으면 null
+ * 이미 고른 구간이 있고 그 시작보다 뒤의 칸을 누르면, 사이가 비어 있을 때 마감을 그 칸으로 옮긴다:
+ * 구간 밖이면 늘어나고, 구간 안이면 줄어든다. 고를 수 없으면 null
  */
 export function pickSlot(
   busy: readonly Range[],
@@ -79,18 +80,28 @@ export function pickSlot(
   const endMin = Math.min(slotEnd, stepDown(nextBusy));
   if (endMin - startMin < BOOKING_STEP_MIN) return null;
   if (notBefore !== null && endMin <= notBefore) return null;
-  if (current && startMin >= current.endMin && isFree(busy, current.startMin, endMin)) {
+  if (current && startMin > current.startMin && isFree(busy, current.startMin, endMin)) {
     return { startMin: current.startMin, endMin };
   }
   return { startMin, endMin };
 }
 
-/** 끌어서 늘릴 때: 고른 구간을 그 칸까지 넓힌다. 사이에 회의가 있으면 null */
-export function extendTo(busy: readonly Range[], current: Range, slotStart: number, unit: number): Range | null {
-  const next: Range =
-    slotStart < current.startMin
-      ? { startMin: slotStart, endMin: current.endMin }
-      : { startMin: current.startMin, endMin: Math.max(current.endMin, Math.min(slotStart + unit, DAY_END_MIN)) };
+/**
+ * 방금 누른 칸에서 끌기 시작할 때의 기준 자리. picked는 그 누름으로 pickSlot이 돌려준 구간이다.
+ * 새로 고른 것이면 누른 칸이고, 고른 구간을 이어 간 것이면 그 구간이 시작하는 시각(길이 0)이다:
+ * 이어서 끌면 시작은 그대로 두고 마감만 커서를 따라 늘고 준다.
+ */
+export function dragAnchor(current: Range | null, picked: Range, slotStart: number): Range {
+  const continued = current !== null && picked.startMin === current.startMin && slotStart > current.startMin;
+  return continued ? { startMin: picked.startMin, endMin: picked.startMin } : picked;
+}
+
+/** 끄는 동안: 기준 자리부터 커서가 있는 칸까지를 고른다. 되돌아오면 줄어든다. 사이에 회의가 있으면 null */
+export function dragTo(busy: readonly Range[], anchor: Range, slotStart: number, unit: number): Range | null {
+  const next: Range = {
+    startMin: Math.min(anchor.startMin, slotStart),
+    endMin: Math.max(anchor.endMin, Math.min(slotStart + unit, DAY_END_MIN)),
+  };
   return isFree(busy, next.startMin, next.endMin) ? next : null;
 }
 

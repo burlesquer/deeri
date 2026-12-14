@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { join, resolve } from 'node:path';
-import { checkReleaseApiUrl, DEFAULT_API_URL, resolveApiBaseUrl, resolveUserDataDir, resolveWelfareDriver } from './env';
+import {
+  checkReleaseApiUrl,
+  DEFAULT_API_URL,
+  resolveApiBaseUrl,
+  resolveAsanaDriver,
+  resolveUserDataDir,
+  resolveWelfareDriver,
+} from './env';
 
 describe('resolveApiBaseUrl', () => {
   it('uses the default loopback address when nothing is configured', () => {
@@ -129,6 +136,24 @@ describe('resolveWelfareDriver', () => {
   it('falls back to the real collector for an unknown value', () => {
     expect(resolveWelfareDriver('FAKE', false)).toEqual({ driver: 'wooricard', problem: 'invalid' });
     expect(resolveWelfareDriver('chrome', true)).toEqual({ driver: 'wooricard', problem: 'invalid' });
+  });
+});
+
+describe('resolveAsanaDriver', () => {
+  it('talks to the real Asana by default', () => {
+    expect(resolveAsanaDriver(undefined, false)).toEqual({ driver: 'asana', problem: null });
+    expect(resolveAsanaDriver('', true)).toEqual({ driver: 'asana', problem: null });
+    expect(resolveAsanaDriver('asana', true)).toEqual({ driver: 'asana', problem: null });
+  });
+
+  it('allows the fake Asana in development only', () => {
+    expect(resolveAsanaDriver('fake', false)).toEqual({ driver: 'fake', problem: null });
+    expect(resolveAsanaDriver('fake', true)).toEqual({ driver: 'asana', problem: 'refused' });
+  });
+
+  it('falls back to the real Asana for an unknown value', () => {
+    expect(resolveAsanaDriver('FAKE', false)).toEqual({ driver: 'asana', problem: 'invalid' });
+    expect(resolveAsanaDriver('mock', true)).toEqual({ driver: 'asana', problem: 'invalid' });
   });
 });
 

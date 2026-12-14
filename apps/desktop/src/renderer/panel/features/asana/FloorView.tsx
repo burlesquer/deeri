@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { floorLabel, type AsanaBooking, type AsanaDayView, type AsanaFloorId } from '../../../../common/asana';
 import { dayLabel, formatDuration, formatMin, kstToday, shiftDay } from '../../../../common/asana-time';
 import { PixelIcon } from '../../../shared/sprite/PixelIcon';
 import { Button } from '../../../shared/ui/Button';
 import { LoadGuard } from '../welfare/parts';
-import { adjustRange, extendTo, FINE_PAGE_COUNT, gridView, pageOf, pickSlot, viewEnd, ZOOMS, type Zoom } from './grid';
+import { adjustRange, dragAnchor, dragTo, FINE_PAGE_COUNT, gridView, pageOf, pickSlot, viewEnd, ZOOMS, type Range, type Zoom } from './grid';
 import { shortRoomName, Timetable, type RoomSelection } from './Timetable';
 import { useKstNowMinutes, type AsanaLoad } from './useAsana';
 
@@ -67,6 +67,24 @@ export function FloorView(props: FloorViewProps) {
   const [zoom, setZoom] = useState<Zoom>(30);
   const [page, setPage] = useState(0);
   const [openGid, setOpenGid] = useState<string | null>(null);
+  /** 지금 누르고 있는 끌기의 기준 자리. 빈 칸을 눌러 고른 때부터 손을 뗄 때까지만 있다. */
+  const dragFrom = useRef<{ roomGid: string; anchor: Range } | null>(null);
+
+  // 끌기는 칸을 눌러 고른 그 누름에만 이어진다: 다른 곳을 누른 채 칸 위를 지나가도 고른 시간이 바뀌지 않는다.
+  // (누름은 칸의 처리보다 먼저 받도록 capture로 듣는다.)
+  useEffect(() => {
+    const end = (): void => {
+      dragFrom.current = null;
+    };
+    window.addEventListener('pointerdown', end, true);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+    return () => {
+      window.removeEventListener('pointerdown', end, true);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+    };
+  }, []);
 
   const today = kstToday();
   const now = useKstNowMinutes();
@@ -88,14 +106,16 @@ export function FloorView(props: FloorViewProps) {
     const current = selection?.roomGid === roomGid ? selection : null;
     const picked = pickSlot(busyOf(roomGid), current, slotStart, view.unit, nowMin);
     if (!picked) return;
+    dragFrom.current = { roomGid, anchor: dragAnchor(current, picked, slotStart) };
     setOpenGid(null);
     onSelect({ roomGid, ...picked });
   };
 
   const drag = (roomGid: string, slotStart: number): void => {
-    if (!selection || selection.roomGid !== roomGid) return;
-    const extended = extendTo(busyOf(roomGid), selection, slotStart, view.unit);
-    if (extended) onSelect({ roomGid, ...extended });
+    const from = dragFrom.current;
+    if (!from || from.roomGid !== roomGid) return;
+    const dragged = dragTo(busyOf(roomGid), from.anchor, slotStart, view.unit);
+    if (dragged) onSelect({ roomGid, ...dragged });
   };
 
   const adjust = (startDelta: number, endDelta: number): void => {

@@ -13,9 +13,9 @@ import { Notice } from '../../../shared/ui/Notice';
 import { Pager } from '../../../shared/ui/Pager';
 import { TextField } from '../../../shared/ui/TextField';
 import { useDiscardGuard } from '../../../shared/ui/useDiscardGuard';
+import { noticeTextareaRows } from '../support/notice-layout';
 import { canDeleteNotice, cleanText, counterText, NOTICE_STATE_HINTS, NOTICE_TAGS } from '../support/support-format';
 import { postDateTime } from '../team-space/board-format';
-import { charsPerLine, CONTENT_WIDTH, SMALL_GLYPH, worstWrappedLines } from '../team-space/team-space-layout';
 import { cleanLineInput } from '../team-space/text-limits';
 import { TextArea } from '../team-space/TextArea';
 import { LoadGuard } from '../welfare/parts';
@@ -23,7 +23,7 @@ import { useOperatorLoad, useOperatorRequest } from './OperatorScreen';
 
 const L = OPERATOR_LIMITS;
 const VIEW_TITLE_ID = 'operator-notice-title';
-const ROWS = worstWrappedLines(L.noticeBodyMax, L.noticeBodyLinesMax, charsPerLine(CONTENT_WIDTH - 22, SMALL_GLYPH));
+const ROWS = noticeTextareaRows();
 
 function Tag({ status }: { status: OperatorNoticeDto['status'] }) {
   const tag = NOTICE_TAGS[status];

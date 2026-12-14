@@ -112,6 +112,29 @@ export const WELFARE_DRIVER_PROBLEM_MESSAGES: Readonly<Record<WelfareDriverProbl
   refused: '배포본에서는 DEERI_WELFARE_DRIVER=fake를 쓸 수 없습니다. 기본 수집기를 사용합니다.',
 };
 
+export type AsanaDriver = 'asana' | 'fake';
+export type AsanaDriverProblem = 'invalid' | 'refused';
+
+export interface AsanaDriverResolution {
+  driver: AsanaDriver;
+  problem: AsanaDriverProblem | null;
+}
+
+/**
+ * DEERI_ASANA_DRIVER를 읽는다. 'fake'는 아사나에 닿지 않고 회의실과 예약을 메모리에만 두는 개발용 아사나다(main/asana/fake.ts).
+ * 배포본에서는 어떤 값이 와도 진짜 아사나만 쓴다(만든 예약이 어디에도 남지 않는데 예약된 것처럼 보이지 않게).
+ */
+export function resolveAsanaDriver(raw: string | undefined, isPackaged: boolean): AsanaDriverResolution {
+  if (!raw || raw === 'asana') return { driver: 'asana', problem: null };
+  if (raw !== 'fake') return { driver: 'asana', problem: 'invalid' };
+  return isPackaged ? { driver: 'asana', problem: 'refused' } : { driver: 'fake', problem: null };
+}
+
+export const ASANA_DRIVER_PROBLEM_MESSAGES: Readonly<Record<AsanaDriverProblem, string>> = {
+  invalid: "DEERI_ASANA_DRIVER는 'asana' 또는 'fake'여야 합니다. 진짜 아사나를 사용합니다.",
+  refused: '배포본에서는 DEERI_ASANA_DRIVER=fake를 쓸 수 없습니다. 진짜 아사나를 사용합니다.',
+};
+
 export type UserDataDirProblem = 'invalid' | 'refused';
 
 export interface UserDataDirResolution {

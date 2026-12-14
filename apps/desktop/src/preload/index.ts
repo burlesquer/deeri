@@ -155,6 +155,11 @@ const api: DeeriApi = {
     animationDone: (seq) => send(IPC.petAnimationDone, seq),
     bubbleSide: () => invoke(IPC.petBubbleSide),
     onBubbleSide: (listener) => subscribe(IPC.petBubbleSideChanged, listener),
+    menuOpen: (chips) => invoke(IPC.petMenuOpen, chips),
+    menuClose: () => send(IPC.petMenuClose),
+    onMenuSide: (listener) => subscribe(IPC.petMenuSideChanged, listener),
+    zoom: () => invoke(IPC.petZoom),
+    onZoom: (listener) => subscribe(IPC.petZoomChanged, listener),
     onPanelHidden: (listener) => subscribe(IPC.petPanelHidden, () => listener()),
   },
   panel: {

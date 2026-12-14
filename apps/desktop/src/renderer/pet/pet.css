@@ -6,18 +6,45 @@ body {
   overflow: hidden;
 }
 
-/* 캐릭터는 창의 아래 가운데, 메뉴는 그 위에 쌓인다.
-   창은 양옆으로 말풍선 자리(common/pet-layout.ts의 PET_BUBBLE_ROOM)만큼 더 넓지만,
-   그 자리는 비어 있고 마우스가 통과한다. */
+/* 창은 캐릭터를 가운데 두고 위아래로 메뉴 자리(PET_MENU_ROOM), 양옆으로 말풍선 자리(PET_BUBBLE_ROOM)만큼 더 크다.
+   그 자리는 비어 있고 마우스가 통과하며, 화면 밖으로 나가 있어도 된다. 치수는 common/pet-layout.ts와 맞아야 한다. */
 .pet-stage {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 14px;
-  height: 100%;
-  /* 아래 여백: 잠들 때 2칸(12px) 가라앉아도 발이 창 밖으로 잘리지 않게 한다. */
-  padding: var(--space-2) var(--space-2) calc(var(--space-1) + 12px);
+  position: fixed;
+  inset: 0;
+}
+
+/* 캐릭터의 발(아래 가운데)이 놓이는 점. 자리는 PetApp이 PET_ANCHOR로 준다. */
+.pet-origin {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+/* 크기 단계(zoom)가 걸리는 곳: 캐릭터, 메뉴, 말풍선이 발을 기준으로 함께 줄어든다. */
+.pet-scale {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+}
+
+/* 메뉴는 캐릭터의 위나 아래에, 가운데를 맞춰 펼친다. 어느 쪽인지는 메인 프로세스가 화면의 자리를 보고 정한다. */
+.pet-menu {
+  position: absolute;
+  /* 메뉴 폭(168px)의 절반 */
+  left: -84px;
+}
+
+.pet-menu[data-side='up'] {
+  /* 캐릭터 키(22칸) + 둥실 떠오르는 캐릭터(-2칸)와 겹치지 않을 간격 */
+  bottom: calc(var(--pet-px) * 22 + var(--pet-menu-gap-up));
+}
+
+.pet-menu[data-side='down'] {
+  top: var(--pet-menu-gap-down);
+  /* 아래로 펼칠 때는 칩이 캐릭터 쪽(위)에서 튀어나온다. */
+  --pet-chip-from: -12px;
 }
 
 .pet-menu-list {
@@ -25,8 +52,6 @@ body {
   flex-direction: column;
   gap: 6px;
   width: 168px;
-  /* 둥실 떠오르는 캐릭터(-2칸)와 겹치지 않을 여백 */
-  margin-bottom: 12px;
 }
 
 .pet-chip {
@@ -122,7 +147,7 @@ body {
 @keyframes pet-chip-pop {
   0% {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(var(--pet-chip-from, 12px));
   }
 }
 
@@ -402,8 +427,10 @@ body {
    캐릭터 상자(.pet-anchor) 기준으로 떠 있어 메뉴와 캐릭터를 밀지 않는다.
    길이는 bubble-state.ts의 BUBBLE_ENTER_MS(240) / BUBBLE_LEAVE_MS(200)와 같아야 한다. */
 .pet-anchor {
-  position: relative;
-  flex: none;
+  position: absolute;
+  bottom: 0;
+  /* 캐릭터 폭(16칸)의 절반 */
+  left: calc(var(--pet-px) * -8);
 }
 
 .pet-bubble {

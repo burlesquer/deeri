@@ -33,7 +33,7 @@ import type { TeamSpaceApi } from './team-space-api';
 import type { OperatorApi, SupportApi } from './support-api';
 import type { AppUpdateState } from './app-update';
 import type { MenuPrefs } from './menu-prefs';
-import type { BubbleSide } from './pet-layout';
+import type { BubbleSide, MenuSide } from './pet-layout';
 import type {
   AccountDeleteRequest,
   AdminTransferRequest,
@@ -298,6 +298,18 @@ export interface DeeriApi {
     bubbleSide(): Promise<BubbleSide>;
     /** 끌어다 놓거나 화면 구성이 바뀌어 말풍선 쪽이 달라졌다. */
     onBubbleSide(listener: (side: BubbleSide) => void): Unsubscribe;
+    /**
+     * 메뉴를 펼친다고 알리고(칩 개수) 펼칠 쪽을 받는다. 위아래 모두 자리가 모자라면 메인 프로세스가 창을 잠깐 비켜 준다.
+     * 열려 있는 동안 칩 개수가 달라지면 다시 부른다.
+     */
+    menuOpen(chips: number): Promise<Result<MenuSide>>;
+    /** 메뉴를 닫았다. 비켜 있던 창이 쉬는 자리로 돌아간다. */
+    menuClose(): void;
+    /** 열려 있는 메뉴가 펼쳐질 쪽이 달라졌다(끌어다 놓은 뒤, 크기를 바꾼 뒤). */
+    onMenuSide(listener: (side: MenuSide) => void): Unsubscribe;
+    /** 펫 크기 단계(common/pet-zoom.ts). 단축키는 메인 프로세스가 받고, 펫 창은 이 값대로 그린다. */
+    zoom(): Promise<number>;
+    onZoom(listener: (zoom: number) => void): Unsubscribe;
     /** 패널 창이 닫혔다(X, Esc, 앱이 닫은 경우 모두). 메뉴를 보던 자리로 다시 펼치는 데 쓴다. */
     onPanelHidden(listener: () => void): Unsubscribe;
   };

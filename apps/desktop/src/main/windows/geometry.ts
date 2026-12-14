@@ -65,6 +65,15 @@ function overlapArea(a: Rect, b: Rect): number {
   return width > 0 && height > 0 ? width * height : 0;
 }
 
+/** 그 상자와 가장 많이 겹치는 작업 영역. 어느 것과도 겹치지 않으면(모니터를 뗀 경우) null */
+export function bestArea(rect: Rect, workAreas: readonly Rect[]): Rect | null {
+  const best = workAreas.reduce<{ area: Rect; overlap: number } | null>((acc, area) => {
+    const overlap = overlapArea(rect, area);
+    return overlap > (acc?.overlap ?? 0) ? { area, overlap } : acc;
+  }, null);
+  return best?.area ?? null;
+}
+
 /**
  * 저장된 위치를 지금 연결된 디스플레이에 맞춘다.
  * 저장값이 없거나 어느 디스플레이와도 겹치지 않으면(모니터를 뗀 경우) 주 디스플레이의 기본 자리로 간다.
@@ -76,10 +85,6 @@ export function resolvePosition(
   primary: Rect,
 ): Point {
   if (!saved) return defaultPosition(size, primary);
-  const rect: Rect = { ...saved, ...size };
-  const best = workAreas.reduce<{ area: Rect; overlap: number } | null>((acc, area) => {
-    const overlap = overlapArea(rect, area);
-    return overlap > (acc?.overlap ?? 0) ? { area, overlap } : acc;
-  }, null);
-  return best ? clampToArea(saved, size, best.area) : defaultPosition(size, primary);
+  const area = bestArea({ ...saved, ...size }, workAreas);
+  return area ? clampToArea(saved, size, area) : defaultPosition(size, primary);
 }

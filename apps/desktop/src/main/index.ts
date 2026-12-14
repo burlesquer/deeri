@@ -10,13 +10,16 @@ import { APP_NAME, APP_USER_MODEL_ID } from './app-identity';
 import { createApiClient } from './api/client';
 import { createEndpoints } from './api/endpoints';
 import { createAsanaClient } from './asana/client';
+import { createFakeAsanaClient, createFakeAsanaVault } from './asana/fake';
 import { createAsanaService } from './asana/service';
 import { createAsanaTokenVault } from './asana/token-vault';
 import { createAutostart } from './autostart';
 import { shouldWakeOnSecondInstance } from './autostart-rules';
 import {
   API_URL_PROBLEM_MESSAGES,
+  ASANA_DRIVER_PROBLEM_MESSAGES,
   resolveApiBaseUrl,
+  resolveAsanaDriver,
   resolveUserDataDir,
   resolveWelfareDriver,
   USER_DATA_DIR_PROBLEM_MESSAGES,
@@ -56,11 +59,13 @@ import { createWelfareHub } from './welfare-hub';
 import { createWelfareLocal, type WelfareLocal } from './welfare/local';
 import { createPanelWindow, type PanelWindow } from './windows/panel';
 import { createPetWindow, type PetWindow } from './windows/pet';
+import { createPetZoomStore } from './windows/pet-zoom-store';
 import { createPositionStore } from './windows/position-store';
 import { installGlobalGuards } from './windows/security';
 
 const SESSION_FILE = 'session.bin';
 const POSITION_FILE = 'pet-position.json';
+const PET_ZOOM_FILE = 'pet-zoom.json';
 const SETTINGS_FILE = 'settings.json';
 const MENU_PREFS_FILE = 'menu-prefs.json';
 const HOLIDAYS_FILE = 'holidays.json';
@@ -127,12 +132,19 @@ function start(): void {
 
   // 켠 뒤 펫이 화면에 나오기까지 걸린 시간. DEERI_STARTUP_TIMING을 준 실행(릴리스 전 확인)에서만 한 번 적는다.
   let startupTimed = !process.env['DEERI_STARTUP_TIMING'];
-  const pet = createPetWindow(createPositionStore(fs, join(userData, POSITION_FILE)), (visibility) => {
-    tray?.update(visibility.phase);
-    if (startupTimed || visibility.phase === 'hidden') return;
-    startupTimed = true;
-    process.stdout.write(`[startup] pet-shown ${Math.round(process.uptime() * 1000)}ms\n`);
-  });
+  /** 켠 뒤 펫이 한 번이라도 나타났는지. 그 전에는 펫 창이 준비되면 스스로 나타난다. */
+  let petLaunched = false;
+  const pet = createPetWindow(
+    createPositionStore(fs, join(userData, POSITION_FILE)),
+    (visibility) => {
+      tray?.update(visibility.phase);
+      if (visibility.phase !== 'hidden') petLaunched = true;
+      if (startupTimed || visibility.phase === 'hidden') return;
+      startupTimed = true;
+      process.stdout.write(`[startup] pet-shown ${Math.round(process.uptime() * 1000)}ms\n`);
+    },
+    createPetZoomStore(fs, join(userData, PET_ZOOM_FILE)),
+  );
   // 패널이 닫히면 펫 창에 알려, 메뉴를 보던 자리로 다시 펼치게 한다.
   const panel = createPanelWindow(() => {
     if (!pet.window.isDestroyed()) pet.window.webContents.send(IPC.petPanelHidden);
@@ -190,9 +202,15 @@ function start(): void {
   local.start();
   powerMonitor.on('resume', local.resumed);
 
+  const asanaDriver = resolveAsanaDriver(process.env['DEERI_ASANA_DRIVER'], app.isPackaged);
+  if (asanaDriver.problem) logError('env', ASANA_DRIVER_PROBLEM_MESSAGES[asanaDriver.problem]);
+  // 개발용 가짜 아사나는 아사나에도 디스크에도 닿지 않는다: 토큰 없이 회의실 화면을 볼 수 있다.
+  const fakeAsana = asanaDriver.driver === 'fake';
   const asana = createAsanaService({
-    client: createAsanaClient((input, init) => fetch(input, init)),
-    vault: createAsanaTokenVault({ safeStorage, fs, dir: join(userData, ASANA_DIR) }),
+    client: fakeAsana ? createFakeAsanaClient() : createAsanaClient((input, init) => fetch(input, init)),
+    vault: fakeAsana
+      ? createFakeAsanaVault()
+      : createAsanaTokenVault({ safeStorage, fs, dir: join(userData, ASANA_DIR) }),
     onChanged: () => broadcast(pet, panel, IPC.asanaChanged),
   });
 
@@ -304,6 +322,12 @@ function start(): void {
   // 컴퓨터를 켤 때의 자동 실행이 겹친 것이면 조용히 둔다.
   app.on('second-instance', (_event, argv) => {
     if (shouldWakeOnSecondInstance(argv)) pet.requestShow();
+  });
+  // macOS: Dock 아이콘을 누르거나 켜져 있는 앱을 다시 열면 second-instance가 아니라 이 신호가 온다.
+  // 메뉴 막대 아이콘이 노치 뒤로 밀려 보이지 않아도 숨은 펫을 깨울 수 있어야 한다.
+  // 앱을 켜는 순간에도 올 수 있다: 그때는 펫 창이 그려진 뒤 스스로 나타나도록 두어, 나타나는 움직임을 건너뛰지 않게 한다.
+  app.on('activate', () => {
+    if (petLaunched) pet.requestShow();
   });
   let collectorClosed = false;
   // 업데이트 설치는 설치 프로그램이 이미 돌면서 앱이 꺼지기를 기다린다. 종료를 미루지 않고, 브라우저만 닫으라고 시켜 둔다.

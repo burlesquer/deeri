@@ -2,23 +2,36 @@ import { BrowserWindow, screen } from 'electron';
 import { IPC } from '../../common/ipc';
 import type { PetVisibility } from '../../common/pet-visibility';
 import {
+  DEFAULT_PET_ZOOM,
+  petZoomAction,
+  petZoomFactor,
+  petZoomFromFactor,
+  stepPetZoom,
+} from '../../common/pet-zoom';
+import {
   bodyPositionOf,
-  bodyRectOf,
   bubbleSide as bubbleSideOf,
-  PET_BODY_SIZE,
+  keepRectOf,
   PET_WINDOW_SIZE,
-  windowPositionOf,
+  placeMenu,
+  settlePet,
   type BubbleSide,
+  type MenuSide,
 } from '../../common/pet-layout';
-import { clampToArea, resolvePosition, type Point, type Rect } from './geometry';
+import type { Point, Rect } from './geometry';
 import { APP_ICON_PATH, APP_NAME } from '../app-identity';
+import { logError } from '../log';
 import { loadRenderer, PRELOAD_PATH } from './load';
 import { fallbackMs, INITIAL_PET_VISIBILITY, reducePet, type PetEvent } from './pet-phase';
+import { resolvePetWindow } from './pet-position';
+import type { PetZoomStore } from './pet-zoom-store';
 import type { PositionStore } from './position-store';
 import { secureWebPreferences } from './security';
 
 /** 펫 창이 준비됐다고 알리지 않아도, 로드가 끝나고 이만큼 지나면 펫을 보인다. */
 const LAUNCH_FALLBACK_MS = 3000;
+/** 브라우저 배율이 1에서 이만큼 벗어나 있으면 누가 바꿔 둔 것으로 본다. */
+const BROWSER_ZOOM_EPSILON = 0.01;
 
 export interface PetWindow {
   readonly window: BrowserWindow;
@@ -33,6 +46,15 @@ export interface PetWindow {
   visibility(): PetVisibility;
   /** 말풍선이 캐릭터의 어느 쪽에 뜰지: 창이 있는 디스플레이의 작업 영역에서 오른쪽에 자리가 없으면 왼쪽 */
   bubbleSide(): BubbleSide;
+  /**
+   * 메뉴를 펼친다(칩 개수). 펼칠 쪽을 돌려준다: 위에 자리가 있으면 위, 없으면 아래.
+   * 위아래 모두 모자라면 메뉴가 열려 있는 동안만 창을 비켜 준다. 열려 있는 동안 칩 개수가 달라지면 다시 부른다.
+   */
+  openMenu(chips: number): MenuSide;
+  /** 메뉴를 닫았다: 비켜 있던 창을 쉬는 자리로 돌려놓는다. */
+  closeMenu(): void;
+  /** 펫 크기 단계(common/pet-zoom.ts). 펫 창에서 Ctrl/Cmd + '-' / '+' / '0' 으로 바꾼다. */
+  zoom(): number;
   /** true면 마우스를 받고, false면 투명 영역처럼 뒤 창으로 통과시킨다. */
   setInteractive(interactive: boolean): void;
   dragStart(): void;
@@ -47,24 +69,37 @@ interface DragState {
   origin: Point;
 }
 
+/** 열려 있는 메뉴: 칩 개수와 펼쳐진 쪽 */
+interface OpenMenu {
+  chips: number;
+  side: MenuSide;
+}
+
 /**
- * 저장하는 위치와 화면 안에 가두는 기준은 몸통 상자(캐릭터와 메뉴)다. 창은 그 양옆으로 말풍선 자리만큼 더 넓고,
- * 그 자리는 투명하고 마우스가 통과하므로 화면 가장자리 밖으로 나가도 된다.
- * 그래서 말풍선 자리가 생기기 전에 저장된 위치도 그대로 쓰이고, 캐릭터는 화면의 같은 자리에 나타난다.
+ * 화면 안에 가두는 것은 캐릭터뿐이다(common/pet-layout.ts). 창은 캐릭터의 위아래로 메뉴 자리, 양옆으로 말풍선 자리만큼
+ * 더 크고, 그 자리는 투명하고 마우스가 통과하므로 화면 가장자리 밖으로 나가도 된다.
+ * 저장하는 위치는 예전과 같은 기준(몸통 상자)이어서, 예전 버전이 저장한 위치에서도 캐릭터는 화면의 같은 자리에 나타난다.
  */
-function initialPosition(store: PositionStore): Point {
+function initialPosition(store: PositionStore, factor: number): Point {
   const workAreas = screen.getAllDisplays().map((display) => display.workArea);
-  const body = resolvePosition(store.load(), PET_BODY_SIZE, workAreas, screen.getPrimaryDisplay().workArea);
-  return windowPositionOf(body);
+  return resolvePetWindow(store.load(), factor, workAreas, screen.getPrimaryDisplay().workArea);
 }
 
 export function createPetWindow(
   store: PositionStore,
-  onVisibility: (visibility: PetVisibility) => void = () => undefined,
+  onVisibility: (visibility: PetVisibility) => void,
+  zoomStore: PetZoomStore,
 ): PetWindow {
+  /** 고른 크기 단계. 고른 적이 없으면 null(처음 크기) */
+  let zoom: number | null = zoomStore.load();
+  const factor = (): number => petZoomFactor(zoom ?? DEFAULT_PET_ZOOM);
+  /** 캐릭터가 쉬는 자리(창의 위치). 메뉴가 열려 있는 동안 창이 비켜 있어도 이 값은 그대로다. */
+  let rest = initialPosition(store, factor());
+  let menu: OpenMenu | null = null;
+
   const window = new BrowserWindow({
     ...PET_WINDOW_SIZE,
-    ...initialPosition(store),
+    ...rest,
     show: false,
     frame: false,
     transparent: true,
@@ -75,6 +110,8 @@ export function createPetWindow(
     maximizable: false,
     minimizable: false,
     fullscreenable: false,
+    // 창은 캐릭터의 위아래로 메뉴 자리를 두어 화면보다 클 수 있다. macOS는 이 설정이 없으면 창을 화면 안으로 줄이거나 당긴다.
+    enableLargerThanScreen: true,
     hasShadow: false,
     roundedCorners: false,
     title: APP_NAME,
@@ -104,6 +141,11 @@ export function createPetWindow(
     if (state.phase !== 'visible') {
       drag = null;
       setInteractive(false);
+      // 펫 창이 메뉴를 닫았다고 알리지 않아도, 비켜 있던 창은 쉬는 자리로 돌려놓는다.
+      if (menu) {
+        menu = null;
+        arrange();
+      }
     }
     // 창을 보이기 전에 알려, 나타날 때 캐릭터가 투명한 상태에서 시작하게 한다.
     window.webContents.send(IPC.petVisibility, state);
@@ -137,8 +179,16 @@ export function createPetWindow(
     });
   };
 
-  /** 몸통 상자가 있는 디스플레이의 작업 영역 */
-  const workAreaOf = (bounds: Point): Rect => screen.getDisplayMatching(bodyRectOf(bounds)).workArea;
+  // 창은 화면보다 클 수 있다. 만들 때는 화면 높이로 줄어들 수 있어, 크기를 한 번 더 지정한다.
+  moveTo(rest);
+  // 그래도 운영체제가 창을 줄였다면 캐릭터와 메뉴의 자리가 계산과 어긋난다: 원인을 찾을 수 있게 남긴다.
+  const created = window.getBounds();
+  if (created.width !== PET_WINDOW_SIZE.width || created.height !== PET_WINDOW_SIZE.height) {
+    logError('pet-window', new Error(`펫 창 크기가 요청과 다릅니다: ${created.width}x${created.height}`));
+  }
+
+  /** 캐릭터가 있는 디스플레이의 작업 영역 */
+  const workAreaOf = (position: Point): Rect => screen.getDisplayMatching(keepRectOf(position, factor())).workArea;
 
   const currentSide = (): BubbleSide => {
     if (window.isDestroyed()) return 'right';
@@ -155,14 +205,56 @@ export function createPetWindow(
     lastSide = side;
     window.webContents.send(IPC.petBubbleSideChanged, side);
   };
-  // 작업 표시줄이 옮겨지거나 모니터가 바뀌면 자리가 달라질 수 있다.
-  screen.on('display-metrics-changed', announceSide);
-  screen.on('display-added', announceSide);
-  screen.on('display-removed', announceSide);
+
+  /**
+   * 창을 있어야 할 자리에 둔다: 메뉴가 열려 있으면 메뉴가 들어가는 자리(쉬는 자리에서 비켜야 하면 비킨 자리), 아니면 쉬는 자리.
+   * 열려 있는 메뉴가 펼쳐질 쪽이 달라졌으면 펫 창에 알린다.
+   */
+  const arrange = (): void => {
+    if (window.isDestroyed()) return;
+    if (!menu) {
+      moveTo(rest);
+    } else {
+      const placed = placeMenu(rest, factor(), menu.chips, workAreaOf(rest), menu.side);
+      moveTo(placed.window);
+      if (placed.side !== menu.side) {
+        menu = { ...menu, side: placed.side };
+        window.webContents.send(IPC.petMenuSideChanged, placed.side);
+      }
+    }
+    announceSide();
+  };
+
+  /** 캐릭터를 작업 영역 안으로 들여놓고 그 자리를 쉬는 자리로 삼는다. */
+  const settle = (position: Point): void => {
+    rest = settlePet(position, factor(), workAreaOf(position));
+    arrange();
+  };
+
+  const setZoom = (next: number): void => {
+    if (next === (zoom ?? DEFAULT_PET_ZOOM)) return;
+    zoom = next;
+    zoomStore.save(next);
+    if (window.isDestroyed()) return;
+    window.webContents.send(IPC.petZoomChanged, next);
+    // 캐릭터는 발을 기준으로 커지고 줄어든다: 커져서 화면 밖으로 나가면 들여놓고, 열려 있는 메뉴의 자리도 다시 잡는다.
+    if (drag) return;
+    settle(rest);
+    store.save(bodyPositionOf(rest));
+  };
+
+  // 작업 표시줄이 옮겨지거나 모니터가 바뀌면 자리가 달라질 수 있다. 운영체제가 창을 옮겼을 수 있으므로 창이 있는 곳에서 다시 잡는다.
+  const onDisplayChange = (): void => {
+    if (window.isDestroyed() || drag) return;
+    settle(menu ? rest : window.getBounds());
+  };
+  screen.on('display-metrics-changed', onDisplayChange);
+  screen.on('display-added', onDisplayChange);
+  screen.on('display-removed', onDisplayChange);
   window.once('closed', () => {
-    screen.off('display-metrics-changed', announceSide);
-    screen.off('display-added', announceSide);
-    screen.off('display-removed', announceSide);
+    screen.off('display-metrics-changed', onDisplayChange);
+    screen.off('display-added', onDisplayChange);
+    screen.off('display-removed', onDisplayChange);
   });
 
   setInteractive(false);
@@ -180,6 +272,25 @@ export function createPetWindow(
   window.webContents.on('did-start-loading', () => {
     drag = null;
     setInteractive(false);
+    // 다시 그려지는 펫 창은 메뉴가 닫힌 채로 시작한다.
+    menu = null;
+    arrange();
+  });
+  // 크기 조절 단축키. 창 안의 키 처리나 기본 메뉴의 확대/축소(브라우저 배율)보다 먼저 받아, 그쪽으로는 넘기지 않는다.
+  // 브라우저 배율은 한 단계가 정수배가 아니라 그림이 뭉개지고, 처음 크기보다 키울 수도 있다.
+  window.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown') return;
+    const action = petZoomAction(input, process.platform);
+    if (!action) return;
+    event.preventDefault();
+    setZoom(stepPetZoom(zoom ?? DEFAULT_PET_ZOOM, action));
+  });
+  // 크기 조절이 없던 버전에서 브라우저 배율로 줄여 둔 사람: 그 크기를 단계로 옮기고(고른 적이 없을 때만) 배율은 되돌린다.
+  window.webContents.on('did-finish-load', () => {
+    const factor = window.webContents.getZoomFactor();
+    if (Math.abs(factor - 1) < BROWSER_ZOOM_EPSILON) return;
+    if (zoom === null) setZoom(petZoomFromFactor(factor));
+    window.webContents.setZoomFactor(1);
   });
   // 앱을 켜면 항상 보이는 상태로 시작한다. 보통은 펫 창이 ready를 부를 때, 안 부르면 타이머로.
   window.webContents.once('did-finish-load', () => {
@@ -204,6 +315,24 @@ export function createPetWindow(
       lastSide = currentSide();
       return lastSide;
     },
+    openMenu(chips) {
+      // 숨겨졌거나 전환 중인 펫은 메뉴를 펼치지 않는다: 보이지 않는 창을 옮기지 않는다.
+      if (visibility.phase !== 'visible') return menu?.side ?? 'up';
+      menu = { chips, side: menu?.side ?? 'up' };
+      // 끄는 중에는 창이 커서를 따라간다: 놓을 때 자리를 잡는다.
+      if (drag) return menu.side;
+      const placed = placeMenu(rest, factor(), chips, workAreaOf(rest), menu.side);
+      menu = { chips, side: placed.side };
+      moveTo(placed.window);
+      announceSide();
+      return placed.side;
+    },
+    closeMenu() {
+      if (!menu) return;
+      menu = null;
+      if (!drag) arrange();
+    },
+    zoom: () => zoom ?? DEFAULT_PET_ZOOM,
     setInteractive,
     dragStart() {
       if (visibility.phase !== 'visible') return;
@@ -216,13 +345,9 @@ export function createPetWindow(
       // 렌더러는 프레임당 한 번만 이동을 요청하므로, 놓는 순간의 커서 위치를 한 번 더 반영한다.
       followCursor();
       drag = null;
-      // 화면 안에 가두는 것은 몸통 상자다. 양옆의 말풍선 자리는 가장자리 밖으로 나가도 된다.
-      const bounds = window.getBounds();
-      const settled = clampToArea(bodyPositionOf(bounds), PET_BODY_SIZE, workAreaOf(bounds));
-      moveTo(windowPositionOf(settled));
-      store.save(settled);
-      // 놓은 자리에 따라 말풍선 쪽을 다시 정한다.
-      announceSide();
+      // 화면 안에 가두는 것은 캐릭터뿐이다. 놓은 자리가 쉬는 자리가 되고, 메뉴가 열려 있으면 그 자리에서 다시 펼친다.
+      settle(window.getBounds());
+      store.save(bodyPositionOf(rest));
     },
     allowClose() {
       closable = true;

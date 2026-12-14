@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { Menu, Tray, nativeImage, type MenuItemConstructorOptions, type NativeImage } from 'electron';
+import { app, Menu, Tray, nativeImage, type MenuItemConstructorOptions, type NativeImage } from 'electron';
 import type { PetPhase } from '../common/pet-visibility';
 import { APP_ICON_PATH, APP_NAME, MAC_TRAY_ICON } from './app-identity';
 import { trayView } from './windows/pet-phase';
@@ -68,15 +68,16 @@ export function createTray(actions: TrayActions, initialPhase: PetPhase): AppTra
     phase = next;
     const view = trayView(phase, APP_NAME);
     tray.setToolTip(view.tooltip);
-    tray.setContextMenu(
-      Menu.buildFromTemplate([
-        { label: view.label, click: toggle },
-        { type: 'separator' },
-        ...autostartItems(),
-        { label: actions.update.label(), click: actions.update.open },
-        { label: '종료', click: actions.quit },
-      ]),
-    );
+    const items: MenuItemConstructorOptions[] = [
+      { label: view.label, click: toggle },
+      { type: 'separator' },
+      ...autostartItems(),
+      { label: actions.update.label(), click: actions.update.open },
+    ];
+    tray.setContextMenu(Menu.buildFromTemplate([...items, { label: '종료', click: actions.quit }]));
+    // macOS: 메뉴 막대 아이콘은 노치 뒤로 밀려 보이지 않을 수 있다. 같은 항목을 Dock 아이콘의 메뉴에도 두어 거기서 다 할 수 있게 한다.
+    // 종료는 Dock 메뉴에 macOS가 넣어 준다.
+    if (process.platform === 'darwin') app.dock?.setMenu(Menu.buildFromTemplate(items));
   };
 
   update(initialPhase);

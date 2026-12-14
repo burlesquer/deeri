@@ -210,6 +210,14 @@ export const IPC = {
   petVisibility: 'pet:visibility',
   petBubbleSide: 'pet:bubble-side',
   petBubbleSideChanged: 'pet:bubble-side-changed',
+  /** 펫 창 → 메인: 메뉴를 펼친다(칩 개수). 메인이 펼칠 쪽을 정해 돌려주고, 자리가 모자라면 창을 잠깐 비켜 준다. */
+  petMenuOpen: 'pet:menu-open',
+  petMenuClose: 'pet:menu-close',
+  /** 메인 → 펫 창: 열려 있는 메뉴가 펼쳐질 쪽이 달라졌다(끌어다 놓은 뒤, 크기를 바꾼 뒤) */
+  petMenuSideChanged: 'pet:menu-side-changed',
+  petZoom: 'pet:zoom',
+  /** 메인 → 펫 창: 크기 단계가 바뀌었다(단축키) */
+  petZoomChanged: 'pet:zoom-changed',
   petPanelHidden: 'pet:panel-hidden',
 
   panelClose: 'panel:close',

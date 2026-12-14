@@ -48,6 +48,10 @@ export const panelHeightSchema = z.number().finite().positive().max(PANEL_HEIGHT
 /** 펫 창이 끝났다고 알리는 전환의 번호 */
 export const petSeqSchema = z.number().int().nonnegative();
 
+/** 펼치려는 메뉴의 칩 개수. 자리 계산(common/pet-layout.ts)은 메뉴가 담을 수 있는 개수까지만 본다. */
+const PET_MENU_CHIPS_LIMIT = 50;
+export const petMenuChipsSchema = z.number().int().nonnegative().max(PET_MENU_CHIPS_LIMIT);
+
 /** 캡처를 크게 보는 동안 패널을 넓고 높게 할지 */
 export const panelViewerSchema = z.boolean();
 
