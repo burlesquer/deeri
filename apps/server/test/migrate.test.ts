@@ -402,7 +402,7 @@ describe('migrate', () => {
     migrate(db);
 
     expect(versionOf(db)).toBe(LATEST_SCHEMA_VERSION);
-    expect(LATEST_SCHEMA_VERSION).toBe(22);
+    expect(LATEST_SCHEMA_VERSION).toBe(23);
     expect(
       db.prepare('SELECT id, admin_user_id, welfare_manager_user_id FROM teams ORDER BY id').all(),
     ).toEqual([

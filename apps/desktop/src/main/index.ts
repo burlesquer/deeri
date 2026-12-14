@@ -25,6 +25,9 @@ import {
 import { registerAsanaIpc } from './ipc/asana';
 import { registerMailplugIpc } from './ipc/mailplug';
 import { registerAssetsIpc } from './ipc/assets';
+import { createHolidayService } from './holidays/service';
+import { createHolidayStore } from './holidays/store';
+import { registerHolidaysIpc } from './ipc/holidays';
 import { registerParkingIpc } from './ipc/parking';
 import { createParkingService } from './parking/service';
 import { createParkingSite } from './parking/site';
@@ -59,6 +62,7 @@ const SESSION_FILE = 'session.bin';
 const POSITION_FILE = 'pet-position.json';
 const SETTINGS_FILE = 'settings.json';
 const MENU_PREFS_FILE = 'menu-prefs.json';
+const HOLIDAYS_FILE = 'holidays.json';
 const ASANA_DIR = 'asana';
 const MAILPLUG_DIR = 'mailplug';
 const PARKING_DIR = 'parking';
@@ -234,7 +238,14 @@ function start(): void {
   router.on(IPC.updateStart, noPayloadSchema, () => void update.start());
 
   const menuPrefs = createMenuPrefsStore(fs, join(userData, MENU_PREFS_FILE));
-  const ctx = { endpoints, session, vault, pet, panel, welfare, assets, teamSpace, welfareLocal: local, asana, mailplug, parking, menuPrefs };
+  const holidays = createHolidayService({
+    store: createHolidayStore(fs, join(userData, HOLIDAYS_FILE)),
+    fetchYear: (year) => session.guard(() => endpoints.holidaysYear(year)),
+    clock: Date.now,
+    onChanged: (year) => broadcast(pet, panel, IPC.holidaysChanged, year),
+    log: logError,
+  });
+  const ctx = { endpoints, session, vault, pet, panel, welfare, assets, teamSpace, welfareLocal: local, asana, mailplug, parking, menuPrefs, holidays };
   registerAuthIpc(router, ctx);
   registerTeamIpc(router, ctx);
   registerMeIpc(router, ctx);
@@ -244,6 +255,7 @@ function start(): void {
   registerAsanaIpc(router, ctx);
   registerMailplugIpc(router, ctx);
   registerParkingIpc(router, ctx);
+  registerHolidaysIpc(router, ctx);
   registerWindowIpc(router, ctx);
   registerMenuPrefsIpc(router, {
     session,

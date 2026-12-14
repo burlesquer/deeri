@@ -6,7 +6,8 @@ import {
   type MailplugLine,
   type MailplugPerson,
 } from '../../../../common/mailplug';
-import { formatAmount, leaveLabel } from '../../../../common/mailplug-leave';
+import { dayLabel, formatAmount, leaveLabel, type LeaveDay } from '../../../../common/mailplug-leave';
+import { restLabel, type RestDay } from '../../../../common/rest-days';
 
 /** 연차 화면의 계산. (순수 함수) */
 export type DocFilter = 'all' | LeaveState;
@@ -69,3 +70,20 @@ export const monthInReach = (month: string, thisMonth: string): boolean =>
 
 /** '2026.12.10 10:12' → '10:12' */
 export const timeOf = (dateTime: string): string => dateTime.slice(-5);
+
+const MINE_LABELS = { approve: ', 내 휴가(승인)', wait: ', 내 휴가(결재 대기)' } as const;
+
+/** 현황 달력 칸을 읽어 주는 말: 25일 오늘, 쉬는 날(성탄절), 2명 휴가, 내 휴가(승인) */
+export function leaveCellLabel(cell: { day: number; today: boolean; rest: RestDay; info: LeaveDay | null }): string {
+  return [
+    `${cell.day}일${cell.today ? ' 오늘' : ''}`,
+    restLabel(cell.rest),
+    cell.info ? `, ${cell.info.count}명 휴가` : '',
+    cell.info?.mine ? MINE_LABELS[cell.info.mine] : '',
+  ].join('');
+}
+
+/** 고른 날의 목록 제목: '12.24(목) · 개발팀 2명'. 공휴일이면 날짜 뒤에 이름: '12.25(금) · 성탄절 · 개발팀 0명' */
+export function leaveDayHeading(day: string, holiday: string | null, department: string, count: number): string {
+  return [dayLabel(day), holiday, `${department ? `${department} ` : ''}${count}명`].filter(Boolean).join(' · ');
+}

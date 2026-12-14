@@ -94,6 +94,27 @@ describe('estimateSpendSec', () => {
   });
 });
 
+describe('estimateSpendSec with known public holidays', () => {
+  const HOLIDAYS = new Map([['2026-12-25', '성탄절']]);
+
+  test('skips a public holiday on a weekday as well as the weekend', () => {
+    // 2026-12-24(목) ~ 2026-12-28(월): 25일(금)은 성탄절, 토·일은 주말 → 목, 월 이틀
+    expect(estimateSpendSec('full', '2026-12-24', '2026-12-28', HOLIDAYS)).toBe(2 * DAY_SEC);
+    expect(estimateSpendSec('full', '2026-12-24', '2026-12-28')).toBe(3 * DAY_SEC);
+    expect(estimateSpendSec('full', '2026-12-24', '2026-12-28', new Set(['2026-12-25']))).toBe(2 * DAY_SEC);
+  });
+
+  test('a half day on a public holiday spends nothing', () => {
+    expect(estimateSpendSec('am', '2026-12-25', '2026-12-25', HOLIDAYS)).toBe(0);
+    expect(estimateSpendSec('am', '2026-12-25', '2026-12-25')).toBe(HALF_DAY_SEC);
+  });
+
+  test('a holiday that falls on a weekend is not subtracted twice', () => {
+    // 2026-10-03(토) 개천절
+    expect(estimateSpendSec('full', '2026-10-02', '2026-10-05', new Map([['2026-10-03', '개천절']]))).toBe(2 * DAY_SEC);
+  });
+});
+
 describe('currentAnnual', () => {
   const thisYear = annual({});
   const nextYear = annual({ from: '2027-01-01', to: '2028-01-01' });

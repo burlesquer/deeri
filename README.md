@@ -68,6 +68,7 @@ bash deploy/deploy.sh                          # Git Bash, Docker와 AWS 자격 
 - 이미지를 만들어 ECR에 올리고, 서버에서 새 이미지로 바꾼 뒤 `/health` 확인.
 - `deploy/prod.conf`는 저장소에 올리지 않음.
 - 비밀 값(`SLACK_BOT_TOKEN`, `WELFARE_SECRET_KEY`)은 AWS Parameter Store에만 보관. 코드와 이미지에는 없음.
+- `HOLIDAY_API_KEY`(공공데이터포털 공휴일 키)는 같은 경로에 넣으면 읽는 선택 값. 없으면 날짜가 고정된 공휴일만 제공.
 - `WELFARE_SECRET_KEY`는 DB의 팀 Slack 토큰과 카드번호를 암호화하는 키. **바꾸거나 지우면 저장된 값을 읽을 수 없음.**
 - DB 마이그레이션은 서버가 뜰 때 자동.
 

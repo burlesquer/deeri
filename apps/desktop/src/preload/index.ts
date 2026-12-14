@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import type { DeeriApi, Unsubscribe } from '../common/api';
 import { DEV_FLAG, IPC, type IpcChannel } from '../common/ipc';
 import { createAssetsApi } from './assets';
+import { createHolidaysApi } from './holidays';
 import { createParkingApi } from './parking';
 import { createTeamSpaceApi } from './team-space';
 
@@ -101,6 +102,7 @@ const api: DeeriApi = {
   assets: createAssetsApi({ invoke, send, subscribe }),
   parking: createParkingApi({ invoke, subscribe }),
   teamSpace: createTeamSpaceApi({ invoke, subscribe }),
+  holidays: createHolidaysApi({ invoke, subscribe }),
   asana: {
     overview: () => invoke(IPC.asanaOverview),
     account: () => invoke(IPC.asanaAccount),

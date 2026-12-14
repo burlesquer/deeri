@@ -18,6 +18,8 @@ const envSchema = z.object({
    * 직접 노출된 서버에서 켜면 누구나 헤더로 주소를 속여 요청 제한을 피할 수 있다.
    */
   TRUST_PROXY: z.enum(['0', '1'], { message: "TRUST_PROXY must be '1' (enable) or '0'/blank" }).default('0'),
+  /** 공공데이터포털 "특일 정보" 서비스 키(선택). 없으면 날짜가 고정된 공휴일만 내려 주고 밖으로 나가지 않는다. */
+  HOLIDAY_API_KEY: z.string().trim().min(1).optional(),
 });
 
 const WELFARE_KEY_BYTES = 32;
@@ -34,6 +36,8 @@ export interface Config {
   welfareSecretKey: Buffer | undefined;
   /** 리버스 프록시가 알려 주는 접속자 주소(X-Forwarded-For)를 믿을지 */
   trustProxy: boolean;
+  /** 공휴일을 받아 올 서비스 키. 설정하지 않았으면 undefined */
+  holidayApiKey: string | undefined;
 }
 
 type Env = Record<string, string | undefined>;
@@ -120,5 +124,6 @@ export function loadConfig(env: Env = process.env): Config {
     devSenderEnabled: !SLACK_BOT_TOKEN,
     welfareSecretKey: welfareKeyOf(parsed.data),
     trustProxy: parsed.data.TRUST_PROXY === '1',
+    holidayApiKey: parsed.data.HOLIDAY_API_KEY,
   };
 }

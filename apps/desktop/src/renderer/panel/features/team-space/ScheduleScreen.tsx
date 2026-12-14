@@ -1,12 +1,14 @@
 import type { ScheduleEntryDto, ScheduleMonthDto } from '@deeri/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { yearOfMonth } from '../../../../common/rest-days';
+import { useHolidays } from '../../../shared/hooks/useHolidays';
 import { AlertMark } from '../../../shared/ui/AlertMark';
 import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog';
 import { WEEKDAY_LABELS } from '../welfare/calendar';
 import { kstToday, monthOf, shiftMonth } from '../welfare/dates';
 import { LoadGuard, MonthNav } from '../welfare/parts';
 import { DayEntries } from './DayEntries';
-import { entriesOn, initialDay, monthSummary, scheduleCells, type ScheduleCell } from './schedule-calendar';
+import { cellLabel, entriesOn, initialDay, monthSummary, scheduleCells, type ScheduleCell } from './schedule-calendar';
 import { ScheduleForm } from './ScheduleForm';
 import { useTeamSpaceLoad, useTeamSpaceRequest } from './team-space-context';
 
@@ -14,14 +16,14 @@ type ScheduleView = { kind: 'calendar' } | { kind: 'add' } | { kind: 'edit'; ent
 const CALENDAR: ScheduleView = { kind: 'calendar' };
 
 function DayCell({ cell, selected, onSelect }: { cell: ScheduleCell; selected: boolean; onSelect: (date: string) => void }) {
-  const label = `${cell.day}일${cell.isToday ? ' 오늘' : ''}${cell.count > 0 ? `, 일정 ${cell.count}건` : ''}${cell.hasNew ? ', 새 일정 있음' : ''}`;
   return (
     <button
       type="button"
       className="cal-day"
       data-today={cell.isToday || undefined}
+      data-rest={cell.rest.rest || undefined}
       aria-pressed={selected}
-      aria-label={label}
+      aria-label={cellLabel(cell)}
       onClick={() => onSelect(cell.date)}
     >
       <span className="cal-day-number">{cell.day}</span>
@@ -82,7 +84,12 @@ export function ScheduleScreen() {
   const baseline = useSeenBaseline(data);
 
   const entries = data?.month === month ? data.entries : [];
-  const weeks = useMemo(() => scheduleCells(month, entries, today, baseline), [month, entries, today, baseline]);
+  // 공휴일을 받지 못했어도 달력은 그대로 뜨고 주말만 표시된다.
+  const holidays = useHolidays([yearOfMonth(month)]);
+  const weeks = useMemo(
+    () => scheduleCells(month, entries, today, baseline, holidays),
+    [month, entries, today, baseline, holidays],
+  );
   const dayEntries = entriesOn(entries, selected);
 
   const moveMonth = (delta: -1 | 1): void => {
@@ -136,6 +143,7 @@ export function ScheduleScreen() {
         </div>
         <DayEntries
           date={selected}
+          holiday={holidays.get(selected) ?? null}
           entries={dayEntries}
           baseline={baseline}
           busy={remover.busy}

@@ -9,4 +9,5 @@ DEERI_DOMAIN=deeri.example.com
 # 함께 받아 줄 옛 주소(선택). 주소를 옮긴 뒤 옛 버전 앱이 끊기지 않게 할 때 쓴다.
 # DEERI_EXTRA_DOMAIN=203-0-113-10.sslip.io
 # 서버의 비밀 값(SLACK_BOT_TOKEN, WELFARE_SECRET_KEY)이 들어 있는 Parameter Store 경로
+# 같은 경로에 HOLIDAY_API_KEY(공공데이터포털 공휴일 키)를 넣어 두면 함께 읽는다. 없어도 배포는 된다.
 SSM_PREFIX=/deeri/prod

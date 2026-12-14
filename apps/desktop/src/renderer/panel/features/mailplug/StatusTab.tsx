@@ -2,7 +2,6 @@ import { useMemo, useRef, useState } from 'react';
 import type { MailplugAnnual, MailplugLeave } from '../../../../common/mailplug';
 import {
   annualBar,
-  dayLabel,
   formatAmount,
   leaveDays,
   leaveLabel,
@@ -10,6 +9,8 @@ import {
   STATE_LABELS,
   type LeaveDay,
 } from '../../../../common/mailplug-leave';
+import { restDayOf, yearOfMonth, type RestDay } from '../../../../common/rest-days';
+import { useHolidays } from '../../../shared/hooks/useHolidays';
 import { paginate } from '../../../shared/paginate';
 import { Button } from '../../../shared/ui/Button';
 import { ListHead } from '../../../shared/ui/ListHead';
@@ -19,7 +20,7 @@ import type { Navigate } from '../../router';
 import { monthWeeks, WEEKDAY_LABELS } from '../welfare/calendar';
 import { dottedDate, kstDateTime, kstToday, monthOf, shiftMonth } from '../welfare/dates';
 import { LoadGuard, MonthNav } from '../welfare/parts';
-import { monthInReach, timeOf } from './leave-view';
+import { leaveCellLabel, leaveDayHeading, monthInReach, timeOf } from './leave-view';
 import { useMailplugLoad } from './useMailplug';
 
 const FIRST_PAGE = 1;
@@ -69,15 +70,13 @@ interface DayCellProps {
   date: string;
   day: number;
   info: LeaveDay | null;
+  rest: RestDay;
   today: boolean;
   selected: boolean;
   onSelect: (date: string) => void;
 }
 
-const MINE_LABELS = { approve: ', 내 휴가(승인)', wait: ', 내 휴가(결재 대기)' } as const;
-
-function DayCell({ date, day, info, today, selected, onSelect }: DayCellProps) {
-  const label = `${day}일${today ? ' 오늘' : ''}${info ? `, ${info.count}명 휴가` : ''}${info?.mine ? MINE_LABELS[info.mine] : ''}`;
+function DayCell({ date, day, info, rest, today, selected, onSelect }: DayCellProps) {
   return (
     <button
       type="button"
@@ -85,8 +84,9 @@ function DayCell({ date, day, info, today, selected, onSelect }: DayCellProps) {
       data-today={today || undefined}
       data-used={info ? true : undefined}
       data-mine={info?.mine ?? undefined}
+      data-rest={rest.rest || undefined}
       aria-pressed={selected}
-      aria-label={label}
+      aria-label={leaveCellLabel({ day, today, rest, info })}
       onClick={() => onSelect(date)}
     >
       <span className="cal-day-number">{day}</span>
@@ -133,6 +133,8 @@ export function StatusTab({ navigate }: { navigate: Navigate }) {
 
   const days = useMemo(() => leaveDays(data?.leaves ?? [], month), [data, month]);
   const weeks = useMemo(() => monthWeeks(month), [month]);
+  // 공휴일을 받지 못했어도 달력은 그대로 뜨고 주말만 표시된다.
+  const holidays = useHolidays([yearOfMonth(month)]);
   const dayLeaves = selected && data ? leavesOn(data.leaves, selected) : [];
   const paged = paginate(dayLeaves, page, DAY_ROWS);
 
@@ -148,7 +150,7 @@ export function StatusTab({ navigate }: { navigate: Navigate }) {
   };
 
   const head = selected
-    ? `${dayLabel(selected)} · ${data?.department ? `${data.department} ` : ''}${dayLeaves.length}명`
+    ? leaveDayHeading(selected, holidays.get(selected) ?? null, data?.department ?? '', dayLeaves.length)
     : '날짜를 골라 주세요';
 
   return (
@@ -183,6 +185,7 @@ export function StatusTab({ navigate }: { navigate: Navigate }) {
                   date={date}
                   day={day}
                   info={days.get(date) ?? null}
+                  rest={restDayOf(date, holidays)}
                   today={date === today}
                   selected={date === selected}
                   onSelect={select}

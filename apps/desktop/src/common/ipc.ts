@@ -164,6 +164,10 @@ export const IPC = {
   /** 메인 → 두 창: 주차 계정 상태나 신청이 바뀌었다 */
   parkingChanged: 'parking:changed',
 
+  holidaysYear: 'holidays:year',
+  /** 메인 → 두 창: 그 해의 공휴일 목록이 바뀌었다(해를 함께 보낸다) */
+  holidaysChanged: 'holidays:changed',
+
   menuPrefsGet: 'menu-prefs:get',
   menuPrefsSet: 'menu-prefs:set',
   /** 메인 → 두 창: 처음 메뉴 개인화(숨김, 순서)가 바뀌었다 */

@@ -12,6 +12,8 @@ import {
   type MailplugPerson,
 } from '../../../../common/mailplug';
 import { estimateSpendSec, formatAmount, leaveLabel, periodLabel } from '../../../../common/mailplug-leave';
+import { yearsBetween } from '../../../../common/rest-days';
+import { useHolidays } from '../../../shared/hooks/useHolidays';
 import { fieldErrors } from '../../../../common/validation';
 import { Button } from '../../../shared/ui/Button';
 import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog';
@@ -77,7 +79,9 @@ export function LeaveForm({ navigate, annual, forms, onClose, onDone }: LeaveFor
 
   const half = kind !== 'full';
   const lastDay = half ? from : to;
-  const spendSec = estimateSpendSec(kind, from, lastDay);
+  // 공휴일을 받아 두었으면 그날도 빼고 어림한다. 받지 못했으면 주말만 뺀다.
+  const holidays = useHolidays(yearsBetween(from, lastDay));
+  const spendSec = estimateSpendSec(kind, from, lastDay, holidays);
   // 연차에서 깎이는 종류일 때만 남는 연차를 보여 준다.
   const restSec = annual && form?.annual ? annual.remainSec - spendSec : null;
 

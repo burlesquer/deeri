@@ -3,6 +3,7 @@ import type { Config } from './config.js';
 import { openDatabase } from './db/connection.js';
 import { migrate } from './db/migrate.js';
 import type { Clock } from './lib/clock.js';
+import { startHolidayScheduler } from './features/holidays/scheduler.js';
 import { createSender } from './features/verification/sender.js';
 import { startWelfareScheduler } from './features/welfare/scheduler.js';
 import { capturesDirFor, resolveWelfareKey } from './features/welfare/welfareKey.js';
@@ -23,22 +24,26 @@ export async function serve(config: Config, options: ServeOptions = {}): Promise
   const db = openDatabase(config.databasePath);
   migrate(db);
 
-  const { app, welfare } = await buildServer({
+  const { app, welfare, holidays } = await buildServer({
     db,
     sender: createSender(config),
     trustProxy: config.trustProxy,
     ...(options.clock ? { clock: options.clock } : {}),
     welfare: { capturesDir: capturesDirFor(config.databasePath), secretKey },
+    ...(config.holidayApiKey ? { holidays: { apiKey: config.holidayApiKey } } : {}),
   });
   for (const message of earlyWarnings) app.log.warn(message);
   if (config.devSenderEnabled) {
     app.log.warn('ALLOW_DEV_SENDER=1: verification codes are logged and returned as devCode');
   }
   const scheduler = startWelfareScheduler(welfare.jobs, app.log);
+  // 키가 없으면 refresh가 아무것도 하지 않는다. 기다리지 않으므로 받아 오지 못해도 서버는 뜬다.
+  const holidayScheduler = startHolidayScheduler(holidays, app.log);
 
   const shutdown = async (signal: string): Promise<void> => {
     app.log.info({ signal }, 'shutting down');
     scheduler.stop();
+    holidayScheduler.stop();
     await app.close();
     db.close();
   };

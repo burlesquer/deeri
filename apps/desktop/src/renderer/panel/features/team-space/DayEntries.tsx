@@ -52,6 +52,8 @@ function EntryRow({ entry, isNew, busy, onEdit, onRemove }: EntryRowProps) {
 
 export interface DayEntriesProps {
   date: string;
+  /** 고른 날이 공휴일이면 그 이름 */
+  holiday: string | null;
   entries: readonly ScheduleEntryDto[];
   baseline: string | null;
   busy: boolean;
@@ -61,7 +63,7 @@ export interface DayEntriesProps {
 }
 
 /** 고른 날의 일정 한 쪽. 내 일정 추가는 제목 줄 오른쪽, 쪽 이동은 목록 아래 가운데. 날을 바꾸면 첫 쪽부터 */
-export function DayEntries({ date, entries, baseline, busy, onEdit, onRemove, onAdd }: DayEntriesProps) {
+export function DayEntries({ date, holiday, entries, baseline, busy, onEdit, onRemove, onAdd }: DayEntriesProps) {
   const [page, setPage] = useState(FIRST_PAGE);
   const paged = paginate(entries, page, DAY_ENTRIES_PAGE_SIZE);
 
@@ -69,7 +71,7 @@ export function DayEntries({ date, entries, baseline, busy, onEdit, onRemove, on
 
   return (
     <section className="team-list" aria-label="고른 날의 일정">
-      <ListHead title={dayHeading(date, entries.length)} live>
+      <ListHead title={dayHeading(date, entries.length, holiday)} live>
         <span className="space-head-action">
           <Button variant="primary" size="small" onClick={onAdd}>
             내 일정 추가

@@ -16,6 +16,16 @@ for name in SLACK_BOT_TOKEN WELFARE_SECRET_KEY; do
   test -n "$value" || { echo "$PREFIX/$name 값이 비어 있습니다." >&2; exit 1; }
   printf '%s=%s\n' "$name" "$value" >> server.env.new
 done
+# 없어도 되는 값: 파라미터가 없거나 비어 있으면 그 줄을 쓰지 않고 넘어간다(서버는 그 기능을 끈 채로 뜬다).
+#   HOLIDAY_API_KEY: 공공데이터포털 공휴일 키. 없으면 날짜가 고정된 공휴일만 내려 준다.
+for name in HOLIDAY_API_KEY; do
+  value=$(aws ssm get-parameter --region "$REGION" --name "$PREFIX/$name" --with-decryption --query Parameter.Value --output text 2>/dev/null) || value=""
+  if test -n "$value"; then
+    printf '%s=%s\n' "$name" "$value" >> server.env.new
+  else
+    echo "$PREFIX/$name 이 없어 건너뜁니다(선택 값)."
+  fi
+done
 mv server.env.new server.env
 printf 'DEERI_IMAGE=%s\nDEERI_DOMAIN=%s\nDEERI_EXTRA_DOMAIN=%s\n' "$IMAGE" "$DOMAIN" "$EXTRA_DOMAIN" > .env
 

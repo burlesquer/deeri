@@ -4,6 +4,7 @@ import type { Db } from './db/connection.js';
 import { registerAuthRoutes } from './features/auth/routes.js';
 import { createAssetModule } from './features/assets/index.js';
 import { createTeamSpaceModule } from './features/teamSpace/index.js';
+import { createHolidayModule, type HolidayModule, type HolidayOptions } from './features/holidays/index.js';
 import { createParkingModule } from './features/parking/index.js';
 import { createLoginGuard } from './features/auth/loginGuard.js';
 import { createAuthService } from './features/auth/service.js';
@@ -50,12 +51,16 @@ export interface BuildAppOptions {
   trustProxy?: boolean;
   /** 복리후생비: 캡처 폴더, 암호화 키. 생략하면 임시 폴더·임시 키로 돈다. 키와 슬랙 연결 방법은 팀 자산도 함께 쓴다. */
   welfare?: WelfareOptions;
+  /** 쉬는 날: 공공데이터포털 키. 생략하면 날짜가 고정된 공휴일만 내려 준다. */
+  holidays?: HolidayOptions;
 }
 
 export interface Server {
   app: FastifyInstance;
   /** 예약 작업. 타이머는 main.ts가 건다. */
   welfare: Pick<WelfareModule, 'jobs'>;
+  /** 공휴일 다시 받기. 타이머는 serve.ts가 건다. */
+  holidays: Pick<HolidayModule, 'refresh'>;
 }
 
 /** 빈 본문 + `content-type: application/json` 요청(예: 로그아웃)을 오류로 보지 않는다. */
@@ -129,6 +134,7 @@ export async function buildServer(options: BuildAppOptions): Promise<Server> {
   });
   const teamSpace = createTeamSpaceModule({ db, clock });
   const parking = createParkingModule({ db, users, teams, clock });
+  const holidays = createHolidayModule({ db, clock, log: app.log, options: options.holidays ?? {} });
   const teamService = createTeamService({
     db,
     teams,
@@ -184,6 +190,7 @@ export async function buildServer(options: BuildAppOptions): Promise<Server> {
   assets.registerRoutes(app, auth);
   teamSpace.registerRoutes(app, auth);
   parking.registerRoutes(app, auth);
+  holidays.registerRoutes(app, auth);
 
-  return { app, welfare };
+  return { app, welfare, holidays };
 }

@@ -1,4 +1,5 @@
 import type { LeaveKind, LeaveState, MailplugAnnual, MailplugLeave } from './mailplug';
+import { isWeekend } from './rest-days';
 
 /** 연차의 양과 날짜 계산. (순수 계산) 메일플러그 화면처럼 하루는 8시간이다. */
 const SECONDS_PER_HOUR = 3_600;
@@ -6,8 +7,8 @@ const HOURS_PER_DAY = 8;
 export const DAY_SEC = HOURS_PER_DAY * SECONDS_PER_HOUR;
 export const HALF_DAY_SEC = DAY_SEC / 2;
 const DAY_MS = 86_400_000;
-const SATURDAY = 6;
 const WEEKDAY_NAMES = ['일', '월', '화', '수', '목', '금', '토'] as const;
+const NO_KNOWN_HOLIDAYS: ReadonlySet<string> = new Set();
 
 /** 초를 '5d 4h'처럼 적는다. 0이면 '0h'. 초과해 쓴 양(음수)은 '-1d 4h'처럼 앞에 -를 붙인다. */
 export function formatAmount(seconds: number): string {
@@ -37,10 +38,7 @@ export function daysBetween(from: string, to: string): readonly string[] {
   return Array.from({ length: Math.round((end - start) / DAY_MS) + 1 }, (_, index) => dayOf(start + index * DAY_MS));
 }
 
-export const isWeekend = (day: string): boolean => {
-  const weekday = new Date(utcOf(day)).getUTCDay();
-  return weekday === 0 || weekday === SATURDAY;
-};
+export { isWeekend };
 
 /** '2026-12-24' → '12.24(목)' */
 export function dayLabel(day: string): string {
@@ -53,11 +51,17 @@ export const periodLabel = (from: string, to: string): string =>
   from === to ? dayLabel(from) : `${dayLabel(from)} ~ ${dayLabel(to)}`;
 
 /**
- * 신청하면 쓰게 될 양의 어림값: 주말을 뺀 날마다 하루(반차는 반나절).
- * 공휴일은 여기서 알 수 없다. 실제로 깎이는 양은 메일플러그가 계산한다.
+ * 신청하면 쓰게 될 양의 어림값: 주말과 공휴일을 뺀 날마다 하루(반차는 반나절).
+ * 공휴일은 건네받은 것(holidays: 그 날짜가 들어 있는지만 본다)만 안다. 받아 둔 자료가 없으면 주말만 뺀다.
+ * 어림값일 뿐이고, 실제로 깎이는 양은 메일플러그가 계산한다.
  */
-export function estimateSpendSec(kind: LeaveKind, from: string, to: string): number {
-  const workdays = daysBetween(from, to).filter((day) => !isWeekend(day)).length;
+export function estimateSpendSec(
+  kind: LeaveKind,
+  from: string,
+  to: string,
+  holidays: { has(day: string): boolean } = NO_KNOWN_HOLIDAYS,
+): number {
+  const workdays = daysBetween(from, to).filter((day) => !isWeekend(day) && !holidays.has(day)).length;
   return kind === 'full' ? workdays * DAY_SEC : Math.min(workdays, 1) * HALF_DAY_SEC;
 }
 

@@ -1,6 +1,7 @@
 import type { ScheduleEntryDto } from '@deeri/shared';
 import { describe, expect, it } from 'vitest';
 import {
+  cellLabel,
   dayHeading,
   entriesOn,
   entryMeta,
@@ -103,6 +104,39 @@ describe('dayHeading', () => {
   it('names the day with its weekday and count', () => {
     expect(dayHeading('2026-12-10', 3)).toBe('12월 10일 (목) · 3건');
     expect(dayHeading('2026-12-13', 0)).toBe('12월 13일 (일) · 0건');
+  });
+
+  it('puts the holiday name right after the date', () => {
+    expect(dayHeading('2026-12-25', 1, '성탄절')).toBe('12월 25일 (금) · 성탄절 · 1건');
+    expect(dayHeading('2026-12-24', 1, null)).toBe('12월 24일 (목) · 1건');
+  });
+});
+
+describe('rest days in the schedule calendar', () => {
+  const HOLIDAYS = new Map([['2026-12-25', '성탄절']]);
+  const cellOf = (date: string, holidays?: ReadonlyMap<string, string>) => {
+    const found = scheduleCells('2026-12', [], '2026-12-10', null, holidays)
+      .flat()
+      .find((cell) => cell?.date === date);
+    if (!found) throw new Error(`no cell for ${date}`);
+    return found;
+  };
+
+  it('marks weekends even without holiday data, and holidays when it has them', () => {
+    expect(cellOf('2026-12-12').rest).toEqual({ rest: true, holiday: null });
+    expect(cellOf('2026-12-13').rest).toEqual({ rest: true, holiday: null });
+    expect(cellOf('2026-12-25').rest).toEqual({ rest: false, holiday: null });
+    expect(cellOf('2026-12-25', HOLIDAYS).rest).toEqual({ rest: true, holiday: '성탄절' });
+    expect(cellOf('2026-12-24', HOLIDAYS).rest).toEqual({ rest: false, holiday: null });
+  });
+
+  it('says so in the cell label', () => {
+    expect(cellLabel(cellOf('2026-12-10'))).toBe('10일 오늘');
+    expect(cellLabel(cellOf('2026-12-12'))).toBe('12일, 쉬는 날');
+    expect(cellLabel(cellOf('2026-12-25', HOLIDAYS))).toBe('25일, 쉬는 날(성탄절)');
+    expect(cellLabel({ ...cellOf('2026-12-25', HOLIDAYS), count: 2, hasNew: true })).toBe(
+      '25일, 쉬는 날(성탄절), 일정 2건, 새 일정 있음',
+    );
   });
 });
 

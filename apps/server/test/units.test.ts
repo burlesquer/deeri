@@ -29,7 +29,9 @@ describe('loadConfig', () => {
       devSenderEnabled: true,
       welfareSecretKey: undefined,
       trustProxy: false,
+      holidayApiKey: undefined,
     });
+    expect(loadConfig({ ...DEV, HOLIDAY_API_KEY: ' key ' }).holidayApiKey).toBe('key');
   });
 
   test('trusts the reverse proxy only when TRUST_PROXY=1', () => {

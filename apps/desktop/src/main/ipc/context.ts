@@ -2,6 +2,7 @@ import type { UserDto } from '@deeri/shared';
 import type { Result } from '../../common/result';
 import type { AsanaService } from '../asana/service';
 import type { Endpoints } from '../api/endpoints';
+import type { HolidayService } from '../holidays/service';
 import type { MailplugService } from '../mailplug/service';
 import type { ParkingService } from '../parking/service';
 import type { MenuPrefsStore } from '../menu-prefs-store';
@@ -32,6 +33,8 @@ export interface IpcContext {
   mailplug: MailplugService;
   /** 주차 할인권. 아이파킹 로그인은 주차 관리자 PC의 전용 브라우저 프로필에만 있다. changed는 두 창에 parking:changed를 알린다. */
   parking: { service: ParkingService; changed(): void };
+  /** 쉬는 날(공휴일). 해마다 받아 둔 목록을 돌려주고 뒤에서 새로 받는다. */
+  holidays: HolidayService;
   /** 처음 메뉴 개인화. 이 PC에 계정별로 저장한다. */
   menuPrefs: MenuPrefsStore;
 }

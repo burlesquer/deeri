@@ -89,6 +89,8 @@ export const RATE_LIMITS = {
   teamSpaceRead: perSession(120),
   /** 글·댓글·일정 쓰기와 고치기, 일정 화면 "봤다" 표시. 한 사람당 1분에 30번. */
   teamSpaceWrite: perSession(30),
+  /** 달력을 넘길 때 그 해의 공휴일을 읽는다. 앱이 받아 두고 하루에 한 번만 다시 묻는다. 한 사람당 1분에 30번. */
+  holidayRead: perSession(30),
   /** 캡처 서명은 달마다 한 번이다. 다시 그려 보내는 것까지 4번. */
   welfareSign: perPerson(4),
   /** 복후비 관리자 한 명이 팀원 50명의 전월 잔액을 연달아 기입할 수 있어야 한다. */

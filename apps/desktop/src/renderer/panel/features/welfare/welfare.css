@@ -287,6 +287,23 @@
   outline-color: var(--paper);
 }
 
+/*
+ * 쉬는 날(토·일·공휴일): 날짜 숫자만 검은 바탕에 흰 글자. 칸이 뒤집힌 상태(고름, 올려 둠)에서는 숫자도 뒤집어 계속 보이게 한다.
+ * 팀 일정과 메일플러그 휴가 현황의 달력이 data-rest를 붙인다.
+ */
+.cal-day[data-rest] .cal-day-number {
+  margin-left: -3px;
+  padding: 0 3px;
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.cal-day[data-rest]:hover:not(:disabled) .cal-day-number,
+.cal-day[data-rest][aria-pressed='true'] .cal-day-number {
+  background: var(--paper);
+  color: var(--ink);
+}
+
 /* 아직 오지 않은 날 */
 .cal-day:disabled {
   cursor: default;

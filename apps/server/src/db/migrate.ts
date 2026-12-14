@@ -698,6 +698,16 @@ const MIGRATIONS: readonly string[] = [
   CREATE INDEX parking_requests_team ON parking_requests (team_id, state, created_at);
   CREATE INDEX parking_requests_requester ON parking_requests (requester_user_id, created_at);
   `,
+  `
+  -- 쉬는 날(공휴일). 공공데이터포털에서 받아 온 것만 저장한다(source 'api').
+  -- 날짜가 고정된 공휴일은 저장하지 않고 읽을 때 계산해 합친다. date는 한국 날짜 'YYYY-MM-DD'.
+  CREATE TABLE holidays (
+    date TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    source TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  `,
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.length;
