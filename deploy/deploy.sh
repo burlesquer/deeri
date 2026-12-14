@@ -31,16 +31,16 @@ docker push --quiet "$IMAGE"
 echo "[deploy] 서버($INSTANCE_ID)에서 교체하는 중"
 b64() { base64 -w0 "$1"; }
 PARAMS=$(node -e '
-  const [compose, caddy, remote, image, domain, region, prefix] = process.argv.slice(1);
+  const [compose, caddy, remote, image, domain, region, prefix, extraDomain] = process.argv.slice(1);
   const put = (b64, path) => `echo ${b64} | base64 -d > ${path}`;
   console.log(JSON.stringify({ commands: [
     "set -eu",
     put(compose, "/opt/deeri/compose.yml"),
     put(caddy, "/opt/deeri/Caddyfile"),
     put(remote, "/opt/deeri/remote.sh"),
-    `bash /opt/deeri/remote.sh ${image} ${domain} ${region} ${prefix}`,
+    `bash /opt/deeri/remote.sh ${image} ${domain} ${region} ${prefix} ${extraDomain}`.trim(),
   ], executionTimeout: ["600"] }));
-' "$(b64 deploy/compose.yml)" "$(b64 deploy/Caddyfile)" "$(b64 deploy/remote.sh)" "$IMAGE" "$DEERI_DOMAIN" "$AWS_REGION" "$SSM_PREFIX")
+' "$(b64 deploy/compose.yml)" "$(b64 deploy/Caddyfile)" "$(b64 deploy/remote.sh)" "$IMAGE" "$DEERI_DOMAIN" "$AWS_REGION" "$SSM_PREFIX" "${DEERI_EXTRA_DOMAIN:-}")
 
 COMMAND_ID=$(aws ssm send-command --instance-ids "$INSTANCE_ID" --document-name AWS-RunShellScript \
   --comment "deeri deploy $TAG" --parameters "$PARAMS" --query Command.CommandId --output text)
