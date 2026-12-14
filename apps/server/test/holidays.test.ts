@@ -96,16 +96,24 @@ describe('holiday fetcher (getRestDeInfo)', () => {
 
     expect(days).toEqual([
       { date: '2026-02-17', name: '설날' },
-      { date: '2026-12-25', name: '기독탄신일' },
+      { date: '2026-12-25', name: '성탄절' },
     ]);
   });
 
-  test('reads the real 2026 response: 22 days with the names exactly as the API gives them', async () => {
+  test('shows familiar names, also inside a substitute holiday name, and leaves the rest alone', async () => {
+    const days = await fetchYear(
+      envelope({ item: [item(20270101, '1월1일'), item(20271225, '기독탄신일'), item(20271227, '대체공휴일(기독탄신일)'), item(20270206, '설날')] }),
+      2027,
+    );
+    expect(days.map((day) => day.name)).toEqual(['신정', '설날', '성탄절', '대체공휴일(성탄절)']);
+  });
+
+  test('reads the real 2026 response: 22 days, with the unfamiliar official names (1월1일, 기독탄신일) shown as 신정 and 성탄절', async () => {
     const days = await fetchYear(REAL_2026);
 
     expect(days).toHaveLength(22);
-    expect(days[0]).toEqual({ date: '2026-01-01', name: '1월1일' });
-    expect(days.at(-1)).toEqual({ date: '2026-12-25', name: '기독탄신일' });
+    expect(days[0]).toEqual({ date: '2026-01-01', name: '신정' });
+    expect(days.at(-1)).toEqual({ date: '2026-12-25', name: '성탄절' });
     expect(days).toContainEqual({ date: '2026-03-02', name: '대체공휴일(삼일절)' });
     expect(days).toContainEqual({ date: '2026-05-01', name: '노동절' });
     expect(days.filter((day) => day.name === '추석').map((day) => day.date)).toEqual(['2026-09-24', '2026-09-25', '2026-09-26']);
@@ -233,7 +241,7 @@ describe('holiday service', () => {
       '2026-08-15 광복절',
       '2026-10-03 개천절',
       '2026-10-09 한글날',
-      '2026-12-25 기독탄신일',
+      '2026-12-25 성탄절',
     ]);
     expect(namesOf(service.year(2027))).toContain('2027-02-08 설날');
     expect(service.year(2027).days).toHaveLength(9);

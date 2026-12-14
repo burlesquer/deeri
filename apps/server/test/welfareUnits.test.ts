@@ -177,9 +177,10 @@ describe('welfare balance math', () => {
     });
   });
 
-  test('percent is 0 when nothing is available', () => {
+  test('percent is 100 when nothing is available but something was spent, and 0 when nothing was spent', () => {
     const balance = monthBalanceOf('2026-06', sources({ creditOf: () => 0, used: { '2026-06': 5_000 } }));
-    expect(balance.usedPercent).toBe(0);
+    expect(balance.usedPercent).toBe(100);
+    expect(monthBalanceOf('2026-06', sources({ creditOf: () => 0 })).usedPercent).toBe(0);
     expect(balance.remainingAmount).toBe(-5_000);
   });
 

@@ -37,8 +37,17 @@ export interface MonthBalance {
   availableAmount: number;
   usedAmount: number;
   remainingAmount: number;
-  /** 사용가능금액 대비 사용 비율 (반올림한 정수 %). 사용가능금액이 0 이하면 0 */
+  /**
+   * 사용가능금액 대비 사용 비율 (반올림한 정수 %).
+   * 사용가능금액이 0 이하면(전월 잔액이 크레딧보다 큰 마이너스) 비율을 낼 수 없다: 쓴 것이 있으면 100, 없으면 0으로 본다.
+   */
   usedPercent: number;
+}
+
+/** 쓸 수 있는 금액이 없는데 쓴 것이 있으면 다 쓴 것(100%)으로 보여 준다. 0%로 두면 초과 사용이 안 쓴 것처럼 보인다. */
+function usedPercentOf(usedAmount: number, availableAmount: number): number {
+  if (availableAmount > 0) return Math.round((usedAmount / availableAmount) * 100);
+  return usedAmount > 0 ? 100 : 0;
 }
 
 export function monthBalanceOf(month: string, sources: BalanceSources): MonthBalance {
@@ -53,7 +62,7 @@ export function monthBalanceOf(month: string, sources: BalanceSources): MonthBal
     availableAmount,
     usedAmount,
     remainingAmount: availableAmount - usedAmount,
-    usedPercent: availableAmount > 0 ? Math.round((usedAmount / availableAmount) * 100) : 0,
+    usedPercent: usedPercentOf(usedAmount, availableAmount),
   };
 }
 

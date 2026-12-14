@@ -13,6 +13,19 @@ const TIMEOUT_MS = 10 * SECOND_MS;
 const RESULT_OK = '00';
 const NAME_SEPARATOR = ', ';
 
+/**
+ * 포털이 쓰는 공식 이름 가운데 낯선 것을 익숙한 이름으로 바꾼다. 「대체공휴일(기독탄신일)」처럼 안에 든 것도 바뀐다.
+ * 앞의 것은 이름 전체가 같을 때만 바꾼다(날짜처럼 생겨 다른 이름 안에 들어 있을 수 없다).
+ */
+const FAMILIAR_WHOLE_NAMES: Readonly<Record<string, string>> = { '1월1일': '신정' };
+const FAMILIAR_NAME_PARTS: readonly (readonly [string, string])[] = [['기독탄신일', '성탄절']];
+
+export function familiarName(official: string): string {
+  const whole = FAMILIAR_WHOLE_NAMES[official];
+  if (whole) return whole;
+  return FAMILIAR_NAME_PARTS.reduce((name, [from, to]) => name.replaceAll(from, to), official);
+}
+
 export type FetchLike = (input: string, init: { signal: AbortSignal }) => Promise<Pick<Response, 'ok' | 'status' | 'json'>>;
 
 /** 그 해의 공휴일을 받아 온다. 실패하면 HolidayFetchError */
@@ -69,7 +82,8 @@ function toDays(items: readonly Item[], year: number): HolidayDto[] {
     const date = dateOf(item.locdate, year);
     if (!date) throw new HolidayFetchError('unexpected date in response');
     const known = names.get(date) ?? [];
-    names.set(date, known.includes(item.dateName) ? known : [...known, item.dateName]);
+    const name = familiarName(item.dateName);
+    names.set(date, known.includes(name) ? known : [...known, name]);
   }
   return [...names.entries()]
     .map(([date, list]) => ({ date, name: list.join(NAME_SEPARATOR).slice(0, HOLIDAY_LIMITS.nameMax) }))
