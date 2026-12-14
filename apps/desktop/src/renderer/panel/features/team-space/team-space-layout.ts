@@ -56,8 +56,8 @@ export function worstWrappedLines(maxChars: number, maxLines: number, perLine: n
 /** 글 보기의 내용 상자: 테두리 3 + 여백 12 (양쪽) */
 const POST_BODY_CHROME = 2 * (BORDER + 12);
 export const POST_BODY_TEXT_WIDTH = CONTENT_WIDTH - POST_BODY_CHROME;
-/** 글 보기 제목 칸의 폭: 상자 안쪽 372 - 닫기 버튼(32 + 그림자 3 + 간격 12) - 공지 표시(28 + 간격 8) */
-export const POST_TITLE_TEXT_WIDTH = CONTENT_WIDTH - 4 - 6 - 24 - 47 - 36;
+/** 글 보기 제목 칸의 폭: 상자 안쪽 372 - 「◀ 목록」 버튼(60 + 그림자 3 + 간격 12) - 공지 표시(28 + 간격 8) */
+export const POST_TITLE_TEXT_WIDTH = CONTENT_WIDTH - 4 - 6 - 24 - 75 - 36;
 /** 글 보기 제목은 최대 두 줄로 접힌다. */
 export const postTitleLines = (): number =>
   Math.ceil(TEAM_SPACE_LIMITS.postTitleMax / charsPerLine(POST_TITLE_TEXT_WIDTH));
@@ -136,7 +136,7 @@ export function scheduleFormHeight(): number {
 // ---------- 한 줄 칸 ----------
 
 /**
- * 댓글 줄에서 댓글 글이 쓸 수 있는 폭: 목록 안쪽 400 - 줄 여백 12×2 - 캐릭터 32 - 간격 12 - 삭제 버튼(46 + 간격 12)
+ * 댓글 줄에서 댓글 글이 쓸 수 있는 폭: 목록 안쪽 400 - 줄 여백 12×2 - 캐릭터 32 - 간격 12 - 삭제 자리(46 + 간격 12)
  * 댓글은 이 폭(작은 글꼴)에 다 들어가는 길이로 제한한다.
  */
 export const COMMENT_TEXT_WIDTH = CONTENT_WIDTH - 2 * BORDER - 24 - 32 - 12 - 58;

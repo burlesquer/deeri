@@ -13,6 +13,7 @@ import { isAssetRoute, isPublicRoute, isWelfareRoute, panelRouteSchema, type Pan
 import { assetAccess, resolveAssetRoute } from '../../common/assets-access';
 import { isTeamSpaceRoute } from '../../common/routes';
 import { resolveTeamSpaceRoute } from '../../common/team-space-access';
+import { isOperatorRoute, resolveOperatorRoute } from '../../common/operator-access';
 import { isAsanaRoute, resolveAsanaRoute } from '../../common/asana-access';
 import { isMailplugRoute, resolveMailplugRoute } from '../../common/mailplug-access';
 import { isParkingRoute, parkingAccess, resolveParkingRoute } from '../../common/parking-access';
@@ -53,6 +54,11 @@ export function registerWindowIpc(router: IpcRouter, ctx: IpcContext): void {
     }
     if (isAssetRoute(route)) {
       const target = resolveAssetRoute(route, assetAccess(user));
+      return panel.open(target.route, target.notice);
+    }
+    // 운영 화면: 운영자가 아니면 내 정보로 돌려보낸다. (서버도 요청마다 다시 확인한다.)
+    if (isOperatorRoute(route)) {
+      const target = resolveOperatorRoute(route, user.operator);
       return panel.open(target.route, target.notice);
     }
     // 팀 게시판·일정: 팀이 없으면 팀원 화면(팀을 만들거나 들어가는 곳)으로 보낸다.

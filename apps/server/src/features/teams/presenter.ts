@@ -1,6 +1,7 @@
 import type { TeamDto, TeamMemberDto, UserDto } from '@deeri/shared';
 import { AppError } from '../../lib/errors.js';
 import type { UserRecord, UserRepository } from '../auth/userRepository.js';
+import type { OperatorAccess } from '../operator/access.js';
 import type { JoinRequestRepository } from './joinRequestRepository.js';
 import type { TeamRepository } from './repository.js';
 
@@ -17,27 +18,33 @@ interface Deps {
   users: UserRepository;
   teams: TeamRepository;
   joinRequests: JoinRequestRepository;
+  /** 운영자인지. 서버 설정으로만 정해진다(operator/access.ts). */
+  operator: Pick<OperatorAccess, 'isOperator'>;
+}
+
+/** 팀원 한 사람의 모양. 팀이 없는 사람이면 null. 운영 화면의 팀원 목록도 이것으로 만든다. */
+export function toTeamMember(user: UserRecord): TeamMemberDto | null {
+  if (!user.membership) return null;
+  return {
+    id: user.id,
+    nickname: user.nickname,
+    name: user.name,
+    slackId: user.slackId,
+    role: user.membership.role,
+    welfareManager: user.membership.welfareManager,
+    assetManager: user.membership.assetManager,
+    parkingManager: user.membership.parkingManager,
+    character: user.character,
+    joinedAt: new Date(user.membership.joinedAt).toISOString(),
+  };
 }
 
 function toMember(user: UserRecord): TeamMemberDto[] {
-  if (!user.membership) return [];
-  return [
-    {
-      id: user.id,
-      nickname: user.nickname,
-      name: user.name,
-      slackId: user.slackId,
-      role: user.membership.role,
-      welfareManager: user.membership.welfareManager,
-      assetManager: user.membership.assetManager,
-      parkingManager: user.membership.parkingManager,
-      character: user.character,
-      joinedAt: new Date(user.membership.joinedAt).toISOString(),
-    },
-  ];
+  const member = toTeamMember(user);
+  return member ? [member] : [];
 }
 
-export function createPresenter({ users, teams, joinRequests }: Deps): Presenter {
+export function createPresenter({ users, teams, joinRequests, operator }: Deps): Presenter {
   const teamOf = (user: UserRecord): UserDto['team'] => {
     if (!user.membership) return null;
     const team = teams.findById(user.membership.teamId);
@@ -77,6 +84,7 @@ export function createPresenter({ users, teams, joinRequests }: Deps): Presenter
     character: user.character,
     team: teamOf(user),
     pendingJoin: pendingJoinOf(user),
+    operator: operator.isOperator(user),
   });
 
   return {

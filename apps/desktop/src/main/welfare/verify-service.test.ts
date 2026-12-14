@@ -13,6 +13,7 @@ const USER: UserDto = {
   character: { body: 0, hat: 0, face: 0, neck: 0 },
   team: { id: 't1', department: '보안연구소', name: '디자인팀', code: 'ABC234', role: 'member', welfareManager: false, assetManager: false, parkingManager: false },
   pendingJoin: null,
+  operator: false,
 };
 const CARD_NUMBER = '1234567890123456';
 const INPUT = { cardLoginId: 'deekee01', cardPassword: 'p@ssw0rd!', cardNumber: CARD_NUMBER };

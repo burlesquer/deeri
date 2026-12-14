@@ -307,6 +307,7 @@ describe('migrate', () => {
       character: JSON.parse(CHARACTER),
       team: { id: 'team-1', department: '', name: '디자인팀', code: 'ABCDEF', role: 'admin', welfareManager: true, assetManager: true, parkingManager: true },
       pendingJoin: null,
+      operator: false,
     });
     expect(login.statusCode).toBe(200);
     expect(goneCode.statusCode).toBe(404);
@@ -402,7 +403,7 @@ describe('migrate', () => {
     migrate(db);
 
     expect(versionOf(db)).toBe(LATEST_SCHEMA_VERSION);
-    expect(LATEST_SCHEMA_VERSION).toBe(23);
+    expect(LATEST_SCHEMA_VERSION).toBe(24);
     expect(
       db.prepare('SELECT id, admin_user_id, welfare_manager_user_id FROM teams ORDER BY id').all(),
     ).toEqual([

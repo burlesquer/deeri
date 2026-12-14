@@ -1,7 +1,7 @@
 import type { BoardPostDto } from '@deeri/shared';
 import { useState } from 'react';
+import { BackButton } from '../../../shared/ui/BackButton';
 import { Button } from '../../../shared/ui/Button';
-import { CloseButton } from '../../../shared/ui/CloseButton';
 import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog';
 import { LoadGuard } from '../welfare/parts';
 import { postDateTime } from './board-format';
@@ -21,11 +21,11 @@ function PostHead({ post, onClose }: { post: BoardPostDto; onClose: () => void }
   return (
     <section className="team-head" aria-labelledby="space-post-title">
       <div className="space-title-row">
+        <BackButton onClick={onClose} />
         <h2 className="space-post-title" id="space-post-title">
           {post.notice && <span className="space-notice-mark">공지</span>}
           <span className="space-wrap">{post.title}</span>
         </h2>
-        <CloseButton onClick={onClose} label="목록으로" />
       </div>
       <p className="member-meta">
         <span>{post.authorLabel}</span>
@@ -38,7 +38,7 @@ function PostHead({ post, onClose }: { post: BoardPostDto; onClose: () => void }
   );
 }
 
-/** 글 보기: 제목, 글쓴이와 시각, 내용, (권한이 있으면) 수정·삭제, 댓글. 글을 열면 서버가 읽음으로 표시한다. */
+/** 글 보기: 「◀ 목록」, 제목, 글쓴이와 시각, 내용, (권한이 있으면) 수정·삭제, 댓글. 글을 열면 서버가 읽음으로 표시한다. */
 export function PostView({ id, onClose, onEdit, onRemoved }: PostViewProps) {
   const { data: post, loading, error, reload, setData } = useTeamSpaceLoad(
     () => window.deeri.teamSpace.post({ id }),

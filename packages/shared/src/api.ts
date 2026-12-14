@@ -86,6 +86,11 @@ export interface UserDto {
   } | null;
   /** 승인을 기다리는 가입 요청. 팀이 있으면 항상 null */
   pendingJoin: { teamId: string; teamDepartment: string; teamName: string; requestedAt: string } | null;
+  /**
+   * 앱 전체의 운영자인지. 서버 설정(OPERATOR_LOGIN_ID)으로만 정해지고 팀 역할과 무관하다(operator.ts).
+   * 이 값이 생기기 전의 서버는 내려 주지 않는다: 앱은 없으면 false로 읽는다.
+   */
+  operator: boolean;
 }
 
 /** 다른 사람에게는 로그인 아이디를 내보내지 않는다. 닉네임과 슬랙 아이디로 구분한다. */
@@ -165,6 +170,7 @@ export interface TeamSummaryDto {
  * POST /teams/mine/asset-manager   -> TeamDto                 (Bearer, 관리자만; 자산 관리자 지정)
  * POST /teams/mine/parking-manager -> TeamDto                 (Bearer, 관리자만; 주차 관리자 지정)
  * 복리후생비(/welfare/*)는 welfare.ts, 팀 자산(/assets/*)은 assets.ts, 팀 게시판·일정(/board/*, /schedule/*)은 team-space.ts, 주차 할인권(/parking/*)은 parking.ts 참고
+ * 공지(/notices), 의견 보내기(/feedback), 운영 화면(/operator/*)은 operator.ts 참고
  */
 export interface VerificationRequestResult {
   expiresInSeconds: number;

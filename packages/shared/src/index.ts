@@ -7,3 +7,4 @@ export * from './assets.js';
 export * from './team-space.js';
 export * from './parking.js';
 export * from './holidays.js';
+export * from './operator.js';

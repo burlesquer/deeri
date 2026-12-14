@@ -40,7 +40,7 @@ function CommentRow({ comment, busy, onRemove }: CommentRowProps) {
       </div>
       {comment.canDelete && (
         <div className="member-actions">
-          <Button size="small" disabled={busy} onClick={() => onRemove(comment)}>
+          <Button variant="link" size="small" disabled={busy} onClick={() => onRemove(comment)}>
             삭제
           </Button>
         </div>

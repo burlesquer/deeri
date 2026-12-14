@@ -12,6 +12,7 @@ const user = (teamId: string | null, id = 'u1'): UserDto => ({
   character: { body: 0, hat: 0, face: 0, neck: 0 },
   team: teamId ? { id: teamId, department: '보안연구소', name: '디자인팀', code: 'ABC234', role: 'member', welfareManager: false, assetManager: false, parkingManager: false } : null,
   pendingJoin: null,
+  operator: false,
 });
 
 const OVERVIEW: WelfareOverviewDto = {

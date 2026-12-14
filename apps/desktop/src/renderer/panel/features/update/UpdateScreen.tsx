@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { releaseDateLabel, type AppUpdateState, type PastRelease } from '../../../../common/app-update';
 import { Button } from '../../../shared/ui/Button';
 import { Notice } from '../../../shared/ui/Notice';
@@ -87,13 +87,15 @@ function History({ releases }: { releases: readonly PastRelease[] }) {
 interface UpdateScreenProps {
   /** 내 정보의 앱 정보 탭에 넣어 쓸 때 */
   embedded?: boolean;
+  /** 맨 아래 버튼 줄에 함께 놓을 버튼(앱 정보 탭의 「의견」). 혼자 뜨는 업데이트 창에는 없다: 로그인하지 않아도 열리기 때문이다. */
+  extraActions?: ReactNode;
 }
 
 /**
  * 앱 업데이트 화면: 지금 버전, 새 버전과 패치노트, 업데이트 버튼. 로그인하지 않아도 볼 수 있다.
  * 새 버전 알림으로 혼자 열리기도 하고, 내 정보의 앱 정보 탭에도 들어간다.
  */
-export function UpdateScreen({ embedded = false }: UpdateScreenProps) {
+export function UpdateScreen({ embedded = false, extraActions }: UpdateScreenProps) {
   const state = useAppUpdate();
   if (!state) return null;
 
@@ -112,11 +114,11 @@ export function UpdateScreen({ embedded = false }: UpdateScreenProps) {
           </div>
         )}
         <History releases={state.history} />
-        {state.checkable ? (
-          <Button onClick={() => window.deeri.update.check()}>다시 확인</Button>
-        ) : (
-          <Notice tone="dev">개발 실행에서는 새 버전을 확인하지 않습니다.</Notice>
-        )}
+        {!state.checkable && <Notice tone="dev">개발 실행에서는 새 버전을 확인하지 않습니다.</Notice>}
+        <div className="update-actions">
+          {state.checkable && <Button onClick={() => window.deeri.update.check()}>다시 확인</Button>}
+          {extraActions}
+        </div>
       </section>
     );
   }
@@ -135,6 +137,7 @@ export function UpdateScreen({ embedded = false }: UpdateScreenProps) {
         </div>
       )}
       <Action state={state} embedded={embedded} />
+      {extraActions && <div className="update-actions">{extraActions}</div>}
     </section>
   );
 }

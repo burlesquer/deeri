@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { withTeam } from './team-membership';
 
 const CHARACTER = { body: 0, hat: 0, face: 0, neck: 0 };
-const USER: UserDto = { id: 'u1', loginId: 'deekee', nickname: '디키', name: '홍길동', slackId: 'U012AB3CD', character: CHARACTER, team: null, pendingJoin: null };
+const USER: UserDto = { id: 'u1', loginId: 'deekee', nickname: '디키', name: '홍길동', slackId: 'U012AB3CD', character: CHARACTER, team: null, pendingJoin: null, operator: false };
 const member = (id: string, role: 'admin' | 'member', welfareManager = false, assetManager = false) => ({
   id,
   nickname: id,

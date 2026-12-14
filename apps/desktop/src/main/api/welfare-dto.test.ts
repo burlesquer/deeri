@@ -415,6 +415,7 @@ describe('team and user schemas with the welfare and asset manager flags', () =>
       character: CHARACTER,
       team: { id: 't1', department: '보안연구소', name: '디자인팀', code: 'ABC234', role: 'member', welfareManager: true, assetManager: true, parkingManager: false },
       pendingJoin: null,
+      operator: false,
     };
 
     expect(userDtoSchema.parse(user)).toEqual(user);

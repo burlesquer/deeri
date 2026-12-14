@@ -31,16 +31,18 @@ docker push --quiet "$IMAGE"
 echo "[deploy] 서버($INSTANCE_ID)에서 교체하는 중"
 b64() { base64 -w0 "$1"; }
 PARAMS=$(node -e '
-  const [compose, caddy, remote, image, domain, region, prefix, extraDomain] = process.argv.slice(1);
+  const [compose, caddy, remote, image, domain, region, prefix, extraDomain, operatorLoginId] = process.argv.slice(1);
+  // 비어 있는 선택 값은 "-"로 보낸다: 자리가 밀리지 않게 한다. 운영자 아이디는 영문·숫자·밑줄만 받는다(명령에 그대로 들어간다).
+  if (operatorLoginId && !/^[a-zA-Z0-9_]{4,20}$/.test(operatorLoginId)) throw new Error("OPERATOR_LOGIN_ID 형식이 올바르지 않습니다.");
   const put = (b64, path) => `echo ${b64} | base64 -d > ${path}`;
   console.log(JSON.stringify({ commands: [
     "set -eu",
     put(compose, "/opt/deeri/compose.yml"),
     put(caddy, "/opt/deeri/Caddyfile"),
     put(remote, "/opt/deeri/remote.sh"),
-    `bash /opt/deeri/remote.sh ${image} ${domain} ${region} ${prefix} ${extraDomain}`.trim(),
+    `bash /opt/deeri/remote.sh ${image} ${domain} ${region} ${prefix} ${extraDomain || "-"} ${operatorLoginId || "-"}`,
   ], executionTimeout: ["600"] }));
-' "$(b64 deploy/compose.yml)" "$(b64 deploy/Caddyfile)" "$(b64 deploy/remote.sh)" "$IMAGE" "$DEERI_DOMAIN" "$AWS_REGION" "$SSM_PREFIX" "${DEERI_EXTRA_DOMAIN:-}")
+' "$(b64 deploy/compose.yml)" "$(b64 deploy/Caddyfile)" "$(b64 deploy/remote.sh)" "$IMAGE" "$DEERI_DOMAIN" "$AWS_REGION" "$SSM_PREFIX" "${DEERI_EXTRA_DOMAIN:-}" "${OPERATOR_LOGIN_ID:-}")
 
 COMMAND_ID=$(aws ssm send-command --instance-ids "$INSTANCE_ID" --document-name AWS-RunShellScript \
   --comment "deeri deploy $TAG" --parameters "$PARAMS" --query Command.CommandId --output text)

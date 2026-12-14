@@ -1,4 +1,4 @@
-import { ERROR_CODES } from '@deeri/shared';
+import { CLIENT_HEADER, ERROR_CODES } from '@deeri/shared';
 import { z } from 'zod';
 import { fail, networkFailure, ok, type Result } from '../../common/result';
 import { logError } from '../log';
@@ -22,6 +22,8 @@ export interface ApiClientOptions {
   fetchFn: FetchLike;
   /** 세션 토큰. 메인 프로세스 밖으로 나가지 않는다. */
   getToken: () => string | null;
+  /** 요청마다 붙이는 X-Deeri-Client 값(앱 버전; OS). null이면 붙이지 않는다. 운영 화면의 버전 현황에 쓰인다. */
+  clientHeader?: string | null;
   timeoutMs?: number;
 }
 
@@ -29,7 +31,7 @@ export interface ApiRequest<T> {
   method: 'GET' | 'POST' | 'PUT' | 'DELETE';
   path: string;
   /** 응답 data의 모양. 서버 응답도 외부 입력이므로 검증한다. */
-  schema: z.ZodType<T>;
+  schema: z.ZodType<T, z.ZodTypeDef, unknown>;
   body?: unknown;
   query?: Readonly<Record<string, string>>;
   auth?: boolean;
@@ -46,8 +48,14 @@ function buildUrl(baseUrl: string, path: string, query?: Readonly<Record<string,
   return `${baseUrl}${path}${search}`;
 }
 
-function buildInit(req: ApiRequest<unknown>, token: string | null, timeoutMs: number): RequestInit {
+function buildInit(
+  req: ApiRequest<unknown>,
+  token: string | null,
+  timeoutMs: number,
+  clientHeader: string | null,
+): RequestInit {
   const headers: Record<string, string> = { accept: 'application/json' };
+  if (clientHeader) headers[CLIENT_HEADER] = clientHeader;
   if (req.body !== undefined) headers['content-type'] = 'application/json';
   if (token) headers.authorization = `Bearer ${token}`;
   return {
@@ -58,7 +66,7 @@ function buildInit(req: ApiRequest<unknown>, token: string | null, timeoutMs: nu
   };
 }
 
-function parseEnvelope<T>(payload: unknown, schema: z.ZodType<T>): Result<T> {
+function parseEnvelope<T>(payload: unknown, schema: z.ZodType<T, z.ZodTypeDef, unknown>): Result<T> {
   const envelope = envelopeSchema.safeParse(payload);
   if (!envelope.success) return networkFailure();
   if (!envelope.data.success) return fail(envelope.data.error.code, envelope.data.error.message);
@@ -78,7 +86,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     try {
       const response = await options.fetchFn(
         buildUrl(baseUrl,req.path, req.query),
-        buildInit(req, token, timeoutMs),
+        buildInit(req, token, timeoutMs, options.clientHeader ?? null),
       );
       return parseEnvelope(await response.json(), req.schema);
     } catch (error) {

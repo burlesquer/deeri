@@ -16,8 +16,8 @@ interface Size {
 
 interface Rect extends Point, Size {}
 
-/** 캐릭터(96×132) + 둥실·가라앉기 여백 + 메뉴 칩 최대 9개(칩 44 + 간격 6)가 들어가는 상자 */
-export const PET_BODY_SIZE: Size = { width: 208, height: 642 };
+/** 캐릭터(96×132) + 둥실·가라앉기 여백 + 메뉴 칩 최대 10개(칩 44 + 간격 6)가 들어가는 상자. 10개는 운영자의 메뉴다(나머지는 9개) */
+export const PET_BODY_SIZE: Size = { width: 208, height: 692 };
 
 /**
  * 몸통 상자 한쪽 옆에 두는 말풍선 자리.

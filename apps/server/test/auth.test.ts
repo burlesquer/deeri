@@ -47,6 +47,7 @@ describe('signup → login → /me', () => {
       character: DEFAULT_CHARACTER,
       team: null,
       pendingJoin: null,
+      operator: false,
     });
     expect(loggedIn.token).not.toBe(signedUp.token);
     expect(me.status).toBe(200);

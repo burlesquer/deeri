@@ -41,6 +41,8 @@ export const PANEL_ROUTES = [
   'reset',
   'profile',
   'team',
+  /** 운영 화면(공지, 의견함, 현황). 운영자에게만 열린다(operator-access.ts) */
+  'operator',
   ...TEAM_SPACE_ROUTES,
   ...WELFARE_ROUTES,
   ...ASANA_ROUTES,

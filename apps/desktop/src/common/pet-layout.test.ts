@@ -20,7 +20,7 @@ describe('pet window layout', () => {
       width: PET_BODY_SIZE.width + 2 * PET_BUBBLE_ROOM,
       height: PET_BODY_SIZE.height,
     });
-    expect(PET_BODY_SIZE).toEqual({ width: 208, height: 642 });
+    expect(PET_BODY_SIZE).toEqual({ width: 208, height: 692 });
   });
 
   it('keeps the character at the same screen point: the body box sits in the middle of the window', () => {

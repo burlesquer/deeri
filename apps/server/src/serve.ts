@@ -31,6 +31,7 @@ export async function serve(config: Config, options: ServeOptions = {}): Promise
     ...(options.clock ? { clock: options.clock } : {}),
     welfare: { capturesDir: capturesDirFor(config.databasePath), secretKey },
     ...(config.holidayApiKey ? { holidays: { apiKey: config.holidayApiKey } } : {}),
+    ...(config.operatorLoginId ? { operatorLoginId: config.operatorLoginId } : {}),
   });
   for (const message of earlyWarnings) app.log.warn(message);
   if (config.devSenderEnabled) {

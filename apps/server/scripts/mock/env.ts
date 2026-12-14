@@ -29,6 +29,8 @@ export function mockConfig(env: Env): Config {
     HOST: MOCK_HOST,
     DATABASE_PATH: MOCK_DATABASE_PATH,
     ALLOW_DEV_SENDER: '1',
+    // 운영 화면을 눌러 보려면 실행할 때 운영자 아이디를 준다(예: OPERATOR_LOGIN_ID=mock_admin). 없으면 운영자가 없다.
+    ...(env['OPERATOR_LOGIN_ID']?.trim() ? { OPERATOR_LOGIN_ID: env['OPERATOR_LOGIN_ID'] } : {}),
   });
 }
 

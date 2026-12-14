@@ -1,5 +1,5 @@
 # 운영 서버(EC2)에서 도는 구성: Deeri 서버 + https를 붙여 주는 Caddy.
-# 같은 폴더의 .env 가 DEERI_IMAGE, DEERI_DOMAIN 을, server.env 가 서버의 비밀 값을 준다(둘 다 deploy 스크립트가 만든다).
+# 같은 폴더의 .env 가 DEERI_IMAGE, DEERI_DOMAIN, OPERATOR_LOGIN_ID 를, server.env 가 서버의 비밀 값을 준다(둘 다 deploy 스크립트가 만든다).
 # 로그가 디스크를 채우지 않게 컨테이너마다 10MB짜리 5개까지만 둔다.
 x-logging: &logging
   driver: json-file
@@ -20,6 +20,8 @@ services:
       DATABASE_PATH: /data/deeri.sqlite
       # 서버 포트는 밖으로 열지 않고 Caddy만 닿으므로 Caddy가 알려 주는 접속자 주소를 믿는다.
       TRUST_PROXY: "1"
+      # 운영자의 로그인 아이디(비밀 값 아님). 비어 있으면 운영자가 없다: 운영 화면은 누구에게도 열리지 않는다.
+      OPERATOR_LOGIN_ID: ${OPERATOR_LOGIN_ID:-}
     volumes:
       - /opt/deeri/data:/data
     expose:

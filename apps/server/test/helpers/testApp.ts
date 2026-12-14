@@ -80,6 +80,8 @@ export interface TestAppOptions {
   start?: number;
   /** 'worker'면 실제 작업 스레드로 그린다. 없으면 같은 스레드에서 바로 그린다. */
   signatureRenderer?: SignatureRenderer | 'worker';
+  /** 운영자의 로그인 아이디. 없으면 운영자가 없다. */
+  operatorLoginId?: string;
 }
 
 export async function createTestApp(
@@ -98,6 +100,7 @@ export async function createTestApp(
     logger: false,
     rateLimit: options.rateLimit ?? false,
     ...(options.trustProxy ? { trustProxy: true } : {}),
+    ...(options.operatorLoginId ? { operatorLoginId: options.operatorLoginId } : {}),
     welfare: {
       capturesDir,
       secretKey: TEST_WELFARE_KEY,
@@ -122,13 +125,13 @@ export async function call<T = unknown>(
   ctx: TestContext,
   method: 'GET' | 'POST' | 'PUT' | 'DELETE',
   url: string,
-  options: { body?: unknown; token?: string } = {},
+  options: { body?: unknown; token?: string; headers?: Record<string, string> } = {},
 ): Promise<CallResult<T>> {
   const res = await ctx.app.inject({
     method,
     url,
     ...(options.body !== undefined ? { payload: options.body as object } : {}),
-    headers: options.token ? { authorization: `Bearer ${options.token}` } : {},
+    headers: { ...options.headers, ...(options.token ? { authorization: `Bearer ${options.token}` } : {}) },
   });
   return { status: res.statusCode, body: res.json() as ApiResponse<T> };
 }

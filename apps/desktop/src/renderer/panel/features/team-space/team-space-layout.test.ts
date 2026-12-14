@@ -68,10 +68,10 @@ describe('worstWrappedLines', () => {
 });
 
 describe('post view budget', () => {
-  it('uses the real text widths: 25 characters per body line, 19 per title line', () => {
+  it('uses the real text widths: 25 characters per body line, 17 per title line', () => {
     expect(POST_BODY_TEXT_WIDTH).toBe(376);
     expect(charsPerLine(POST_BODY_TEXT_WIDTH)).toBe(25);
-    expect(charsPerLine(POST_TITLE_TEXT_WIDTH)).toBe(19);
+    expect(charsPerLine(POST_TITLE_TEXT_WIDTH)).toBe(17);
     expect(postTitleLines()).toBe(2);
   });
 

@@ -25,6 +25,7 @@ const user = (team: UserDto['team']): UserDto => ({
   character: CHARACTER,
   team,
   pendingJoin: null,
+  operator: false,
 });
 const team = (welfareManager: boolean): NonNullable<UserDto['team']> => ({
   id: 't1',

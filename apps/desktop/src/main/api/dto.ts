@@ -16,7 +16,8 @@ const teamRoleSchema = z.enum(['admin', 'member']);
 
 export const doneSchema: z.ZodType<{ ok: true }> = z.object({ ok: z.literal(true) });
 
-export const userDtoSchema: z.ZodType<UserDto> = z.object({
+/** operator는 그 값이 생기기 전의 서버가 내려 주지 않는다: 없으면 false로 읽는다. */
+export const userDtoSchema: z.ZodType<UserDto, z.ZodTypeDef, unknown> = z.object({
   id: z.string(),
   loginId: z.string(),
   nickname: z.string(),
@@ -38,11 +39,12 @@ export const userDtoSchema: z.ZodType<UserDto> = z.object({
   pendingJoin: z
     .object({ teamId: z.string(), teamDepartment: z.string(), teamName: z.string(), requestedAt: z.string() })
     .nullable(),
+  operator: z.boolean().default(false),
 });
 
 export const loginIdAvailabilitySchema: z.ZodType<{ available: boolean }> = z.object({ available: z.boolean() });
 
-export const sessionResultSchema: z.ZodType<SessionResult> = z.object({
+export const sessionResultSchema: z.ZodType<SessionResult, z.ZodTypeDef, unknown> = z.object({
   token: z.string().min(1),
   user: userDtoSchema,
 });
@@ -58,8 +60,8 @@ export const verificationConfirmResultSchema: z.ZodType<VerificationConfirmResul
 });
 
 /** 다른 사람의 로그인 아이디는 오지 않는다. 이름은 아직 넣지 않은 사람이면 null */
-const teamMemberDtoSchema: z.ZodType<TeamMemberDto> = z.object({
-  id: z.string(),
+/** 팀원에서 계정 번호를 뺀 모양. 운영 화면의 팀원 목록(operator-dto.ts)도 쓴다. */
+export const teamMemberFields = {
   nickname: z.string(),
   name: z.string().nullable(),
   slackId: z.string(),
@@ -69,7 +71,9 @@ const teamMemberDtoSchema: z.ZodType<TeamMemberDto> = z.object({
   parkingManager: z.boolean(),
   character: characterSchema,
   joinedAt: z.string(),
-});
+};
+
+const teamMemberDtoSchema: z.ZodType<TeamMemberDto> = z.object({ id: z.string(), ...teamMemberFields });
 
 const joinRequestDtoSchema: z.ZodType<JoinRequestDto> = z.object({
   userId: z.string(),

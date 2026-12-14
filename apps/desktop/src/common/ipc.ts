@@ -164,6 +164,32 @@ export const IPC = {
   /** 메인 → 두 창: 주차 계정 상태나 신청이 바뀌었다 */
   parkingChanged: 'parking:changed',
 
+  supportOverview: 'support:overview',
+  supportNotices: 'support:notices',
+  supportNoticesSeen: 'support:notices-seen',
+  supportFeedbackList: 'support:feedback-list',
+  supportFeedbackThread: 'support:feedback-thread',
+  supportFeedbackSend: 'support:feedback-send',
+  supportFeedbackAppend: 'support:feedback-append',
+  supportFeedbackDelete: 'support:feedback-delete',
+  supportFeedbackMessageDelete: 'support:feedback-message-delete',
+  /** 메인 → 두 창: 공지·답글 요약(느낌표)을 다시 받아야 한다 */
+  supportChanged: 'support:changed',
+
+  operatorNotices: 'operator:notices',
+  operatorNoticeCreate: 'operator:notice-create',
+  operatorNoticeUpdate: 'operator:notice-update',
+  operatorNoticeWithdraw: 'operator:notice-withdraw',
+  operatorNoticeDelete: 'operator:notice-delete',
+  operatorFeedback: 'operator:feedback',
+  operatorFeedbackThread: 'operator:feedback-thread',
+  operatorFeedbackReply: 'operator:feedback-reply',
+  operatorFeedbackDelete: 'operator:feedback-delete',
+  operatorFeedbackMessageDelete: 'operator:feedback-message-delete',
+  operatorStatus: 'operator:status',
+  operatorTeams: 'operator:teams',
+  operatorTeamMembers: 'operator:team-members',
+
   holidaysYear: 'holidays:year',
   /** 메인 → 두 창: 그 해의 공휴일 목록이 바뀌었다(해를 함께 보낸다) */
   holidaysChanged: 'holidays:changed',

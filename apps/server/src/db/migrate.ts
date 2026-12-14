@@ -708,6 +708,65 @@ const MIGRATIONS: readonly string[] = [
     updated_at INTEGER NOT NULL
   );
   `,
+  `
+  -- 공지: 운영자가 쓰고 모두가 본다. 기간은 없다: 내리지 않았으면(withdrawn_at이 NULL) 게시 중이다.
+  CREATE TABLE notices (
+    id TEXT PRIMARY KEY,
+    body TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    withdrawn_at INTEGER
+  );
+
+  -- 공지를 읽은 사람. 행이 없으면 안 읽은 것이다.
+  CREATE TABLE notice_reads (
+    user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    notice_id TEXT NOT NULL REFERENCES notices (id) ON DELETE CASCADE,
+    read_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, notice_id)
+  );
+
+  -- 의견(글타래). 보낸 계정에 묶인다: 어느 PC에서든 자기 의견을 보고, 탈퇴하면 함께 지워진다.
+  -- 운영 화면에는 보낸 사람의 닉네임·이름·팀이 내려간다(user_id와 로그인 아이디는 내려가지 않는다).
+  -- operator_seen_message_id / user_seen_message_id: 운영자와 보낸 사람이 마지막으로 열었을 때의 마지막 글 번호.
+  -- NULL이면 연 적이 없다. 같은 밀리초에 쓴 글도 가릴 수 있게 시각 대신 글 번호로 "그 뒤의 새 글"을 본다.
+  CREATE TABLE feedback (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    os TEXT NOT NULL CHECK (os IN ('windows', 'macos', 'other')),
+    created_at INTEGER NOT NULL,
+    operator_seen_message_id INTEGER,
+    user_seen_message_id INTEGER
+  );
+  CREATE INDEX feedback_user ON feedback (user_id);
+
+  -- 타래의 글. author는 보낸 사람(user)이거나 운영자(operator). id가 서버 전체에서 늘어나므로 순서는 id로 본다.
+  CREATE TABLE feedback_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    feedback_id TEXT NOT NULL REFERENCES feedback (id) ON DELETE CASCADE,
+    author TEXT NOT NULL CHECK (author IN ('user', 'operator')),
+    body TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX feedback_messages_thread ON feedback_messages (feedback_id, id);
+
+  -- 사람과 OS마다 앱이 마지막으로 알린 버전(X-Deeri-Client). 운영 화면의 현황에만 쓴다.
+  CREATE TABLE client_versions (
+    user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    os TEXT NOT NULL CHECK (os IN ('windows', 'macos', 'other')),
+    version TEXT NOT NULL,
+    reported_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, os)
+  );
+
+  -- 운영자가 자료를 바꾼 기록(공지 쓰기·고치기·내리기·지우기, 의견 답글·답글 지우기·지우기). 뒤에 덧붙이기만 한다.
+  CREATE TABLE operator_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    action TEXT NOT NULL,
+    target_id TEXT NOT NULL,
+    at INTEGER NOT NULL
+  );
+  `,
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.length;

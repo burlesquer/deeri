@@ -91,6 +91,14 @@ export const RATE_LIMITS = {
   teamSpaceWrite: perSession(30),
   /** 달력을 넘길 때 그 해의 공휴일을 읽는다. 앱이 받아 두고 하루에 한 번만 다시 묻는다. 한 사람당 1분에 30번. */
   holidayRead: perSession(30),
+  /** 공지와 내 의견 읽기, "봤다" 표시, 메뉴의 느낌표. 메뉴를 열 때마다 나간다. 한 사람당 1분에 60번. */
+  supportRead: perSession(60),
+  /** 의견 보내기의 몰아 보내기 막이. 실제 한도(시간당·하루)는 feedback/sendLimiter.ts가 메모리에서 센다. 한 사람당 1분에 10번. */
+  feedbackSend: perSession(10),
+  /** 운영 화면 조회. 한 사람당 1분에 120번. */
+  operatorRead: perSession(120),
+  /** 공지 쓰기·고치기·내리기, 의견 확인과 답변. 한 사람당 1분에 30번. */
+  operatorWrite: perSession(30),
   /** 캡처 서명은 달마다 한 번이다. 다시 그려 보내는 것까지 4번. */
   welfareSign: perPerson(4),
   /** 복후비 관리자 한 명이 팀원 50명의 전월 잔액을 연달아 기입할 수 있어야 한다. */

@@ -1,4 +1,11 @@
-import type { AssetOverviewDto, ParkingOverviewDto, TeamSpaceOverviewDto, UserDto, WelfareOverviewDto } from '@deeri/shared';
+import type {
+  AssetOverviewDto,
+  ParkingOverviewDto,
+  SupportOverviewDto,
+  TeamSpaceOverviewDto,
+  UserDto,
+  WelfareOverviewDto,
+} from '@deeri/shared';
 import type { AsanaStatus } from '../../common/asana';
 import { ASANA_ACCOUNT_ROUTE } from '../../common/asana-access';
 import { assetAccess } from '../../common/assets-access';
@@ -7,6 +14,7 @@ import { MAILPLUG_ACCOUNT_ROUTE } from '../../common/mailplug-access';
 import { PARKING_ACCOUNT_ROUTE } from '../../common/parking-access';
 import { arrangeMenu, DEFAULT_MENU_PREFS, type MenuPrefs } from '../../common/menu-prefs';
 import type { AsanaRoute, MailplugRoute, PanelRoute, ParkingRoute, WelfareRoute } from '../../common/routes';
+import { hasSupportNews } from '../../common/support';
 import { requestBadge } from '../../common/team-rules';
 import {
   isWelfareBalanceRoute,
@@ -69,6 +77,8 @@ export interface MenuState {
   parking?: ParkingOverviewDto | null;
   /** 팀 게시판·일정 요약. 아직 못 받았거나 팀이 없으면 null(또는 생략) */
   teamSpace?: TeamSpaceOverviewDto | null;
+  /** 안 읽은 공지와 새 답글의 수. 아직 못 받았으면 null(또는 생략) */
+  support?: SupportOverviewDto | null;
   /** 처음 메뉴 개인화(숨김, 순서). 아직 못 받았으면 null(또는 생략): 기본 순서로 모두 보인다. */
   prefs?: MenuPrefs | null;
 }
@@ -392,14 +402,22 @@ export function customMenuItems(user: UserDto): readonly MenuItem[] {
   return customEntries({ user, level: 'main', requestCount: 0, overview: null }, user).map((entry) => entry.item);
 }
 
-/** 내 정보, 로그아웃, 숨기기는 숨기거나 옮길 수 없다: 메뉴 설정으로 돌아갈 길과 나갈 길은 항상 맨 아래에 남는다. */
-const FIXED_ITEMS: readonly MenuItem[] = [
-  panelItem('profile', '내 정보', 'person'),
-  item('logout', '로그아웃', 'exit', { kind: 'logout' }),
-  HIDE_ITEM,
-];
+export const OPERATOR_MENU_ID = 'operator';
+export const SUPPORT_ALERT_LABEL = '새 공지나 새 답글이 있습니다';
 
-export const fixedMenuItems = (): readonly MenuItem[] => FIXED_ITEMS;
+/**
+ * 내 정보, 로그아웃, 숨기기는 숨기거나 옮길 수 없다: 메뉴 설정으로 돌아갈 길과 나갈 길은 항상 맨 아래에 남는다.
+ * 운영 칩은 운영자에게만 그 앞에 붙는다(다른 사람의 메뉴에는 자리도 없다). 캐릭터에는 운영자 표시를 하지 않는다.
+ * 내 정보에는 안 읽은 공지나 새 답글이 있으면 느낌표가 붙는다(앱 정보 탭에서 본다).
+ */
+export function fixedMenuItems(user: UserDto | null = null, support: SupportOverviewDto | null = null): readonly MenuItem[] {
+  return [
+    ...(user?.operator ? [panelItem(OPERATOR_MENU_ID, '운영', 'shield')] : []),
+    { ...panelItem('profile', '내 정보', 'person'), badge: alert(hasSupportNews(support), SUPPORT_ALERT_LABEL) },
+    item('logout', '로그아웃', 'exit', { kind: 'logout' }),
+    HIDE_ITEM,
+  ];
+}
 
 function mainMenuItems(state: MenuState, user: UserDto): readonly MenuItem[] {
   const entries = customEntries(state, user);
@@ -409,7 +427,7 @@ function mainMenuItems(state: MenuState, user: UserDto): readonly MenuItem[] {
     state.prefs ?? DEFAULT_MENU_PREFS,
     (entry) => calling.has(entry.id),
   );
-  return [...shown, ...FIXED_ITEMS];
+  return [...shown, ...fixedMenuItems(user, state.support ?? null)];
 }
 
 /**

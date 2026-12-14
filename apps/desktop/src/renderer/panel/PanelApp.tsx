@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isAsanaRoute } from '../../common/asana-access';
 import { isMailplugRoute } from '../../common/mailplug-access';
+import { isOperatorRoute } from '../../common/operator-access';
 import { isParkingRoute } from '../../common/parking-access';
 import {
   isAssetRoute,
@@ -24,6 +25,7 @@ import { SignupScreen } from './features/auth/SignupScreen';
 import { ParkingAccountScreen } from './features/parking/ParkingAccountScreen';
 import { ParkingApplyScreen } from './features/parking/ParkingApplyScreen';
 import { ParkingManageScreen } from './features/parking/ParkingManageScreen';
+import { OperatorScreen } from './features/operator/OperatorScreen';
 import { ProfileScreen } from './features/profile/ProfileScreen';
 import { findFeature } from './features/registry';
 import { TeamScreen } from './features/team/TeamScreen';
@@ -100,6 +102,10 @@ function Screen({ route, ...props }: ScreenProps & { route: PanelRoute }) {
     // 누가 어느 화면을 열 수 있는지는 메인 프로세스가 먼저 거르고, 그사이 달라졌으면 화면의 요청이 알맞은 곳으로 돌려보낸다.
     if (route === 'parking-account') return <ParkingAccountScreen {...props} />;
     return route === 'parking-manage' ? <ParkingManageScreen {...props} /> : <ParkingApplyScreen {...props} />;
+  }
+  if (isOperatorRoute(route)) {
+    // 운영 화면은 운영자에게만 열린다. 화면 안의 요청이 거절돼도 내 정보로 돌려보낸다.
+    return props.user ? <OperatorScreen user={props.user} navigate={props.navigate} /> : null;
   }
   if (isFeatureRoute(route)) {
     const feature = findFeature(route);

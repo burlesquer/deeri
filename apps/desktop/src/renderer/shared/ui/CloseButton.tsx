@@ -16,7 +16,8 @@ export interface CloseButtonProps {
 }
 
 /**
- * 읽기만 하는 상세 화면과 덮개를 닫는 작은 정사각형 ✕. 오른쪽 위에 하나만 둔다.
+ * 덮개(뷰어)와 확인 창을 닫는 작은 정사각형 ✕. 오른쪽 위에 하나만 둔다.
+ * 목록으로 돌아가는 데에는 쓰지 않는다: 상세 화면은 왼쪽 위의 「◀ 목록」(BackButton)으로 돌아간다.
  * 입력하는 폼에는 쓰지 않는다: 폼은 아래의 「취소 | 주 동작」(FormActions)으로 그만둔다.
  */
 export function CloseButton({ onClick, label = DEFAULT_LABEL, disabled = false, autoFocus = false }: CloseButtonProps) {

@@ -35,6 +35,20 @@ describe('createApiClient', () => {
     expect(authed).toEqual(open);
   });
 
+  it('adds the client header to every request when one is given, and none otherwise', async () => {
+    const spy = vi.fn(success);
+    const tagged = createApiClient({ baseUrl: BASE_URL, fetchFn: spy, getToken: () => null, clientHeader: '0.1.13; windows' });
+    const plain = createApiClient({ baseUrl: BASE_URL, fetchFn: spy, getToken: () => null, clientHeader: null });
+
+    await tagged.request({ method: 'GET', path: '/health', schema: dataSchema });
+    await plain.request({ method: 'GET', path: '/health', schema: dataSchema });
+
+    const calls = spy.mock.calls as unknown as [string, RequestInit][];
+    const headersOf = (call: number): Record<string, string> => calls[call]?.[1].headers as Record<string, string>;
+    expect(headersOf(0)['x-deeri-client']).toBe('0.1.13; windows');
+    expect('x-deeri-client' in headersOf(1)).toBe(false);
+  });
+
   it('returns the data of a success envelope', async () => {
     const { client } = setup(async () => jsonResponse({ success: true, data: { value: 7 }, error: null }));
 

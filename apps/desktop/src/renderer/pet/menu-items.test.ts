@@ -41,6 +41,7 @@ const solo: UserDto = {
   character: { body: 0, hat: 0, face: 0, neck: 0 },
   team: null,
   pendingJoin: null,
+  operator: false,
 };
 
 const teamUser = (role: 'admin' | 'member', welfareManager = false): UserDto => ({

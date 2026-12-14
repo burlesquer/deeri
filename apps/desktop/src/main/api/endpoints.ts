@@ -22,6 +22,7 @@ import type { TeamSearchInput } from '../../common/payloads';
 import { createAssetEndpoints } from './assets-endpoints';
 import { createParkingEndpoints } from './parking-endpoints';
 import { createHolidayEndpoints } from './holidays-endpoints';
+import { createOperatorEndpoints } from './operator-endpoints';
 import { createTeamSpaceEndpoints } from './team-space-endpoints';
 import type { ApiClient } from './client';
 import {
@@ -150,6 +151,7 @@ export function createEndpoints(client: ApiClient) {
     ...createParkingEndpoints(client),
     ...createAssetEndpoints(client),
     ...createTeamSpaceEndpoints(client),
+    ...createOperatorEndpoints(client),
     ...createHolidayEndpoints(client),
   };
 }

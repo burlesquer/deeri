@@ -20,6 +20,7 @@ const solo: UserDto = {
   character: { body: 0, hat: 0, face: 0, neck: 0 },
   team: null,
   pendingJoin: null,
+  operator: false,
 };
 
 const member: UserDto = {
@@ -137,5 +138,25 @@ describe('a hidden chip that only invites you to start using it', () => {
 
   it('stays hidden for someone without a team', () => {
     expect(ids({ user: solo, prefs: ALL_HIDDEN, asana: 'verified' })).toEqual(FIXED_IDS);
+  });
+});
+
+describe('운영 chip and the 내 정보 badge', () => {
+  const operator: UserDto = { ...member, operator: true };
+
+  it('shows 운영 to the operator only, fixed just above 내 정보, even with every chip hidden', () => {
+    expect(ids({ user: operator, prefs: ALL_HIDDEN, asana: 'verified' })).toEqual(['operator', ...FIXED_IDS]);
+    expect(ids({ user: member }).includes('operator')).toBe(false);
+    expect(fixedMenuItems(operator)[0]).toMatchObject({ label: '운영', action: { kind: 'panel', route: 'operator' } });
+  });
+
+  it('marks 내 정보 when a notice or a reply is unread', () => {
+    const profileBadge = (support: { unreadNotices: number; unreadReplies: number } | null) =>
+      menuItems({ user: member, level: 'main', requestCount: 0, overview: null, support }).find((item) => item.id === 'profile')?.badge ?? null;
+
+    expect(profileBadge(null)).toBeNull();
+    expect(profileBadge({ unreadNotices: 0, unreadReplies: 0 })).toBeNull();
+    expect(profileBadge({ unreadNotices: 1, unreadReplies: 0 })).toMatchObject({ kind: 'alert' });
+    expect(profileBadge({ unreadNotices: 0, unreadReplies: 1 })).toMatchObject({ kind: 'alert' });
   });
 });

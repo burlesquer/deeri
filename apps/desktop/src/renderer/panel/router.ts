@@ -20,6 +20,7 @@ const STATIC_TITLES = {
   reset: '비밀번호 찾기',
   profile: '내 정보',
   team: '팀원',
+  operator: '운영',
   'team-board': '팀 게시판',
   'team-schedule': '팀 일정',
   'welfare-usage': '복리후생비 · 사용내역',

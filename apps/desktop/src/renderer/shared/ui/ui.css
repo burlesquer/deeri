@@ -355,14 +355,20 @@
   padding: 0;
 }
 
-/* 펼친 폼의 제목 줄: 왼쪽에 제목, 오른쪽 끝에 ✕ */
+/* 목록으로 돌아가는 「◀ 목록」: 상세 화면의 왼쪽 위에 하나만 둔다. */
+.back-btn {
+  flex: none;
+  gap: 6px;
+}
+
+/* 제목 줄: (상세 화면이면 「◀ 목록」) 제목, 오른쪽 끝에 작은 버튼이나 ✕ */
 .form-title-row,
 .dialog-title-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  /* ✕의 딱딱한 그림자 자리 */
+  /* 오른쪽 끝 버튼의 딱딱한 그림자 자리 */
   padding-right: 3px;
 }
 

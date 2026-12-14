@@ -30,6 +30,7 @@ import type { AssetsApi } from './assets-api';
 import type { HolidaysApi } from './holidays-api';
 import type { ParkingApi } from './parking-api';
 import type { TeamSpaceApi } from './team-space-api';
+import type { OperatorApi, SupportApi } from './support-api';
 import type { AppUpdateState } from './app-update';
 import type { MenuPrefs } from './menu-prefs';
 import type { BubbleSide } from './pet-layout';
@@ -217,6 +218,10 @@ export interface DeeriApi {
   teamSpace: TeamSpaceApi;
   /** 쉬는 날(공휴일). 달력이 주말과 함께 표시한다. (모양은 holidays-api.ts) */
   holidays: HolidaysApi;
+  /** 공지와 의견. 로그인만 하면 쓴다. (모양은 support-api.ts) */
+  support: SupportApi;
+  /** 운영 화면. 운영자만 쓴다. (모양은 support-api.ts) */
+  operator: OperatorApi;
   /** 아사나 회의실 예약. 토큰은 메인 프로세스에만 있고, 계정 조회와 인증 말고는 인증을 마쳐야 쓸 수 있다. */
   asana: {
     /** 메뉴의 느낌표와 잠금에 쓰는 상태. 아사나에 묻지 않고 이 PC의 보관함만 본다. */

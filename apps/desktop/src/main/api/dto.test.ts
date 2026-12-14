@@ -12,6 +12,7 @@ const USER = {
   character: CHARACTER,
   team: { id: 't1', department: '보안연구소', name: '플랫폼팀', code: 'ABC234', role: 'admin', welfareManager: false, assetManager: false, parkingManager: false },
   pendingJoin: null,
+  operator: false,
 };
 const MEMBER = {
   id: 'u1',
@@ -43,6 +44,12 @@ describe('userDtoSchema', () => {
   it('accepts an empty department (team created before departments) but requires the field', () => {
     expect(userDtoSchema.safeParse({ ...USER, team: { ...USER.team, department: '' } }).success).toBe(true);
     expect(userDtoSchema.safeParse({ ...USER, team: without(USER.team, 'department') }).success).toBe(false);
+  });
+
+  it('reads the operator flag, and treats a server that does not send it yet as not an operator', () => {
+    expect(userDtoSchema.parse({ ...USER, operator: true }).operator).toBe(true);
+    expect(userDtoSchema.parse(without(USER, 'operator')).operator).toBe(false);
+    expect(userDtoSchema.safeParse({ ...USER, operator: 'yes' }).success).toBe(false);
   });
 
   it('carries the department of the team a join request is waiting on', () => {

@@ -98,11 +98,11 @@ export interface RequestDetailProps {
   children?: ReactNode;
 }
 
-/** 신청 한 건을 목록 자리에 펼쳐 본다(메일플러그의 새 신청처럼 제목 줄 오른쪽의 ✕로 닫는다). */
+/** 신청 한 건을 목록 자리에 펼쳐 본다(제목 왼쪽의 「◀ 목록」으로 돌아간다). */
 export function RequestDetail({ request, viewer, onClose, children }: RequestDetailProps) {
   return (
     <section className="stack stack-tight" aria-label="신청 내용">
-      <FormTitle title={requestTitle(request)} level={2} onClose={onClose} />
+      <FormTitle title={requestTitle(request)} level={2} onBack={onClose} />
       <InfoRows rows={requestDetailRows(request, viewer)} />
       {children}
     </section>

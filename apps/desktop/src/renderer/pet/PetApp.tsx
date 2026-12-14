@@ -25,6 +25,7 @@ import { useMailplugStatus } from './useMailplugStatus';
 import { useAssetsOverview } from './useAssetsOverview';
 import { useParkingOverview } from './useParkingOverview';
 import { useMenuPrefs } from './useMenuPrefs';
+import { useSupportOverview } from './useSupportOverview';
 import { useTeamSpaceOverview } from './useTeamSpaceOverview';
 import { useWelfareOverview } from './useWelfareOverview';
 
@@ -50,6 +51,8 @@ export function PetApp() {
   const refreshParking = parking.refresh;
   const teamSpace = useTeamSpaceOverview(user);
   const refreshTeamSpace = teamSpace.refresh;
+  const support = useSupportOverview(user);
+  const refreshSupport = support.refresh;
   const prefs = useMenuPrefs(user);
   const { phase } = usePetVisibility();
   // 잠드는 중, 숨은 동안, 깨어나는 중에는 누르기도 끌기도 받지 않는다.
@@ -93,9 +96,10 @@ export function PetApp() {
         assets: assets.overview,
         parking: parking.overview,
         teamSpace: teamSpace.overview,
+        support: support.overview,
         prefs,
       }),
-    [user, shownLevel, requestCount, welfare.overview, asana.status, mailplug.status, assets.overview, parking.overview, teamSpace.overview, prefs],
+    [user, shownLevel, requestCount, welfare.overview, asana.status, mailplug.status, assets.overview, parking.overview, teamSpace.overview, support.overview, prefs],
   );
 
   /** 메뉴를 열 때만 묻는다. 뒤에서 주기적으로 묻지 않는다. */
@@ -110,7 +114,8 @@ export function PetApp() {
     refreshAssets();
     refreshParking();
     refreshTeamSpace();
-  }, [refreshWelfare, refreshAsana, refreshMailplug, refreshAssets, refreshParking, refreshTeamSpace]);
+    refreshSupport();
+  }, [refreshWelfare, refreshAsana, refreshMailplug, refreshAssets, refreshParking, refreshTeamSpace, refreshSupport]);
 
   // 패널이 닫히면(X, Esc, 로그인 뒤 앱이 닫은 경우 모두) 메뉴를 보던 단계로 다시 펼친다.
   // 펼칠 때는 평소 메뉴를 열 때처럼 배지와 잠금을 새로 받고, 초점은 옮기지 않는다(focusFirst는 false인 채다).

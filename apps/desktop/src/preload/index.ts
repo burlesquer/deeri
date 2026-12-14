@@ -4,6 +4,7 @@ import { DEV_FLAG, IPC, type IpcChannel } from '../common/ipc';
 import { createAssetsApi } from './assets';
 import { createHolidaysApi } from './holidays';
 import { createParkingApi } from './parking';
+import { createOperatorApi, createSupportApi } from './support';
 import { createTeamSpaceApi } from './team-space';
 
 /**
@@ -103,6 +104,8 @@ const api: DeeriApi = {
   parking: createParkingApi({ invoke, subscribe }),
   teamSpace: createTeamSpaceApi({ invoke, subscribe }),
   holidays: createHolidaysApi({ invoke, subscribe }),
+  support: createSupportApi({ invoke, subscribe }),
+  operator: createOperatorApi({ invoke }),
   asana: {
     overview: () => invoke(IPC.asanaOverview),
     account: () => invoke(IPC.asanaAccount),

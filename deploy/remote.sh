@@ -1,9 +1,12 @@
 #!/bin/bash
 # 운영 서버(EC2) 안에서 도는 부분. deploy.sh 가 SSM으로 보내 실행한다.
-#   remote.sh <이미지> <주소> <리전> <Parameter Store 경로> [함께 받을 옛 주소]
+#   remote.sh <이미지> <주소> <리전> <Parameter Store 경로> [함께 받을 옛 주소] [운영자 로그인 아이디]
+# 없는 선택 값은 "-"로 받는다(자리가 밀리지 않게).
 # 비밀 값은 이 서버의 역할로 Parameter Store에서 직접 읽어 server.env(0600)에 쓴다. 화면이나 로그에는 찍지 않는다.
 set -euo pipefail
-IMAGE="$1"; DOMAIN="$2"; REGION="$3"; PREFIX="$4"; EXTRA_DOMAIN="${5:-}"
+IMAGE="$1"; DOMAIN="$2"; REGION="$3"; PREFIX="$4"; EXTRA_DOMAIN="${5:-}"; OPERATOR_LOGIN_ID="${6:-}"
+[ "$EXTRA_DOMAIN" = "-" ] && EXTRA_DOMAIN=""
+[ "$OPERATOR_LOGIN_ID" = "-" ] && OPERATOR_LOGIN_ID=""
 DIR=/opt/deeri
 cd "$DIR"
 
@@ -27,7 +30,8 @@ for name in HOLIDAY_API_KEY; do
   fi
 done
 mv server.env.new server.env
-printf 'DEERI_IMAGE=%s\nDEERI_DOMAIN=%s\nDEERI_EXTRA_DOMAIN=%s\n' "$IMAGE" "$DOMAIN" "$EXTRA_DOMAIN" > .env
+# OPERATOR_LOGIN_ID는 비밀 값이 아니라 주소들과 함께 .env에 둔다. 비어 있으면 운영자가 없는 채로 뜬다.
+printf 'DEERI_IMAGE=%s\nDEERI_DOMAIN=%s\nDEERI_EXTRA_DOMAIN=%s\nOPERATOR_LOGIN_ID=%s\n' "$IMAGE" "$DOMAIN" "$EXTRA_DOMAIN" "$OPERATOR_LOGIN_ID" > .env
 
 aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "${IMAGE%%/*}" >/dev/null
 docker compose pull --quiet

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { join } from 'node:path';
-import type { UserDto } from '@deeri/shared';
+import { clientOsOf, formatClientHeader, type UserDto } from '@deeri/shared';
 import { app, autoUpdater as nativeUpdater, powerMonitor, safeStorage, shell } from 'electron';
 import { autoUpdater } from 'electron-updater';
 import { pastReleases, releaseNotesText, trayUpdateLabel, type PastRelease } from '../common/app-update';
@@ -33,6 +33,7 @@ import { createParkingService } from './parking/service';
 import { createParkingSite } from './parking/site';
 import { createParkingStore } from './parking/store';
 import { registerTeamSpaceIpc } from './ipc/team-space';
+import { registerSupportIpc } from './ipc/support';
 import { registerAuthIpc } from './ipc/auth';
 import { createIpcRouter } from './ipc/router';
 import { registerMeIpc } from './ipc/me';
@@ -119,6 +120,8 @@ function start(): void {
       baseUrl,
       fetchFn: (input, init) => fetch(input, init),
       getToken: tokenStore.get,
+      // 운영 화면의 버전 현황에 쓰인다. 개발 실행처럼 버전이 형식에 맞지 않으면 붙이지 않는다.
+      clientHeader: formatClientHeader(app.getVersion(), clientOsOf(process.platform)),
     }),
   );
 
@@ -169,6 +172,7 @@ function start(): void {
   });
   const assets = { changed: () => broadcast(pet, panel, IPC.assetsChanged) };
   const teamSpace = { changed: () => broadcast(pet, panel, IPC.teamSpaceChanged) };
+  const support = { os: clientOsOf(process.platform), changed: () => broadcast(pet, panel, IPC.supportChanged) };
   const welfareDriver = resolveWelfareDriver(process.env['DEERI_WELFARE_DRIVER'], app.isPackaged);
   if (welfareDriver.problem) logError('env', WELFARE_DRIVER_PROBLEM_MESSAGES[welfareDriver.problem]);
   const local = createWelfareLocal({
@@ -266,13 +270,14 @@ function start(): void {
     onChanged: (year) => broadcast(pet, panel, IPC.holidaysChanged, year),
     log: logError,
   });
-  const ctx = { endpoints, session, vault, pet, panel, welfare, assets, teamSpace, welfareLocal: local, asana, mailplug, parking, menuPrefs, holidays };
+  const ctx = { endpoints, session, vault, pet, panel, welfare, assets, teamSpace, support, welfareLocal: local, asana, mailplug, parking, menuPrefs, holidays };
   registerAuthIpc(router, ctx);
   registerTeamIpc(router, ctx);
   registerMeIpc(router, ctx);
   registerWelfareIpc(router, ctx);
   registerAssetsIpc(router, ctx);
   registerTeamSpaceIpc(router, ctx);
+  registerSupportIpc(router, ctx);
   registerAsanaIpc(router, ctx);
   registerMailplugIpc(router, ctx);
   registerParkingIpc(router, ctx);

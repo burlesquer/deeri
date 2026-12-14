@@ -6,6 +6,8 @@ import { createAssetModule } from './features/assets/index.js';
 import { createTeamSpaceModule } from './features/teamSpace/index.js';
 import { createHolidayModule, type HolidayModule, type HolidayOptions } from './features/holidays/index.js';
 import { createParkingModule } from './features/parking/index.js';
+import { createOperatorAccess } from './features/operator/access.js';
+import { createOperatorModule } from './features/operator/index.js';
 import { createLoginGuard } from './features/auth/loginGuard.js';
 import { createAuthService } from './features/auth/service.js';
 import { createSessionRepository } from './features/auth/sessionRepository.js';
@@ -53,6 +55,8 @@ export interface BuildAppOptions {
   welfare?: WelfareOptions;
   /** 쉬는 날: 공공데이터포털 키. 생략하면 날짜가 고정된 공휴일만 내려 준다. */
   holidays?: HolidayOptions;
+  /** 운영자의 로그인 아이디. 생략하면 운영자가 없다(운영 화면은 누구에게도 열리지 않는다). */
+  operatorLoginId?: string;
 }
 
 export interface Server {
@@ -108,7 +112,8 @@ export async function buildServer(options: BuildAppOptions): Promise<Server> {
     clock,
   });
   const joinRequests = createJoinRequestRepository(db);
-  const presenter = createPresenter({ users, teams, joinRequests });
+  const operatorAccess = createOperatorAccess(options.operatorLoginId);
+  const presenter = createPresenter({ users, teams, joinRequests, operator: operatorAccess });
   const welfare = createWelfareModule({
     db,
     users,
@@ -169,9 +174,12 @@ export async function buildServer(options: BuildAppOptions): Promise<Server> {
     clock,
   });
   sessions.deleteExpired(clock());
+  const operator = createOperatorModule({ db, access: operatorAccess, clock });
 
   // 프록시와 배포 스크립트가 서버가 떴는지 확인하는 주소. 로그인 없이 답하고 로그는 남기지 않는다.
   app.get('/health', { logLevel: 'silent' }, () => ok({ status: 'ok' }));
+  // 앱 버전을 읽는 훅이 뒤에 등록되는 모든 라우트에 걸리도록 가장 먼저 붙인다.
+  operator.registerRoutes(app, auth);
   registerVerificationRoutes(app, verification);
   registerAuthRoutes(app, auth);
   registerTeamRoutes(app, teamService, joinRequestService, auth);

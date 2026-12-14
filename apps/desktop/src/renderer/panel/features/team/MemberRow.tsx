@@ -9,8 +9,11 @@ import { formatJoinedDate, memberRoleLabel, PLAIN_MEMBER_LABEL, SHORT_ROLE_LABEL
 const MEMBER_SPRITE_SCALE = 2;
 const BADGE_SCALE = 2;
 
+/** 그리는 데 쓰는 팀원의 값. 계정 번호가 없는 운영 화면의 팀원도 그릴 수 있다. */
+export type MemberFace = Omit<TeamMemberDto, 'id'>;
+
 /** 팀원 줄의 둘째 줄: 맡은 역할마다 완장 배지와 짧은 이름을 짝지어 늘어놓는다. 맡은 것이 없으면 "팀원" */
-function MemberRoleLine({ member }: { member: TeamMemberDto }) {
+export function MemberRoleLine({ member }: { member: MemberFace }) {
   const armbands = armbandsFor(member);
   const kinds = ARMBAND_KINDS.filter((kind) => armbands[kind]);
   return (
@@ -28,7 +31,7 @@ function MemberRoleLine({ member }: { member: TeamMemberDto }) {
 }
 
 /** 팀원 정보 창의 맡은 역할: 완장 배지들(팀 관리자 → 복후비 → 자산 → 주차)과 역할 이름. 맡은 것이 없으면 그리지 않는다. */
-export function MemberRoles({ member }: { member: TeamMemberDto }) {
+export function MemberRoles({ member }: { member: MemberFace }) {
   const roleLabel = memberRoleLabel(member);
   if (!roleLabel) return null;
   const armbands = armbandsFor(member);
@@ -42,7 +45,7 @@ export function MemberRoles({ member }: { member: TeamMemberDto }) {
   );
 }
 
-export function MemberSprite({ member }: { member: TeamMemberDto }) {
+export function MemberSprite({ member }: { member: MemberFace }) {
   return <CharacterSprite character={member.character} armbands={armbandsFor(member)} scale={MEMBER_SPRITE_SCALE} blink={false} />;
 }
 

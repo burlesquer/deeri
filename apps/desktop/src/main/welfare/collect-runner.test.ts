@@ -15,6 +15,7 @@ const USER: UserDto = {
   character: { body: 0, hat: 0, face: 0, neck: 0 },
   team: TEAM,
   pendingJoin: null,
+  operator: false,
 };
 const CARD_NUMBER = '1234567890123456';
 const STORED: StoredCredentials = { loginId: 'deekee01', password: 'p@ss', cardSuffix: '3456', cardNumber: CARD_NUMBER, reported: true };

@@ -8,6 +8,9 @@ INSTANCE_ID=i-0123456789abcdef0
 DEERI_DOMAIN=deeri.example.com
 # 함께 받아 줄 옛 주소(선택). 주소를 옮긴 뒤 옛 버전 앱이 끊기지 않게 할 때 쓴다.
 # DEERI_EXTRA_DOMAIN=203-0-113-10.sslip.io
+# 운영자의 로그인 아이디(선택, 비밀 값 아님). 이 계정에만 앱의 「운영」 메뉴(공지, 의견함, 현황)가 열린다. 대소문자는 가리지 않는다.
+# 비워 두면 운영자가 없다. 운영자는 여기서만 정하고, 바꾸려면 값을 고쳐 다시 배포한다.
+# OPERATOR_LOGIN_ID=deekee
 # 서버의 비밀 값(SLACK_BOT_TOKEN, WELFARE_SECRET_KEY)이 들어 있는 Parameter Store 경로
 # 같은 경로에 HOLIDAY_API_KEY(공공데이터포털 공휴일 키)를 넣어 두면 함께 읽는다. 없어도 배포는 된다.
 SSM_PREFIX=/deeri/prod

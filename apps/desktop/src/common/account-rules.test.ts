@@ -43,6 +43,7 @@ const user = (role: 'admin' | 'member' | null, pendingTeam: string | null = null
   character: CHARACTER,
   team: role ? { id: 't1', department: '보안연구소', name: '디자인팀', code: 'ABC234', role, welfareManager: false, assetManager: false, parkingManager: false } : null,
   pendingJoin: pendingTeam ? { teamId: 't9', teamDepartment: '보안연구소', teamName: pendingTeam, requestedAt: '2026-12-08T00:00:00.000Z' } : null,
+  operator: false,
 });
 const READY = { currentPassword: 'password1', confirmWord: DELETE_CONFIRM_WORD, successorId: null };
 

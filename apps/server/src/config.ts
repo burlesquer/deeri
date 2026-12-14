@@ -20,6 +20,15 @@ const envSchema = z.object({
   TRUST_PROXY: z.enum(['0', '1'], { message: "TRUST_PROXY must be '1' (enable) or '0'/blank" }).default('0'),
   /** 공공데이터포털 "특일 정보" 서비스 키(선택). 없으면 날짜가 고정된 공휴일만 내려 주고 밖으로 나가지 않는다. */
   HOLIDAY_API_KEY: z.string().trim().min(1).optional(),
+  /**
+   * 운영자의 로그인 아이디(선택, 비밀 값 아님). 대소문자를 가리지 않는다. 없으면 운영자가 없다.
+   * 운영자는 이 설정으로만 정한다: 앱이나 API로 지정하거나 넘길 수 없다.
+   */
+  OPERATOR_LOGIN_ID: z
+    .string()
+    .trim()
+    .regex(/^[a-zA-Z0-9_]{4,20}$/, 'OPERATOR_LOGIN_ID must be a login ID (4-20 letters, digits or _)')
+    .optional(),
 });
 
 const WELFARE_KEY_BYTES = 32;
@@ -38,6 +47,8 @@ export interface Config {
   trustProxy: boolean;
   /** 공휴일을 받아 올 서비스 키. 설정하지 않았으면 undefined */
   holidayApiKey: string | undefined;
+  /** 운영자의 로그인 아이디(소문자). 설정하지 않았으면 undefined: 운영자가 없다 */
+  operatorLoginId: string | undefined;
 }
 
 type Env = Record<string, string | undefined>;
@@ -125,5 +136,6 @@ export function loadConfig(env: Env = process.env): Config {
     welfareSecretKey: welfareKeyOf(parsed.data),
     trustProxy: parsed.data.TRUST_PROXY === '1',
     holidayApiKey: parsed.data.HOLIDAY_API_KEY,
+    operatorLoginId: parsed.data.OPERATOR_LOGIN_ID?.toLowerCase(),
   };
 }

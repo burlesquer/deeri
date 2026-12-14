@@ -1,4 +1,4 @@
-import type { UserDto } from '@deeri/shared';
+import type { ClientOs, UserDto } from '@deeri/shared';
 import type { Result } from '../../common/result';
 import type { AsanaService } from '../asana/service';
 import type { Endpoints } from '../api/endpoints';
@@ -25,6 +25,8 @@ export interface IpcContext {
   assets: { changed(): void };
   /** 팀 게시판·일정의 느낌표가 바뀌었을 수 있다: 두 창에 요약을 다시 받으라고 알린다(team-space:changed). */
   teamSpace: { changed(): void };
+  /** 공지와 내 의견. os는 의견에 함께 보내는 이 PC의 운영체제, changed는 두 창에 support:changed를 알린다. */
+  support: { os: ClientOs; changed(): void };
   /** 이 PC에서 하는 복후비 일(우리카드 인증, 계정 보관, 자동 수집) */
   welfareLocal: WelfareLocal;
   /** 아사나 회의실 예약. 토큰은 이 PC에만 있다. */

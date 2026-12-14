@@ -179,7 +179,7 @@ export function MenuTab({ user }: { user: UserDto }) {
           항상 맨 아래에 있는 메뉴 (숨기거나 옮길 수 없음)
         </span>
         <ul className="menu-fixed-list" aria-labelledby="menu-fixed-label">
-          {fixedMenuItems().map((entry) => (
+          {fixedMenuItems(user).map((entry) => (
             <li key={entry.id}>
               <PixelIcon name={entry.icon} scale={SMALL_ICON_SCALE} />
               {entry.label}

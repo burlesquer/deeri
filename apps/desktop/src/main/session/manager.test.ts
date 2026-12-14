@@ -14,6 +14,7 @@ const USER: UserDto = {
   character: { body: 0, hat: 0, face: 0, neck: 0 },
   team: null,
   pendingJoin: null,
+  operator: false,
 };
 
 function memoryTokenStore(initial: string | null = null): TokenStore {

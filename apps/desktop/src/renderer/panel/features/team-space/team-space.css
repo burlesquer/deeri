@@ -89,13 +89,12 @@
 }
 
 /* ---------- 글 보기 ---------- */
-/* 제목은 두 줄까지 접힌다(30자). 닫기 ✕는 첫 줄 오른쪽에 붙는다. */
+/* 제목은 두 줄까지 접힌다(30자). 「◀ 목록」은 첫 줄 왼쪽에 붙는다. */
 .space-title-row {
   display: flex;
   align-items: flex-start;
   gap: var(--space-3);
   min-height: var(--control-height-small);
-  padding-right: 3px;
 }
 
 .space-post-title {

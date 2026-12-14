@@ -56,6 +56,12 @@
 .update-actions {
   display: flex;
   gap: var(--space-3);
+  /* 버튼의 딱딱한 그림자 자리 */
+  padding: 0 var(--space-1) var(--space-1) 0;
+}
+
+.update-actions:empty {
+  display: none;
 }
 
 .update-progress {
