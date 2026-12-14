@@ -30,6 +30,24 @@
   font-size: var(--text-small);
 }
 
+/* 지난 업데이트: 제목과 쪽 넘김을 한 줄에, 그 아래에 버전과 날짜 */
+.update-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.update-history-head .update-notes-title {
+  margin-bottom: 0;
+}
+
+.update-history-version {
+  display: inline-block;
+  margin-bottom: var(--space-2);
+}
+
 .update-notes-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

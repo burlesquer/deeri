@@ -5,6 +5,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { historyProblem } from './release-history.mjs';
 
 const BUCKET = 'deeri-releases';
 const REGION = 'ap-northeast-2';
@@ -59,6 +60,19 @@ const { script, files, manifest } = artifacts();
 
 const notes = existsSync(join(root, 'release-notes.md')) ? readFileSync(join(root, 'release-notes.md'), 'utf8').trim() : '';
 if (!notes) stop('release-notes.md에 이번 버전의 바뀐 점을 적어 주세요. 앱이 업데이트를 알릴 때 보여 줍니다.');
+
+// 앱 정보의 "지난 업데이트"가 읽는 이력에 이번 버전이 적혀 있어야 한다. 태그로 도는 릴리스와 직접 올리는 릴리스에서 확인한다
+// (올리지 않는 시험 빌드는 버전을 바꿔 돌리기도 해서 확인하지 않는다).
+if (!buildOnly || process.env.GITHUB_REF_TYPE === 'tag') {
+  let history = null;
+  try {
+    history = JSON.parse(readFileSync(join(root, 'release-history.json'), 'utf8'));
+  } catch {
+    // 아래에서 없는 것으로 알린다.
+  }
+  const problem = historyProblem(history, version, notes);
+  if (problem) stop(`${problem} \`npm run record-release -w @deeri/desktop\`을 돌리고 커밋한 뒤 다시 릴리스하세요.`);
+}
 
 // 이미 올린 버전의 설치 파일을 바꾸면, 그 버전을 받던 앱의 검사값이 맞지 않게 된다.
 if (!buildOnly && !force && exists(files[0])) {

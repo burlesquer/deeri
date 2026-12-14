@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { manualDownloadUrl, MAX_NOTES_LENGTH, releaseNotesText, trayUpdateLabel, updateModeFor } from './app-update';
+import {
+  manualDownloadUrl,
+  MAX_NOTES_LENGTH,
+  MAX_PAST_RELEASES,
+  pastReleases,
+  releaseDateLabel,
+  releaseNotesText,
+  trayUpdateLabel,
+  updateModeFor,
+} from './app-update';
 
 describe('releaseNotesText', () => {
   it('keeps plain text and trims it', () => {
@@ -61,5 +70,48 @@ describe('trayUpdateLabel', () => {
     expect(trayUpdateLabel({ phase: 'available', version: '0.2.0' })).toBe('새 버전 0.2.0 업데이트');
     expect(trayUpdateLabel({ phase: 'failed', version: '0.2.0' })).toBe('새 버전 0.2.0 업데이트');
     expect(trayUpdateLabel({ phase: 'downloading', version: '0.2.0' })).toBe('새 버전 0.2.0 받는 중');
+  });
+});
+
+describe('pastReleases', () => {
+  const entry = (version: string, notes = `- ${version} 변경`, date = '2026-12-14') => ({ version, date, notes });
+
+  it('keeps the written order and leaves out the running version', () => {
+    const list = pastReleases([entry('0.1.13'), entry('0.1.12'), entry('0.1.11')], '0.1.13');
+    expect(list.map((release) => release.version)).toEqual(['0.1.12', '0.1.11']);
+    expect(list[0]).toEqual({ version: '0.1.12', date: '2026-12-14', notes: '- 0.1.12 변경' });
+  });
+
+  it('drops malformed entries and repeated versions, and strips tags from notes', () => {
+    const list = pastReleases(
+      [
+        entry('0.1.12', '<b>- 굵게</b>'),
+        entry('0.1.12', '- 두 번째'),
+        entry('not-a-version'),
+        entry('0.1.10', '   '),
+        entry('0.1.9', '- 날짜가 이상함', '12/14'),
+        { version: '0.1.8' },
+        null,
+        'text',
+      ],
+      '0.1.13',
+    );
+    expect(list).toEqual([{ version: '0.1.12', date: '2026-12-14', notes: '- 굵게' }]);
+  });
+
+  it('is empty when the file is not a list', () => {
+    expect(pastReleases({ version: '0.1.12' }, '0.1.13')).toEqual([]);
+    expect(pastReleases(null, '0.1.13')).toEqual([]);
+  });
+
+  it('stops at the limit', () => {
+    const many = Array.from({ length: MAX_PAST_RELEASES + 5 }, (_, index) => entry(`0.0.${index}`));
+    expect(pastReleases(many, '9.9.9')).toHaveLength(MAX_PAST_RELEASES);
+  });
+});
+
+describe('releaseDateLabel', () => {
+  it('writes the date with dots', () => {
+    expect(releaseDateLabel('2026-12-14')).toBe('2026.12.14');
   });
 });

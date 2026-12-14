@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import type { AppUpdateState } from '../../../../common/app-update';
+import { releaseDateLabel, type AppUpdateState, type PastRelease } from '../../../../common/app-update';
 import { Button } from '../../../shared/ui/Button';
 import { Notice } from '../../../shared/ui/Notice';
+import { Pager } from '../../../shared/ui/Pager';
 import './update.css';
 
 function useAppUpdate(): AppUpdateState | null {
@@ -64,6 +65,25 @@ function Action({ state, embedded }: ActionProps) {
   );
 }
 
+/** 지난 버전의 패치노트를 한 버전씩 넘겨 본다(목록은 스크롤 대신 쪽 넘김). 이력이 없으면 그리지 않는다. */
+function History({ releases }: { releases: readonly PastRelease[] }) {
+  const [page, setPage] = useState(1);
+  const release = releases[Math.min(page, releases.length) - 1];
+  if (!release) return null;
+  return (
+    <div className="update-notes">
+      <div className="update-history-head">
+        <h3 className="update-notes-title">지난 업데이트</h3>
+        <Pager page={Math.min(page, releases.length)} pageCount={releases.length} onChange={setPage} label="지난 업데이트" />
+      </div>
+      <p className="update-versions update-history-version">
+        {release.version} · {releaseDateLabel(release.date)}
+      </p>
+      <p className="update-notes-text">{release.notes}</p>
+    </div>
+  );
+}
+
 interface UpdateScreenProps {
   /** 내 정보의 앱 정보 탭에 넣어 쓸 때 */
   embedded?: boolean;
@@ -84,6 +104,14 @@ export function UpdateScreen({ embedded = false }: UpdateScreenProps) {
           최신 버전입니다
         </h2>
         <p className="update-versions">지금 버전 {state.currentVersion}</p>
+        {state.currentNotes && (
+          <div className="update-notes">
+            <h3 className="update-notes-title">이번 버전에서 바뀐 점</h3>
+            {/* 설치본에 든 글이지만 새 버전의 패치노트와 같은 방식으로, 글자로만 그린다. */}
+            <p className="update-notes-text">{state.currentNotes}</p>
+          </div>
+        )}
+        <History releases={state.history} />
         {state.checkable ? (
           <Button onClick={() => window.deeri.update.check()}>다시 확인</Button>
         ) : (

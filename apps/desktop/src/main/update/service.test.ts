@@ -52,10 +52,33 @@ describe('createAppUpdate', () => {
       phase: 'none',
       version: null,
       notes: null,
+      currentNotes: null,
+      history: [],
       mode: 'auto',
       percent: null,
       checkable: true,
     });
+  });
+
+  it('carries the notes of the installed version through every state', () => {
+    const changes: AppUpdateState[] = [];
+    const updater = new FakeUpdater();
+    const service = createAppUpdate({
+      updater,
+      platform: 'win32',
+      enabled: true,
+      currentVersion: '0.1.0',
+      currentNotes: '- 달력에 쉬는 날 표시',
+      feedUrl: FEED,
+      openExternal: async () => undefined,
+      onChange: (state) => changes.push(state),
+      onAvailable: () => undefined,
+      log: () => undefined,
+    });
+
+    expect(service.state().currentNotes).toBe('- 달력에 쉬는 날 표시');
+    updater.emit('update-available', info());
+    expect(changes.at(-1)).toMatchObject({ phase: 'available', notes: expect.any(String), currentNotes: '- 달력에 쉬는 날 표시' });
   });
 
   it('does not ask the release site in a development run', async () => {

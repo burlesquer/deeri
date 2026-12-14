@@ -3,6 +3,7 @@ import {
   releaseNotesText,
   updateModeFor,
   type AppUpdateState,
+  type PastRelease,
 } from '../../common/app-update';
 
 /** electron-updater의 autoUpdater에서 쓰는 부분만 */
@@ -32,6 +33,10 @@ export interface AppUpdateOptions {
   /** 설치본에서만 true. 개발 실행은 새 버전을 확인하지 않는다. */
   enabled: boolean;
   currentVersion: string;
+  /** 지금 버전의 패치노트(설치본에 든 release-notes.md). 없으면 null */
+  currentNotes?: string | null;
+  /** 지난 버전들의 패치노트(설치본에 든 release-history.json에서 고른 것). 없으면 빈 목록 */
+  history?: readonly PastRelease[];
   /** 릴리스 파일이 있는 주소. 직접 설치할 설치 파일의 주소를 만들 때 쓴다. */
   feedUrl: string;
   openExternal(url: string): Promise<void>;
@@ -63,6 +68,8 @@ export function createAppUpdate(options: AppUpdateOptions): AppUpdate {
     phase: 'none',
     version: null,
     notes: null,
+    currentNotes: options.currentNotes ?? null,
+    history: options.history ?? [],
     mode: updateModeFor(options.platform),
     percent: null,
     checkable: options.enabled,

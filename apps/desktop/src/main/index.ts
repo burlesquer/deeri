@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import type { UserDto } from '@deeri/shared';
 import { app, autoUpdater as nativeUpdater, powerMonitor, safeStorage, shell } from 'electron';
 import { autoUpdater } from 'electron-updater';
-import { trayUpdateLabel } from '../common/app-update';
+import { pastReleases, releaseNotesText, trayUpdateLabel, type PastRelease } from '../common/app-update';
 import { IPC, type IpcChannel } from '../common/ipc';
 import { noPayloadSchema } from '../common/payloads';
 import { APP_NAME, APP_USER_MODEL_ID } from './app-identity';
@@ -82,6 +82,25 @@ function broadcast(pet: PetWindow, panel: PanelWindow, channel: IpcChannel, payl
 
 const broadcastSession = (pet: PetWindow, panel: PanelWindow, user: UserDto | null): void =>
   broadcast(pet, panel, IPC.sessionChanged, user);
+
+/** 설치본에 함께 든 이번 버전의 패치노트. 앱 정보에서 "최신 버전입니다" 아래에 보여 준다. 읽지 못하면 없는 것으로 둔다. */
+function readCurrentNotes(): string | null {
+  try {
+    return releaseNotesText(fs.readFileSync(join(app.getAppPath(), 'release-notes.md'), 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+/** 설치본에 함께 든 지난 버전들의 패치노트. 앱 정보의 "지난 업데이트"에 보여 준다. 읽지 못하면 없는 것으로 둔다. */
+function readHistory(): PastRelease[] {
+  try {
+    const raw: unknown = JSON.parse(fs.readFileSync(join(app.getAppPath(), 'release-history.json'), 'utf8'));
+    return pastReleases(raw, app.getVersion());
+  } catch {
+    return [];
+  }
+}
 
 function start(): void {
   installGlobalGuards();
@@ -214,6 +233,8 @@ function start(): void {
     platform: process.platform,
     enabled: app.isPackaged,
     currentVersion: app.getVersion(),
+    currentNotes: readCurrentNotes(),
+    history: readHistory(),
     feedUrl: RELEASES_URL,
     openExternal: (url) => shell.openExternal(url),
     onChange: (state) => {

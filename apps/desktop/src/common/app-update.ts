@@ -16,11 +16,24 @@ export interface AppUpdateState {
   version: string | null;
   /** 패치노트(글자만). 없으면 null */
   notes: string | null;
+  /** 지금 버전의 패치노트(설치본에 들어 있는 것, 글자만). 없으면 null */
+  currentNotes: string | null;
+  /** 지난 버전들의 패치노트(설치본에 들어 있는 이력, 최신순). 지금 버전은 들어 있지 않다. */
+  history: readonly PastRelease[];
   mode: AppUpdateMode;
   /** 받은 비율(0~100). 받는 중이 아니면 null */
   percent: number | null;
   /** 새 버전을 확인할 수 있는 실행인지. 개발 실행은 확인하지 않는다. */
   checkable: boolean;
+}
+
+/** 지난 버전 하나의 패치노트 */
+export interface PastRelease {
+  version: string;
+  /** 릴리스한 날 (YYYY-MM-DD) */
+  date: string;
+  /** 글자만 */
+  notes: string;
 }
 
 export const updateModeFor = (platform: string): AppUpdateMode => (platform === 'win32' || platform === 'darwin' ? 'auto' : 'manual');
@@ -44,6 +57,37 @@ export function releaseNotesText(raw: unknown): string | null {
   if (text === '') return null;
   return text.length > MAX_NOTES_LENGTH ? `${text.slice(0, MAX_NOTES_LENGTH)}…` : text;
 }
+
+/** 이력이 아무리 쌓여도 화면에 넘기는 것은 이만큼까지다. */
+export const MAX_PAST_RELEASES = 50;
+
+const VERSION_PATTERN = /^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/;
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * 설치본에 든 릴리스 이력(release-history.json)에서 지난 버전들의 패치노트를 고른다. 적힌 순서(최신순)를 지킨다.
+ * 모양이 맞지 않는 항목, 지금 버전, 같은 버전이 두 번 나온 것은 뺀다. 파일이 통째로 이상하면 빈 목록이다.
+ */
+export function pastReleases(raw: unknown, currentVersion: string): PastRelease[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>([currentVersion]);
+  const releases: PastRelease[] = [];
+  for (const entry of raw) {
+    if (typeof entry !== 'object' || entry === null) continue;
+    const { version, date, notes } = entry as Record<string, unknown>;
+    if (typeof version !== 'string' || !VERSION_PATTERN.test(version) || seen.has(version)) continue;
+    if (typeof date !== 'string' || !DATE_PATTERN.test(date)) continue;
+    const text = releaseNotesText(notes);
+    if (text === null) continue;
+    seen.add(version);
+    releases.push({ version, date, notes: text });
+    if (releases.length >= MAX_PAST_RELEASES) break;
+  }
+  return releases;
+}
+
+/** '2026-12-14' -> '2026.12.14' */
+export const releaseDateLabel = (date: string): string => date.replaceAll('-', '.');
 
 /**
  * 직접 설치할 때 받을 설치 파일(.dmg)의 주소. 릴리스 주소(feedUrl) 아래의 https 파일만 인정한다:
