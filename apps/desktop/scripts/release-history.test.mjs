@@ -21,6 +21,11 @@ describe('recordRelease', () => {
 });
 
 describe('historyProblem', () => {
+  it('ignores line-ending differences (a Windows checkout reads the notes with \\r\\n)', () => {
+    const history = [{ version: '0.1.13', date: '2026-12-14', notes: '- 하나\n- 둘' }];
+    expect(historyProblem(history, '0.1.13', '- 하나\r\n- 둘\r\n')).toBeNull();
+  });
+
   const history = [{ version: '0.1.13', date: '2026-12-20', notes: '- 이력\n' }];
 
   it('is null when the top entry is this version with these notes', () => {

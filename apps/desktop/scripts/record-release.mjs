@@ -9,7 +9,7 @@ import { recordRelease, todayInSeoul } from './release-history.mjs';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const historyPath = join(root, 'release-history.json');
 const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-const notes = readFileSync(join(root, 'release-notes.md'), 'utf8').trim();
+const notes = readFileSync(join(root, 'release-notes.md'), 'utf8').replace(/\r\n?/g, '\n').trim();
 
 if (!notes) {
   process.stderr.write('[record-release] release-notes.md에 이번 버전의 바뀐 점을 먼저 적어 주세요.\n');

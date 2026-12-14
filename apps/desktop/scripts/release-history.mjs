@@ -16,10 +16,13 @@ export function recordRelease(history, entry) {
   return [{ version: entry.version, date: previous?.date ?? entry.date, notes: entry.notes }, ...rest];
 }
 
+const plainLines = (text) => String(text).replace(/\r\n?/g, '\n').trim();
+
 /** 이력 맨 위가 이번 버전과 그 패치노트인지. 아니면 무엇이 다른지 알려 주는 글 */
 export function historyProblem(history, version, notes) {
   const top = Array.isArray(history) ? history[0] : undefined;
   if (!top || top.version !== version) return `release-history.json 맨 위가 ${version}이 아닙니다.`;
-  if (String(top.notes ?? '').trim() !== notes.trim()) return 'release-history.json의 내용이 release-notes.md와 다릅니다.';
+  // 윈도우에서 받은 작업 폴더는 줄 끝이 \r\n일 수 있다: 줄 끝은 맞춰 놓고 견준다.
+  if (plainLines(top.notes ?? '') !== plainLines(notes)) return 'release-history.json의 내용이 release-notes.md와 다릅니다.';
   return null;
 }
