@@ -39,6 +39,25 @@ export function senderNote(sender: Pick<FeedbackSenderDto, 'team'>, os: ClientOs
   return sender.team ? `${teamLabel(sender.team)} · ${OS_LABELS[os]}` : OS_LABELS[os];
 }
 
+/** 앱 정보 › 공지 목록 한 쪽의 줄 수(지난 업데이트 목록과 같다) */
+export const NOTICE_LIST_PAGE_SIZE = 4;
+
+export interface EntryMeta {
+  text: string;
+  /** 새것이 있다: 노란 꼬리표로 그린다 */
+  fresh: boolean;
+}
+
+/** 앱 정보의 「공지」 줄 오른쪽: 안 읽은 것이 있으면 `새 공지 N개`, 없으면 `N개`, 게시 중인 공지가 없으면 `없음` */
+export function noticeEntryMeta(total: number, unread: number): EntryMeta {
+  if (unread > 0) return { text: `새 공지 ${unread}개`, fresh: true };
+  return { text: total > 0 ? `${total}개` : '없음', fresh: false };
+}
+
+/** 앱 정보의 「의견」 줄 오른쪽: 새 답글이 달린 의견이 있을 때만 `새 답글 N개` */
+export const feedbackEntryMeta = (unreadReplies: number): EntryMeta | null =>
+  unreadReplies > 0 ? { text: `새 답글 ${unreadReplies}개`, fresh: true } : null;
+
 /** 팀원 줄의 앱 버전: `Windows 0.1.13 · macOS 0.1.12`. 알린 기기가 없으면 모름 */
 export function clientsText(clients: readonly Pick<OperatorClientDto, 'os' | 'version'>[]): string {
   return clients.length === 0 ? UNKNOWN_CLIENT : clients.map((client) => `${OS_LABELS[client.os]} ${client.version}`).join(' · ');
@@ -77,10 +96,10 @@ export const NOTICE_TAGS: Readonly<Record<NoticeStatus, TagSpec>> = {
 /** 공지 보기의 한 줄 설명: 지금 사용자에게 어떻게 보이는지 */
 export const NOTICE_STATE_HINTS: Readonly<Record<NoticeStatus, string>> = {
   active: '사용자에게 보이고 있습니다. 내리면 바로 사라집니다.',
-  withdrawn: '내린 공지라 사용자에게 보이지 않습니다. 고쳐서 다시 게시하거나 삭제할 수 있습니다.',
+  withdrawn: '내린 공지라 사용자에게 보이지 않습니다. 삭제만 할 수 있습니다.',
 };
 
-/** 내린 공지만 지울 수 있다(서버도 같은 규칙으로 막는다). */
+/** 내린 공지만 지울 수 있고, 내린 공지는 지우는 것밖에 할 수 없다(서버도 같은 규칙으로 막는다). */
 export const canDeleteNotice = (status: NoticeStatus): boolean => status === 'withdrawn';
 
 /** 입력칸 아래의 글자 수 (예: 23 / 500자) */

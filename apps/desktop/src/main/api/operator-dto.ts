@@ -23,12 +23,13 @@ const positive = z.number().int().positive();
 const page = { total: count, page: positive, pageSize: positive, pageCount: positive };
 
 export const noticeListDtoSchema: z.ZodType<NoticeListDto> = z.object({
-  items: z.array(z.object({ id: z.string(), body: z.string(), unread: z.boolean() })),
+  items: z.array(z.object({ id: z.string(), title: z.string(), body: z.string(), publishedAt: z.string(), unread: z.boolean() })),
   unreadCount: count,
 });
 
 export const operatorNoticeDtoSchema: z.ZodType<OperatorNoticeDto> = z.object({
   id: z.string(),
+  title: z.string(),
   body: z.string(),
   status: z.enum(['active', 'withdrawn']),
   createdAt: z.string(),

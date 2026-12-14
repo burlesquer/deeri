@@ -30,22 +30,11 @@
   font-size: var(--text-small);
 }
 
-/* 지난 업데이트: 제목과 쪽 넘김을 한 줄에, 그 아래에 버전과 날짜 */
-.update-history-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  margin-bottom: var(--space-2);
-}
-
-.update-history-head .update-notes-title {
-  margin-bottom: 0;
-}
-
+/* 목록 한 줄의 버전 칸: 줄마다 같은 자리에서 요약이 시작되게 폭을 잡는다. */
 .update-history-version {
-  display: inline-block;
-  margin-bottom: var(--space-2);
+  flex: none;
+  min-width: 3.5em;
+  font-weight: 700;
 }
 
 .update-notes-text {
@@ -72,4 +61,9 @@
 
 .update-hint {
   font-size: var(--text-small);
+}
+
+/* 앱 정보 탭이 끼워 넣는 줄 목록(공지, 지난 업데이트)은 패치노트 상자와 같은 폭으로 편다. */
+.update > .tx-list {
+  align-self: stretch;
 }

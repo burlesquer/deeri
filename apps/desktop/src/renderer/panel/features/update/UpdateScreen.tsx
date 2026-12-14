@@ -1,26 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { releaseDateLabel, type AppUpdateState, type PastRelease } from '../../../../common/app-update';
+import type { ReactNode } from 'react';
+import { updateCheckMessage, type AppUpdateState } from '../../../../common/app-update';
 import { Button } from '../../../shared/ui/Button';
 import { Notice } from '../../../shared/ui/Notice';
-import { Pager } from '../../../shared/ui/Pager';
+import { useAppUpdate } from './useAppUpdate';
 import './update.css';
-
-function useAppUpdate(): AppUpdateState | null {
-  const [state, setState] = useState<AppUpdateState | null>(null);
-  useEffect(() => {
-    let active = true;
-    const apply = (next: AppUpdateState): void => {
-      if (active) setState(next);
-    };
-    const unsubscribe = window.deeri.update.onChanged(apply);
-    window.deeri.update.get().then(apply, () => undefined);
-    return () => {
-      active = false;
-      unsubscribe();
-    };
-  }, []);
-  return state;
-}
 
 interface ActionProps {
   state: AppUpdateState;
@@ -65,37 +48,20 @@ function Action({ state, embedded }: ActionProps) {
   );
 }
 
-/** 지난 버전의 패치노트를 한 버전씩 넘겨 본다(목록은 스크롤 대신 쪽 넘김). 이력이 없으면 그리지 않는다. */
-function History({ releases }: { releases: readonly PastRelease[] }) {
-  const [page, setPage] = useState(1);
-  const release = releases[Math.min(page, releases.length) - 1];
-  if (!release) return null;
-  return (
-    <div className="update-notes">
-      <div className="update-history-head">
-        <h3 className="update-notes-title">지난 업데이트</h3>
-        <Pager page={Math.min(page, releases.length)} pageCount={releases.length} onChange={setPage} label="지난 업데이트" />
-      </div>
-      <p className="update-versions update-history-version">
-        {release.version} · {releaseDateLabel(release.date)}
-      </p>
-      <p className="update-notes-text">{release.notes}</p>
-    </div>
-  );
-}
-
 interface UpdateScreenProps {
   /** 내 정보의 앱 정보 탭에 넣어 쓸 때 */
   embedded?: boolean;
-  /** 맨 아래 버튼 줄에 함께 놓을 버튼(앱 정보 탭의 「의견」). 혼자 뜨는 업데이트 창에는 없다: 로그인하지 않아도 열리기 때문이다. */
+  /** 패치노트와 버튼 줄 사이에 놓을 것(앱 정보 탭의 공지 · 지난 업데이트 줄) */
+  middle?: ReactNode;
+  /** 버튼 줄에 함께 놓을 버튼(앱 정보 탭의 「의견」). 혼자 뜨는 업데이트 창에는 없다: 로그인하지 않아도 열리기 때문이다. */
   extraActions?: ReactNode;
 }
 
 /**
  * 앱 업데이트 화면: 지금 버전, 새 버전과 패치노트, 업데이트 버튼. 로그인하지 않아도 볼 수 있다.
- * 새 버전 알림으로 혼자 열리기도 하고, 내 정보의 앱 정보 탭에도 들어간다.
+ * 새 버전 알림으로 혼자 열리기도 하고, 내 정보의 앱 정보 탭에도 들어간다. 지난 버전들은 앱 정보 탭이 따로 보여 준다(ReleaseHistory).
  */
-export function UpdateScreen({ embedded = false, extraActions }: UpdateScreenProps) {
+export function UpdateScreen({ embedded = false, middle, extraActions }: UpdateScreenProps) {
   const state = useAppUpdate();
   if (!state) return null;
 
@@ -113,12 +79,24 @@ export function UpdateScreen({ embedded = false, extraActions }: UpdateScreenPro
             <p className="update-notes-text">{state.currentNotes}</p>
           </div>
         )}
-        <History releases={state.history} />
         {!state.checkable && <Notice tone="dev">개발 실행에서는 새 버전을 확인하지 않습니다.</Notice>}
-        <div className="update-actions">
-          {state.checkable && <Button onClick={() => window.deeri.update.check()}>다시 확인</Button>}
-          {extraActions}
-        </div>
+        {middle}
+        {(state.checkable || extraActions) && (
+          <div className="update-actions">
+            {state.checkable && (
+              <Button onClick={() => window.deeri.update.check()} disabled={state.check === 'checking'}>
+                {state.check === 'checking' ? '확인 중…' : '다시 확인'}
+              </Button>
+            )}
+            {extraActions}
+          </div>
+        )}
+        {/* 누른 결과를 알린다: 새 버전이 없으면 화면이 그대로라 눌렸는지 알 수 없다. */}
+        {updateCheckMessage(state.check) && (
+          <p className="update-hint" role="status">
+            {updateCheckMessage(state.check)}
+          </p>
+        )}
       </section>
     );
   }
@@ -137,6 +115,7 @@ export function UpdateScreen({ embedded = false, extraActions }: UpdateScreenPro
         </div>
       )}
       <Action state={state} embedded={embedded} />
+      {middle}
       {extraActions && <div className="update-actions">{extraActions}</div>}
     </section>
   );

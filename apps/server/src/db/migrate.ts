@@ -767,6 +767,15 @@ const MIGRATIONS: readonly string[] = [
     at INTEGER NOT NULL
   );
   `,
+  // 25: 공지에 제목을 둔다(목록에는 제목만 보인다). 있던 공지는 내용의 첫 줄을 제목으로 삼는다(noticeTitleMax = 40자까지).
+  `
+  ALTER TABLE notices ADD COLUMN title TEXT NOT NULL DEFAULT '';
+  UPDATE notices SET title = substr(
+    trim(CASE WHEN instr(body, char(10)) > 0 THEN substr(body, 1, instr(body, char(10)) - 1) ELSE body END),
+    1,
+    40
+  );
+  `,
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.length;

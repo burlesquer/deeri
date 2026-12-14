@@ -20,6 +20,7 @@ export async function createOperatorWorld(options: TestAppOptions = {}): Promise
 }
 
 export const noticeBody = (overrides: Record<string, unknown> = {}) => ({
+  title: '점검 안내',
   body: '서버 점검이 있습니다.',
   ...overrides,
 });

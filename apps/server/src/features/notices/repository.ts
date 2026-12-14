@@ -2,6 +2,7 @@ import type { Db } from '../../db/connection.js';
 import { integer, nullableInteger, text, type Row } from '../../db/row.js';
 
 export interface NoticeFields {
+  title: string;
   body: string;
 }
 
@@ -24,18 +25,18 @@ export interface NoticeRepository {
   /** 게시 중인(내리지 않은) 공지. 새로 올리거나 고친 것 먼저. 읽음은 보는 사람 기준이다. */
   listActive(userId: string, limit: number): ActiveNoticeRecord[];
   insert(notice: { id: string; createdAt: number } & NoticeFields): void;
-  /** 내용을 바꾼다. 내림은 풀린다. */
+  /** 제목과 내용을 바꾼다. */
   update(id: string, fields: NoticeFields, updatedAt: number): void;
   withdraw(id: string, at: number): void;
   /** 읽음 표시는 ON DELETE CASCADE로 함께 지워진다. */
   delete(id: string): void;
   markRead(userId: string, noticeIds: readonly string[], at: number): void;
-  clearReads(noticeId: string): void;
 }
 
 function toNotice(row: Row): NoticeRecord {
   return {
     id: text(row, 'id'),
+    title: text(row, 'title'),
     body: text(row, 'body'),
     createdAt: integer(row, 'created_at'),
     updatedAt: integer(row, 'updated_at'),
@@ -73,8 +74,9 @@ export function createNoticeRepository(db: Db): NoticeRepository {
         .map((row) => ({ ...toNotice(row), unread: integer(row, 'unread') === 1 })),
 
     insert: (notice) => {
-      db.prepare('INSERT INTO notices (id, body, created_at, updated_at) VALUES (?, ?, ?, ?)').run(
+      db.prepare('INSERT INTO notices (id, title, body, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run(
         notice.id,
+        notice.title,
         notice.body,
         notice.createdAt,
         notice.createdAt,
@@ -82,7 +84,8 @@ export function createNoticeRepository(db: Db): NoticeRepository {
     },
 
     update: (id, fields, updatedAt) => {
-      db.prepare('UPDATE notices SET body = ?, updated_at = ?, withdrawn_at = NULL WHERE id = ?').run(
+      db.prepare('UPDATE notices SET title = ?, body = ?, updated_at = ? WHERE id = ?').run(
+        fields.title,
         fields.body,
         updatedAt,
         id,
@@ -100,10 +103,6 @@ export function createNoticeRepository(db: Db): NoticeRepository {
     markRead: (userId, noticeIds, at) => {
       const insert = db.prepare('INSERT OR IGNORE INTO notice_reads (user_id, notice_id, read_at) VALUES (?, ?, ?)');
       for (const noticeId of noticeIds) insert.run(userId, noticeId, at);
-    },
-
-    clearReads: (noticeId) => {
-      db.prepare('DELETE FROM notice_reads WHERE notice_id = ?').run(noticeId);
     },
   };
 }

@@ -9,7 +9,7 @@ export function createSupportApi({ invoke, subscribe }: Bridge): SupportApi {
   return {
     overview: () => invoke(IPC.supportOverview),
     notices: () => invoke(IPC.supportNotices),
-    markNoticesSeen: () => invoke(IPC.supportNoticesSeen),
+    markNoticeSeen: (input) => invoke(IPC.supportNoticeSeen, input),
     feedbackList: (input) => invoke(IPC.supportFeedbackList, input),
     feedbackThread: (input) => invoke(IPC.supportFeedbackThread, input),
     sendFeedback: (input) => invoke(IPC.supportFeedbackSend, input),

@@ -31,7 +31,7 @@ export function createOperatorEndpoints(client: ApiClient) {
 
   return {
     notices: () => client.request({ method: 'GET', path: '/notices', schema: noticeListDtoSchema, auth: true }),
-    noticesSeen: () => client.request({ method: 'POST', path: '/notices/seen', ...done }),
+    noticeSeen: (id: string) => client.request({ method: 'POST', path: `/notices/${encodeURIComponent(id)}/seen`, ...done }),
     supportOverview: () =>
       client.request({ method: 'GET', path: '/support/overview', schema: supportOverviewDtoSchema, auth: true }),
     feedbackMine: (page: number) =>

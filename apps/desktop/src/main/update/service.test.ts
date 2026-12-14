@@ -57,6 +57,7 @@ describe('createAppUpdate', () => {
       mode: 'auto',
       percent: null,
       checkable: true,
+      check: 'idle',
     });
   });
 
@@ -118,6 +119,42 @@ describe('createAppUpdate', () => {
     updater.emit('error', new Error('offline'));
 
     expect(service.state().phase).toBe('none');
+  });
+
+  it('tells the user the result of a check they asked for', async () => {
+    const { updater, service } = setup();
+    updater.checkForUpdates.mockImplementationOnce(async () => {
+      expect(service.state().check).toBe('checking');
+      updater.emit('update-not-available');
+      return null;
+    });
+    await service.check(true);
+    expect(service.state().check).toBe('latest');
+
+    updater.checkForUpdates.mockRejectedValueOnce(new Error('offline'));
+    await service.check(true);
+    expect(service.state().check).toBe('failed');
+
+    updater.checkForUpdates.mockImplementationOnce(async () => {
+      updater.emit('update-available', info('0.2.0'));
+      return null;
+    });
+    await service.check(true);
+    expect(service.state()).toMatchObject({ phase: 'available', check: 'idle' });
+  });
+
+  it('keeps quiet about the checks the app makes on its own', async () => {
+    const { updater, service } = setup();
+    updater.checkForUpdates.mockImplementationOnce(async () => {
+      updater.emit('update-not-available');
+      return null;
+    });
+    await service.check();
+    expect(service.state().check).toBe('idle');
+
+    updater.checkForUpdates.mockRejectedValueOnce(new Error('offline'));
+    await service.check();
+    expect(service.state().check).toBe('idle');
   });
 
   it('on Windows downloads, reports progress, then installs and restarts', async () => {

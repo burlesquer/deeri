@@ -48,8 +48,11 @@ export interface AppUpdateOptions {
 
 export interface AppUpdate {
   state(): AppUpdateState;
-  /** 새 버전이 있는지 확인한다. 결과는 onChange로 온다. 실패해도 던지지 않는다. */
-  check(): Promise<void>;
+  /**
+   * 새 버전이 있는지 확인한다. 결과는 onChange로 온다. 실패해도 던지지 않는다.
+   * byUser: 사용자가 「다시 확인」을 눌렀다. 이때만 확인 중과 결과(최신, 실패)를 상태에 적는다.
+   */
+  check(byUser?: boolean): Promise<void>;
   /** 사용자가 "업데이트"를 눌렀다: 받아서 설치하거나(auto), 설치 파일 받기를 연다(manual). */
   start(): Promise<void>;
 }
@@ -73,6 +76,7 @@ export function createAppUpdate(options: AppUpdateOptions): AppUpdate {
     mode: updateModeFor(options.platform),
     percent: null,
     checkable: options.enabled,
+    check: 'idle',
   };
   let files: readonly { url: string }[] = [];
   let announced: string | null = null;
@@ -82,18 +86,20 @@ export function createAppUpdate(options: AppUpdateOptions): AppUpdate {
     options.onChange(current);
   };
   const busy = (): boolean => current.phase === 'downloading' || current.phase === 'installing';
+  const checking = (): boolean => current.check === 'checking';
 
   updater.on('update-available', (info: ReleaseInfo) => {
     // 받는 중에 온 확인 결과로 진행 상태를 덮지 않는다.
     if (busy()) return;
     files = info.files ?? [];
-    set({ phase: 'available', version: info.version, notes: releaseNotesText(info.releaseNotes), percent: null });
+    set({ phase: 'available', version: info.version, notes: releaseNotesText(info.releaseNotes), percent: null, check: 'idle' });
     if (announced === info.version) return;
     announced = info.version;
     options.onAvailable(current);
   });
   updater.on('update-not-available', () => {
-    if (!busy()) set({ phase: 'none', version: null, notes: null, percent: null });
+    // 사용자가 눌러서 확인한 것이면 「최신 버전입니다」를 알려 준다.
+    if (!busy()) set({ phase: 'none', version: null, notes: null, percent: null, check: checking() ? 'latest' : current.check });
   });
   updater.on('download-progress', (progress: { percent: number }) => {
     if (current.phase === 'downloading') set({ percent: Math.floor(progress.percent) });
@@ -115,13 +121,16 @@ export function createAppUpdate(options: AppUpdateOptions): AppUpdate {
 
   return {
     state: () => current,
-    async check() {
-      if (!options.enabled || busy()) return;
+    async check(byUser = false) {
+      if (!options.enabled || busy() || checking()) return;
+      if (byUser) set({ check: 'checking' });
       try {
         await updater.checkForUpdates();
       } catch (error) {
         log('update-check', error);
       }
+      // 결과 이벤트가 오지 않았으면(연결 오류 등) 확인하지 못한 것이다.
+      if (checking()) set({ check: 'failed' });
     },
     async start() {
       if (current.phase !== 'available' && current.phase !== 'failed') return;

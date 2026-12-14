@@ -52,7 +52,7 @@ export function registerOperatorRoutes(app: FastifyInstance, services: OperatorR
 
   app.put('/operator/notices/:id', write, async (request) => {
     const operator = operatorOf(request.headers.authorization);
-    return ok(notices.update(operator.id, idOf(request.params), parseInput(noticeSchema, request.body)));
+    return ok(notices.update(idOf(request.params), parseInput(noticeSchema, request.body)));
   });
 
   app.post('/operator/notices/:id/withdraw', write, async (request) => {

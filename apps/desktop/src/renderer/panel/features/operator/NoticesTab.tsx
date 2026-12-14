@@ -1,6 +1,7 @@
 import { noticeSchema, OPERATOR_LIMITS, type OperatorNoticeDto } from '@deeri/shared';
 import { useEffect, useState, type CSSProperties, type FormEvent } from 'react';
 import { fieldErrors } from '../../../../common/validation';
+import { BackButton } from '../../../shared/ui/BackButton';
 import { Button } from '../../../shared/ui/Button';
 import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog';
 import { isDirty } from '../../../shared/ui/discard-guard';
@@ -10,14 +11,18 @@ import { FormTitle } from '../../../shared/ui/FormTitle';
 import { ListHead } from '../../../shared/ui/ListHead';
 import { Notice } from '../../../shared/ui/Notice';
 import { Pager } from '../../../shared/ui/Pager';
+import { TextField } from '../../../shared/ui/TextField';
 import { useDiscardGuard } from '../../../shared/ui/useDiscardGuard';
 import { canDeleteNotice, cleanText, counterText, NOTICE_STATE_HINTS, NOTICE_TAGS } from '../support/support-format';
+import { postDateTime } from '../team-space/board-format';
 import { charsPerLine, CONTENT_WIDTH, SMALL_GLYPH, worstWrappedLines } from '../team-space/team-space-layout';
+import { cleanLineInput } from '../team-space/text-limits';
 import { TextArea } from '../team-space/TextArea';
 import { LoadGuard } from '../welfare/parts';
 import { useOperatorLoad, useOperatorRequest } from './OperatorScreen';
 
 const L = OPERATOR_LIMITS;
+const VIEW_TITLE_ID = 'operator-notice-title';
 const ROWS = worstWrappedLines(L.noticeBodyMax, L.noticeBodyLinesMax, charsPerLine(CONTENT_WIDTH - 22, SMALL_GLYPH));
 
 function Tag({ status }: { status: OperatorNoticeDto['status'] }) {
@@ -30,6 +35,7 @@ function Tag({ status }: { status: OperatorNoticeDto['status'] }) {
 }
 
 interface FormValues {
+  title: string;
   body: string;
 }
 
@@ -40,10 +46,9 @@ interface NoticeFormProps {
   onSaved: (notice: OperatorNoticeDto) => void;
 }
 
-/** 공지 쓰기·고치기. 내용만 받는다: 쓰면 바로 게시되고, 내린 공지를 고치면 다시 게시된다. */
+/** 공지 쓰기·고치기. 제목과 내용을 받는다: 쓰면 바로 게시된다. 고치는 것은 게시 중인 공지뿐이다. */
 function NoticeForm({ current, onClose, onSaved }: NoticeFormProps) {
-  const republish = current ? canDeleteNotice(current.status) : false;
-  const [initial] = useState<FormValues>(() => ({ body: current?.body ?? '' }));
+  const [initial] = useState<FormValues>(() => ({ title: current?.title ?? '', body: current?.body ?? '' }));
   const [values, setValues] = useState<FormValues>(initial);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const { run, busy, error, clearError } = useOperatorRequest();
@@ -71,17 +76,25 @@ function NoticeForm({ current, onClose, onSaved }: NoticeFormProps) {
     onClose();
   };
   const guard = useDiscardGuard({ dirty: isDirty(initial, values), busy, onClose: close });
-  const title = !current ? '공지 쓰기' : republish ? '공지 다시 게시' : '공지 고치기';
-  const hint = !current
-    ? '게시하면 모든 사용자의 「내 정보」에 느낌표가 붙습니다.'
-    : republish
-      ? '저장하면 다시 게시됩니다. 모든 사용자에게 새 글로 보입니다.'
-      : '저장하면 바로 반영됩니다. 이미 읽은 사람에게 다시 알리지는 않습니다.';
+  const title = current ? '공지 고치기' : '공지 쓰기';
+  const hint = current
+    ? '저장하면 바로 반영됩니다. 이미 읽은 사람에게 다시 알리지는 않습니다.'
+    : '게시하면 모든 사용자의 「내 정보」에 느낌표가 붙습니다. 공지를 열어 보면 사라집니다.';
 
   return (
     <section className="stack stack-tight" aria-label={title}>
       <FormTitle title={title} level={2} />
       <form className="stack stack-tight support-small-area" onSubmit={(event) => void submit(event)} noValidate>
+        <TextField
+          label="제목"
+          value={values.title}
+          onChange={(text) => change({ title: cleanLineInput(text, L.noticeTitleMax) })}
+          maxLength={L.noticeTitleMax}
+          hint={counterText(values.title, L.noticeTitleMax)}
+          error={errors['title']}
+          disabled={busy}
+          autoFocus
+        />
         <TextArea
           label={`내용 (${L.noticeBodyLinesMax}줄까지)`}
           value={values.body}
@@ -96,7 +109,7 @@ function NoticeForm({ current, onClose, onSaved }: NoticeFormProps) {
         <ErrorNotice error={error} />
         <FormActions onCancel={guard.requestClose} cancelDisabled={busy}>
           <Button type="submit" size="small" variant="primary" busy={busy} busyLabel={current ? '저장 중' : '게시 중'}>
-            {!current ? '게시' : republish ? '다시 게시' : '저장'}
+            {current ? '저장' : '게시'}
           </Button>
         </FormActions>
       </form>
@@ -113,7 +126,7 @@ interface NoticeViewProps {
   onRemoved: () => void;
 }
 
-/** 공지 보기: 상태, 내용, 지금 어떻게 보이는지, 상태에 맞는 동작. 내리기와 삭제는 확인 창을 거친다. */
+/** 공지 보기: 상태, 제목과 내용, 지금 어떻게 보이는지, 상태에 맞는 동작(게시 중: 고치기·내리기, 내림: 삭제뿐). 내리기와 삭제는 확인 창을 거친다. */
 function NoticeView({ notice, onClose, onEdit, onChanged, onRemoved }: NoticeViewProps) {
   const [asking, setAsking] = useState<'withdraw' | 'delete' | null>(null);
   const acting = useOperatorRequest();
@@ -134,35 +147,46 @@ function NoticeView({ notice, onClose, onEdit, onChanged, onRemoved }: NoticeVie
   };
 
   return (
-    <div className="stack stack-tight">
-      <FormTitle title="공지 보기" level={2} onBack={onClose} />
-      <p className="support-actions">
-        <Tag status={notice.status} />
-      </p>
-      <div className="notice-view-body space-wrap">{notice.body}</div>
-      <p className="support-hint">{NOTICE_STATE_HINTS[notice.status]}</p>
-      {!deletable && <p className="support-hint">삭제하려면 먼저 내려야 합니다.</p>}
+    <div className="team-screen">
+      {/* 팀 게시판의 글 보기와 같은 모양(사용자가 보는 공지와도 같다): 「◀ 목록」과 제목, 상태와 시각, 내용, 그 아래 동작 */}
+      <section className="team-head" aria-labelledby={VIEW_TITLE_ID}>
+        <div className="space-title-row">
+          <BackButton onClick={onClose} />
+          <h2 className="space-post-title" id={VIEW_TITLE_ID}>
+            <span className="space-wrap">{notice.title}</span>
+          </h2>
+        </div>
+        <p className="member-meta">
+          <Tag status={notice.status} />
+          <span>{postDateTime(notice.updatedAt)}</span>
+        </p>
+      </section>
+      <div className="space-post-body space-wrap">{notice.body}</div>
       <div className="space-actions">
-        <Button size="small" onClick={onEdit}>
-          {deletable ? '고쳐서 다시 게시' : '고치기'}
-        </Button>
         {deletable ? (
           <Button size="small" onClick={() => setAsking('delete')}>
             삭제
           </Button>
         ) : (
-          <Button size="small" onClick={() => setAsking('withdraw')}>
-            내리기
-          </Button>
+          <>
+            <Button size="small" onClick={onEdit}>
+              고치기
+            </Button>
+            <Button size="small" onClick={() => setAsking('withdraw')}>
+              내리기
+            </Button>
+          </>
         )}
       </div>
+      <p className="support-hint">{NOTICE_STATE_HINTS[notice.status]}</p>
+      {!deletable && <p className="support-hint">삭제하려면 먼저 내려야 합니다.</p>}
       <ConfirmDialog
         open={asking !== null}
         title={asking === 'delete' ? '공지 삭제' : '공지 내리기'}
         message={
           asking === 'delete'
             ? '이 공지를 지웁니다. 되돌릴 수 없습니다.'
-            : '사용자 화면에서 바로 사라집니다. 내린 뒤에는 고쳐서 다시 게시하거나 삭제할 수 있습니다.'
+            : '사용자 화면에서 바로 사라집니다. 내린 공지는 다시 게시할 수 없고 삭제만 할 수 있습니다.'
         }
         confirmLabel={asking === 'delete' ? '삭제' : '내리기'}
         busy={acting.busy}
@@ -208,9 +232,9 @@ function NoticeList({ page, onPage, onOpen, onWrite }: NoticeListProps) {
             <ul className="tx-list" data-paged={data.pageCount > 1 || undefined} style={{ '--page-rows': data.pageSize } as CSSProperties}>
               {data.items.map((notice) => (
                 <li className="space-post-item" key={notice.id}>
-                  <button type="button" className="tx space-post-open" title={notice.body} onClick={() => onOpen(notice)}>
+                  <button type="button" className="tx space-post-open" title={notice.title} onClick={() => onOpen(notice)}>
                     <Tag status={notice.status} />
-                    <span className="tx-merchant">{notice.body}</span>
+                    <span className="tx-merchant">{notice.title}</span>
                   </button>
                 </li>
               ))}

@@ -41,7 +41,7 @@ export function ProfileScreen(props: ScreenProps) {
       {tab === 'character' && <CharacterScreen {...props} />}
       {tab === 'account' && <AccountTab user={user} />}
       {tab === 'menu' && <MenuTab user={user} />}
-      {tab === 'app' && <AppInfoTab unreadReplies={(overview?.unreadReplies ?? 0) > 0} />}
+      {tab === 'app' && <AppInfoTab unreadReplies={overview?.unreadReplies ?? 0} />}
     </div>
   );
 }

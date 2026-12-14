@@ -259,7 +259,7 @@ function start(): void {
     log: logError,
   });
   router.query(IPC.updateGet, () => update.state());
-  router.on(IPC.updateCheck, noPayloadSchema, () => void update.check());
+  router.on(IPC.updateCheck, noPayloadSchema, () => void update.check(true));
   router.on(IPC.updateStart, noPayloadSchema, () => void update.start());
 
   const menuPrefs = createMenuPrefsStore(fs, join(userData, MENU_PREFS_FILE));

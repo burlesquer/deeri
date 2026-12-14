@@ -31,7 +31,8 @@ export function registerSupportIpc(router: IpcRouter, ctx: IpcContext): void {
 
   router.handle(IPC.supportOverview, noPayloadSchema, () => call(() => endpoints.supportOverview()));
   router.handle(IPC.supportNotices, noPayloadSchema, () => call(() => endpoints.notices()));
-  router.handle(IPC.supportNoticesSeen, noPayloadSchema, () => notify(call(() => endpoints.noticesSeen())));
+  // 공지를 눌러 열면 그 공지는 읽은 것이 된다: 느낌표가 바뀐다.
+  router.handle(IPC.supportNoticeSeen, refInputSchema, ({ id }) => notify(call(() => endpoints.noticeSeen(id))));
   router.handle(IPC.supportFeedbackList, pageInputSchema, ({ page }) => call(() => endpoints.feedbackMine(page)));
   // 타래를 열면 그 답글들은 읽은 것이 된다: 느낌표가 바뀐다.
   router.handle(IPC.supportFeedbackThread, refInputSchema, ({ id }) => notify(call(() => endpoints.feedbackThread(id))));

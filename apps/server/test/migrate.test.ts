@@ -403,7 +403,7 @@ describe('migrate', () => {
     migrate(db);
 
     expect(versionOf(db)).toBe(LATEST_SCHEMA_VERSION);
-    expect(LATEST_SCHEMA_VERSION).toBe(24);
+    expect(LATEST_SCHEMA_VERSION).toBe(25);
     expect(
       db.prepare('SELECT id, admin_user_id, welfare_manager_user_id FROM teams ORDER BY id').all(),
     ).toEqual([
@@ -856,6 +856,25 @@ describe('migrate', () => {
     expect([add.statusCode, sign.statusCode]).toEqual([200, 200]);
     expect((fresh.json() as { data: AssetSignatureDto }).data.assets).toEqual([
       expect.objectContaining({ ownerId: 'user-member', assetCode: 'WNB-1' }),
+    ]);
+  });
+
+  test('adding notice titles: existing notices get the first line of their body, cut to 40 characters', () => {
+    const VERSION_BEFORE_NOTICE_TITLES = 24;
+    const db = open();
+    migrate(db, VERSION_BEFORE_NOTICE_TITLES);
+    const insert = db.prepare('INSERT INTO notices (id, body, created_at, updated_at) VALUES (?, ?, ?, ?)');
+    insert.run('n1', '서버 점검이 있습니다.', NOW, NOW);
+    insert.run('n2', '점검 안내 \n내일 9시부터입니다.', NOW, NOW);
+    insert.run('n3', '가'.repeat(50), NOW, NOW);
+
+    migrate(db);
+
+    expect(versionOf(db)).toBe(LATEST_SCHEMA_VERSION);
+    expect(db.prepare('SELECT id, title, body FROM notices ORDER BY id').all()).toEqual([
+      { id: 'n1', title: '서버 점검이 있습니다.', body: '서버 점검이 있습니다.' },
+      { id: 'n2', title: '점검 안내', body: '점검 안내 \n내일 9시부터입니다.' },
+      { id: 'n3', title: '가'.repeat(40), body: '가'.repeat(50) },
     ]);
   });
 

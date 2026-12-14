@@ -6,6 +6,13 @@
  */
 export type AppUpdatePhase = 'none' | 'available' | 'downloading' | 'installing' | 'failed';
 
+/**
+ * 사용자가 「다시 확인」을 누른 뒤의 상태. idle: 누른 적이 없다(또는 새 버전을 찾아 화면이 바뀌었다)
+ * checking: 확인하는 중 / latest: 방금 확인했고 새 버전이 없다 / failed: 확인하지 못했다.
+ * 앱이 스스로 하는 주기적인 확인은 이 값을 바꾸지 않는다.
+ */
+export type AppUpdateCheck = 'idle' | 'checking' | 'latest' | 'failed';
+
 /** auto: 앱이 받아서 스스로 설치한다(Windows, 서명된 macOS). manual: 설치 파일만 받아 주고 설치는 사용자가 한다(그 밖의 OS). */
 export type AppUpdateMode = 'auto' | 'manual';
 
@@ -25,6 +32,8 @@ export interface AppUpdateState {
   percent: number | null;
   /** 새 버전을 확인할 수 있는 실행인지. 개발 실행은 확인하지 않는다. */
   checkable: boolean;
+  /** 「다시 확인」을 누른 결과 */
+  check: AppUpdateCheck;
 }
 
 /** 지난 버전 하나의 패치노트 */
@@ -86,6 +95,26 @@ export function pastReleases(raw: unknown, currentVersion: string): PastRelease[
   return releases;
 }
 
+/** 지난 업데이트 목록 한 쪽의 줄 수 */
+export const PAST_RELEASES_PAGE_SIZE = 4;
+
+/**
+ * 지난 업데이트 목록의 한 줄: 패치노트의 첫 항목, 항목이 더 있으면 "외 N건".
+ * 릴리스할 때 요약을 따로 쓰지 않아도 되게 패치노트에서 뽑는다.
+ */
+export function releaseSummary(notes: string): string {
+  const items = notes
+    .split('\n')
+    .map((line) => line.replace(/^\s*[-*•]\s*/, '').trim())
+    .filter((line) => line !== '');
+  const [first, ...rest] = items;
+  if (first === undefined) return '';
+  return rest.length > 0 ? `${first} 외 ${rest.length}건` : first;
+}
+
+/** '2026-12-14' -> '12.14' (목록의 좁은 칸) */
+export const releaseShortDate = (date: string): string => date.slice(5).replace('-', '.');
+
 /** '2026-12-14' -> '2026.12.14' */
 export const releaseDateLabel = (date: string): string => date.replaceAll('-', '.');
 
@@ -114,4 +143,11 @@ export function trayUpdateLabel(state: Pick<AppUpdateState, 'phase' | 'version'>
   if (state.phase === 'none' || !state.version) return '업데이트 확인';
   if (state.phase === 'downloading' || state.phase === 'installing') return `새 버전 ${state.version} 받는 중`;
   return `새 버전 ${state.version} 업데이트`;
+}
+
+/** 「다시 확인」 버튼 옆에 보여 줄 말. 보여 줄 것이 없으면 null */
+export function updateCheckMessage(check: AppUpdateCheck): string | null {
+  if (check === 'latest') return '방금 확인했습니다. 최신 버전입니다.';
+  if (check === 'failed') return '확인하지 못했습니다. 인터넷 연결을 확인해 주세요.';
+  return null;
 }

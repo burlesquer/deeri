@@ -10,9 +10,12 @@ import type { TeamMemberDto } from './api.js';
  * - /operator/* 는 운영자만 쓴다(아니면 FORBIDDEN). 여기 적힌 것만 내려가고, 결제 내역·캡처·카드번호·팀 글은 내려가지 않는다.
  *
  * 공지
+ * - 제목(한 줄)과 내용이 있다. 목록에는 제목만 보이고, 열면 내용이 보인다.
  * - 기간이 없다. 쓰면 바로 '게시 중'이고, 내리면 '내림'이다.
- * - 안 읽음은 사람마다 따로다. 앱 정보 탭을 열면 POST /notices/seen 으로 게시 중인 공지를 모두 읽은 것으로 한다.
- * - 게시 중인 공지는 고쳐도 다시 안 읽음이 되지 않는다. 내린 공지를 고치면 다시 게시되고 모두에게 안 읽음이 된다.
+ * - 안 읽음은 사람마다 따로다. 앱 정보 › 공지 목록에서 공지를 눌러 열면 POST /notices/:id/seen 으로 그 공지만 읽은 것이 된다.
+ *   안 읽은 공지가 있으면 메뉴의 「내 정보」에 느낌표가 붙는다.
+ *   (0.1.13 앱은 앱 정보 탭을 열 때 POST /notices/seen 으로 게시 중인 공지를 모두 읽은 것으로 한다. 그 길도 남겨 둔다.)
+ * - 게시 중인 공지는 고쳐도 다시 안 읽음이 되지 않는다. 내린 공지는 고치거나 다시 게시할 수 없고 지울 수만 있다(다시 알리려면 새로 쓴다).
  *
  * 의견
  * - 의견은 보낸 계정에 묶여 서버에 저장된다(user_id). 그래서 어느 PC에서든 내 의견과 답글을 본다. 탈퇴하면 함께 지워진다.
@@ -33,7 +36,8 @@ import type { TeamMemberDto } from './api.js';
  *
  * 엔드포인트 -> 응답 data
  * GET  /notices                       -> NoticeListDto          (게시 중인 공지, 새것 먼저, noticesActiveMax개까지)
- * POST /notices/seen                  -> { ok: true }
+ * POST /notices/seen                  -> { ok: true }           (게시 중인 공지를 모두 읽은 것으로. 0.1.13 앱만 쓴다)
+ * POST /notices/:id/seen              -> { ok: true }           (그 공지 하나를 읽은 것으로. 없거나 내린 공지면 NOT_FOUND)
  * GET  /support/overview              -> SupportOverviewDto     (메뉴의 느낌표: 안 읽은 공지 수, 새 답글이 달린 내 의견 수)
  * GET  /feedback?page=                -> MyFeedbackPageDto      (내 의견. 최근에 글이 달린 것 먼저)
  * POST /feedback                      -> MyFeedbackThreadDto    (이어 쓰기와 합쳐 한 사람이 시간당 feedbackPerHour, 하루 feedbackPerDay개. 넘으면 RATE_LIMITED)
@@ -44,7 +48,7 @@ import type { TeamMemberDto } from './api.js';
  *                                        내 타래가 아니거나 없는 글이면 NOT_FOUND, 운영자의 글이거나 뒤에 답글이 달렸으면 VALIDATION)
  * GET  /operator/notices?page=        -> OperatorNoticePageDto  (범위를 벗어난 page는 마지막 쪽으로 맞춘다. 아래 목록들도 같다)
  * POST /operator/notices              -> OperatorNoticeDto
- * PUT  /operator/notices/:id          -> OperatorNoticeDto      (없으면 NOT_FOUND)
+ * PUT  /operator/notices/:id          -> OperatorNoticeDto      (게시 중인 공지만. 없으면 NOT_FOUND, 내린 공지면 VALIDATION)
  * POST /operator/notices/:id/withdraw -> OperatorNoticeDto
  * DELETE /operator/notices/:id        -> { ok: true }           (내린 공지만. 게시 중이면 VALIDATION: 먼저 내려야 한다)
  * GET  /operator/feedback?page=       -> OperatorFeedbackPageDto
@@ -59,8 +63,10 @@ import type { TeamMemberDto } from './api.js';
  */
 
 export const OPERATOR_LIMITS = {
+  /** 공지 제목: 한 줄. 목록에는 제목만 보인다 */
+  noticeTitleMax: 40,
   noticeBodyMax: 200,
-  /** 공지 내용의 줄 수(줄바꿈 기준). 앱 정보 탭의 공지 상자가 길어지지 않게 한다 */
+  /** 공지 내용의 줄 수(줄바꿈 기준). 공지를 연 화면이 길어지지 않게 한다 */
   noticeBodyLinesMax: 4,
   /** 사용자에게 한 번에 내려 주는 게시 중인 공지 수 */
   noticesActiveMax: 10,
@@ -104,8 +110,16 @@ const limitedText = (max: number, lines: number, name: string) =>
         .refine((text) => lineCount(text) <= lines, `${name}은 ${lines}줄 이하여야 합니다.`),
     );
 
-/** 공지 한 건: 내용뿐이다. */
-export const noticeSchema = z.object({ body: limitedText(L.noticeBodyMax, L.noticeBodyLinesMax, '내용') });
+/** 공지 한 건: 제목(한 줄)과 내용. 게시판 글과 같다. */
+export const noticeSchema = z.object({
+  title: z
+    .string()
+    .trim()
+    .min(1, '제목을 입력해 주세요.')
+    .max(L.noticeTitleMax, `제목은 ${L.noticeTitleMax}자 이하여야 합니다.`)
+    .refine((title) => !/[\r\n]/.test(title), '제목에는 줄바꿈을 쓸 수 없습니다.'),
+  body: limitedText(L.noticeBodyMax, L.noticeBodyLinesMax, '내용'),
+});
 export type NoticeRequest = z.infer<typeof noticeSchema>;
 
 export const CLIENT_OS = ['windows', 'macos', 'other'] as const;
@@ -178,8 +192,12 @@ export function compareVersions(a: string, b: string): number {
 
 export interface NoticeDto {
   id: string;
+  /** 목록에는 제목만 보인다 */
+  title: string;
   body: string;
-  /** 내가 아직 읽지 않았다 */
+  /** 게시한 때(ISO): 처음 쓴 때, 고쳤으면 마지막으로 고친 때. 목록도 이 순서다 */
+  publishedAt: string;
+  /** 내가 아직 읽지 않았다(열어 보지 않았다) */
   unread: boolean;
 }
 
@@ -194,6 +212,7 @@ export type NoticeStatus = 'active' | 'withdrawn';
 
 export interface OperatorNoticeDto {
   id: string;
+  title: string;
   body: string;
   status: NoticeStatus;
   createdAt: string;

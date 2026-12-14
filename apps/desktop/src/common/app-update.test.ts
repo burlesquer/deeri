@@ -5,6 +5,8 @@ import {
   MAX_PAST_RELEASES,
   pastReleases,
   releaseDateLabel,
+  releaseShortDate,
+  releaseSummary,
   releaseNotesText,
   trayUpdateLabel,
   updateModeFor,
@@ -113,5 +115,23 @@ describe('pastReleases', () => {
 describe('releaseDateLabel', () => {
   it('writes the date with dots', () => {
     expect(releaseDateLabel('2026-12-14')).toBe('2026.12.14');
+  });
+});
+
+describe('releaseSummary', () => {
+  it('takes the first item and counts the rest', () => {
+    expect(releaseSummary('- 하나\n- 둘\n- 셋')).toBe('하나 외 2건');
+  });
+
+  it('shows a single item as it is, ignoring blank lines and bullets', () => {
+    expect(releaseSummary('\n- 하나\n\n')).toBe('하나');
+    expect(releaseSummary('그냥 글')).toBe('그냥 글');
+    expect(releaseSummary('')).toBe('');
+  });
+});
+
+describe('releaseShortDate', () => {
+  it('keeps the month and day', () => {
+    expect(releaseShortDate('2026-12-14')).toBe('12.14');
   });
 });

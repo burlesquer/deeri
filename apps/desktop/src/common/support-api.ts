@@ -31,8 +31,8 @@ export interface SupportApi {
   /** 메뉴의 「내 정보」 느낌표에 쓰는 요약 */
   overview(): Promise<Result<SupportOverviewDto>>;
   notices(): Promise<Result<NoticeListDto>>;
-  /** 게시 중인 공지를 모두 읽은 것으로 한다. */
-  markNoticesSeen(): Promise<Result<Done>>;
+  /** 눌러 연 공지 하나를 읽은 것으로 한다. */
+  markNoticeSeen(input: RefInput): Promise<Result<Done>>;
   /** 내 의견 한 쪽. 범위를 벗어난 쪽은 서버가 마지막 쪽으로 맞춘다. */
   feedbackList(input: PageInput): Promise<Result<MyFeedbackPageDto>>;
   /** 의견 하나의 글타래. 열면 그 답글들은 읽은 것이 된다. */
@@ -52,10 +52,10 @@ export interface SupportApi {
 export interface OperatorApi {
   notices(input: PageInput): Promise<Result<OperatorNoticePageDto>>;
   createNotice(input: NoticeRequest): Promise<Result<OperatorNoticeDto>>;
-  /** 끝났거나 내린 공지를 고치면 다시 게시된다. */
+  /** 게시 중인 공지만 고칠 수 있다. */
   updateNotice(input: NoticeUpdateInput): Promise<Result<OperatorNoticeDto>>;
   withdrawNotice(input: RefInput): Promise<Result<OperatorNoticeDto>>;
-  /** 끝났거나 내린 공지만 지울 수 있다. */
+  /** 내린 공지만 지울 수 있다. */
   deleteNotice(input: RefInput): Promise<Result<Done>>;
   feedback(input: PageInput): Promise<Result<OperatorFeedbackPageDto>>;
   /** 타래를 연다: 열어 본 것이 된다. */

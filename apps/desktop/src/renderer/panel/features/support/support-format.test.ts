@@ -6,6 +6,8 @@ import {
   clientsText,
   counterText,
   dotDate,
+  feedbackEntryMeta,
+  noticeEntryMeta,
   senderNote,
   senderShortName,
   shortDate,
@@ -58,6 +60,14 @@ describe('clientsText', () => {
 });
 
 describe('notice rules', () => {
+  it('labels the entry rows of the app info tab', () => {
+    expect(noticeEntryMeta(3, 2)).toEqual({ text: '새 공지 2개', fresh: true });
+    expect(noticeEntryMeta(3, 0)).toEqual({ text: '3개', fresh: false });
+    expect(noticeEntryMeta(0, 0)).toEqual({ text: '없음', fresh: false });
+    expect(feedbackEntryMeta(1)).toEqual({ text: '새 답글 1개', fresh: true });
+    expect(feedbackEntryMeta(0)).toBeNull();
+  });
+
   it('lets only withdrawn notices be deleted', () => {
     expect([canDeleteNotice('active'), canDeleteNotice('withdrawn')]).toEqual([false, true]);
   });

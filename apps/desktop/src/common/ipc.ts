@@ -166,7 +166,7 @@ export const IPC = {
 
   supportOverview: 'support:overview',
   supportNotices: 'support:notices',
-  supportNoticesSeen: 'support:notices-seen',
+  supportNoticeSeen: 'support:notice-seen',
   supportFeedbackList: 'support:feedback-list',
   supportFeedbackThread: 'support:feedback-thread',
   supportFeedbackSend: 'support:feedback-send',

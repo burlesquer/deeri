@@ -72,16 +72,22 @@ describe('operator: who is the operator', () => {
 });
 
 describe('notices: operator side', () => {
-  test('validates the body', async () => {
+  test('validates the title and the body', async () => {
     const L = OPERATOR_LIMITS;
     const bad = [
       noticeBody({ body: '  ' }),
+      noticeBody({ title: '  ' }),
+      noticeBody({ title: 'a'.repeat(L.noticeTitleMax + 1) }),
+      noticeBody({ title: '두\n줄' }),
+      // 0.1.13의 운영 화면은 제목 없이 보낸다: 받지 않는다.
+      { body: '제목 없는 공지' },
       noticeBody({ body: 'a'.repeat(L.noticeBodyMax + 1) }),
       noticeBody({ body: Array.from({ length: L.noticeBodyLinesMax + 1 }, () => '줄').join('\n') }),
       {},
     ];
     for (const body of bad) expect([body, errorCodeOf(await create(world.operator.token, body))]).toEqual([body, 'VALIDATION']);
-    expect(dataOf(await create(world.operator.token, noticeBody({ body: 'a'.repeat(L.noticeBodyMax) }))).status).toBe('active');
+    const saved = dataOf(await create(world.operator.token, noticeBody({ title: ` ${'a'.repeat(L.noticeTitleMax)} `, body: 'a'.repeat(L.noticeBodyMax) })));
+    expect([saved.status, saved.title]).toEqual(['active', 'a'.repeat(L.noticeTitleMax)]);
   });
 
   test('a notice is active until it is withdrawn, and the list is paged newest first', async () => {
@@ -109,21 +115,19 @@ describe('notices: operator side', () => {
     expect([page.total, page.page, page.pageCount, page.pageSize]).toEqual([2, 1, 1, OPERATOR_LIMITS.noticesPageSize]);
   });
 
-  test('editing a withdrawn notice publishes it again and makes it unread for everyone but the operator', async () => {
+  test('a withdrawn notice cannot be edited or published again: it can only be deleted', async () => {
     const notice = dataOf(await create(world.operator.token));
-    await call(world.ctx, 'POST', '/notices/seen', { token: world.member.token });
     await call(world.ctx, 'POST', `/operator/notices/${notice.id}/withdraw`, { token: world.operator.token });
-    expect((await active(world.member.token)).items).toEqual([]);
 
-    const edited = dataOf(
-      await call<OperatorNoticeDto>(world.ctx, 'PUT', `/operator/notices/${notice.id}`, {
-        token: world.operator.token,
-        body: noticeBody({ body: '다시 알립니다.' }),
-      }),
-    );
-    expect([edited.status, edited.withdrawnAt, edited.body]).toEqual(['active', null, '다시 알립니다.']);
-    expect((await active(world.member.token)).unreadCount).toBe(1);
-    expect((await active(world.operator.token)).unreadCount).toBe(0);
+    const edited = await call(world.ctx, 'PUT', `/operator/notices/${notice.id}`, {
+      token: world.operator.token,
+      body: noticeBody({ body: '다시 알립니다.' }),
+    });
+    expect([edited.status, errorCodeOf(edited)]).toEqual([400, 'VALIDATION']);
+    expect(rowsOf(world.ctx, 'SELECT body, withdrawn_at IS NULL AS live FROM notices')).toEqual([
+      { body: noticeBody().body, live: 0 },
+    ]);
+    expect((await active(world.member.token)).items).toEqual([]);
 
     const missing = await call(world.ctx, 'PUT', '/operator/notices/nope', { token: world.operator.token, body: noticeBody() });
     expect([missing.status, errorCodeOf(missing)]).toEqual([404, 'NOT_FOUND']);
@@ -132,8 +136,13 @@ describe('notices: operator side', () => {
   test('editing a live notice keeps it read, and every change is appended to the operator log', async () => {
     const notice = dataOf(await create(world.operator.token));
     await call(world.ctx, 'POST', '/notices/seen', { token: world.member.token });
-    await call(world.ctx, 'PUT', `/operator/notices/${notice.id}`, { token: world.operator.token, body: noticeBody({ body: '고침' }) });
-    expect((await active(world.member.token)).items.map((item) => [item.body, item.unread])).toEqual([['고침', false]]);
+    await call(world.ctx, 'PUT', `/operator/notices/${notice.id}`, {
+      token: world.operator.token,
+      body: noticeBody({ title: '새 제목', body: '고침' }),
+    });
+    expect((await active(world.member.token)).items.map((item) => [item.title, item.body, item.unread])).toEqual([
+      ['새 제목', '고침', false],
+    ]);
     await call(world.ctx, 'POST', `/operator/notices/${notice.id}/withdraw`, { token: world.operator.token });
     expect(rowsOf(world.ctx, 'SELECT action, target_id FROM operator_log ORDER BY id')).toEqual([
       { action: 'notice.create', target_id: notice.id },
@@ -185,8 +194,59 @@ describe('notices: member side', () => {
     world.ctx.clock.advance(20 * DAY);
     const list = await active(world.member.token);
     expect(list.items).toHaveLength(OPERATOR_LIMITS.noticesActiveMax);
-    expect(list.items[0]).toEqual({ id: expect.any(String), body: `공지 ${OPERATOR_LIMITS.noticesActiveMax}`, unread: true });
+    expect(list.items[0]).toEqual({
+      id: expect.any(String),
+      title: '점검 안내',
+      body: `공지 ${OPERATOR_LIMITS.noticesActiveMax}`,
+      publishedAt: new Date(world.ctx.clock.now() - 20 * DAY).toISOString(),
+      unread: true,
+    });
     expect(list.items.map((item) => item.body)).not.toContain('내릴 공지');
+  });
+
+  test('opening one notice marks only that one as read, for that person only', async () => {
+    const seen = (token: string, id: string) => call(world.ctx, 'POST', `/notices/${id}/seen`, { token });
+    const first = dataOf(await create(world.operator.token, noticeBody({ body: '첫째' })));
+    world.ctx.clock.advance(1000);
+    const second = dataOf(await create(world.operator.token, noticeBody({ body: '둘째' })));
+    expect((await active(world.member.token)).unreadCount).toBe(2);
+
+    expect(dataOf(await seen(world.member.token, first.id))).toEqual({ ok: true });
+    const list = await active(world.member.token);
+    expect([list.unreadCount, list.items.map((item) => [item.body, item.unread])]).toEqual([
+      1,
+      [
+        ['둘째', true],
+        ['첫째', false],
+      ],
+    ]);
+    const overview = dataOf(await call<{ unreadNotices: number }>(world.ctx, 'GET', '/support/overview', { token: world.member.token }));
+    expect(overview.unreadNotices).toBe(1);
+    expect((await active(world.other.token)).unreadCount).toBe(2);
+    // 다시 눌러도 그대로다.
+    expect(dataOf(await seen(world.member.token, first.id))).toEqual({ ok: true });
+    expect((await active(world.member.token)).unreadCount).toBe(1);
+
+    expect((await call(world.ctx, 'POST', `/notices/${second.id}/seen`)).status).toBe(401);
+    const missing = await seen(world.member.token, 'nope');
+    expect([missing.status, errorCodeOf(missing)]).toEqual([404, 'NOT_FOUND']);
+    await call(world.ctx, 'POST', `/operator/notices/${second.id}/withdraw`, { token: world.operator.token });
+    expect(errorCodeOf(await seen(world.member.token, second.id))).toBe('NOT_FOUND');
+    expect(rowsOf(world.ctx, `SELECT notice_id FROM notice_reads WHERE user_id = '${world.member.user.id}'`)).toEqual([
+      { notice_id: first.id },
+    ]);
+  });
+
+  test('the date of a notice is when it was written, and moves when it is edited', async () => {
+    const at = (): string => new Date(world.ctx.clock.now()).toISOString();
+    const notice = dataOf(await create(world.operator.token));
+    const written = at();
+    expect((await active(world.member.token)).items[0]?.publishedAt).toBe(written);
+
+    world.ctx.clock.advance(DAY);
+    await call(world.ctx, 'PUT', `/operator/notices/${notice.id}`, { token: world.operator.token, body: noticeBody() });
+    expect((await active(world.member.token)).items[0]?.publishedAt).toBe(at());
+    expect(at()).not.toBe(written);
   });
 
   test('read state is per person, and the operator starts with their own notice read', async () => {
