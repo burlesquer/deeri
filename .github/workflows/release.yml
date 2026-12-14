@@ -94,7 +94,9 @@ jobs:
           fi
           printf 'MAIN_VITE_DEERI_API_URL=%s\n' "$DEERI_API_URL" > apps/desktop/.env.release
 
+      # 올릴 때만 AWS에 들어간다. 만들고 띄워 보기만 하는 실행은 main이 아닌 가지에서도 돌릴 수 있다.
       - uses: aws-actions/configure-aws-credentials@v4
+        if: github.event_name == 'push' || (inputs.upload && !inputs.update_test)
         with:
           role-to-assume: ${{ vars.AWS_RELEASE_ROLE_ARN }}
           aws-region: ap-northeast-2
@@ -131,6 +133,12 @@ jobs:
         if: runner.os == 'macOS'
         timeout-minutes: 5
         run: bash apps/desktop/scripts/smoke-mac.sh
+
+      # 캐릭터 창의 동작(크기 조절 키, 화면 맨 위 배치, Dock 메뉴와 Dock 누르기)을 실제 macOS에서 확인한다. 실패하면 올리지 않는다.
+      - name: macOS 캐릭터 동작 확인
+        if: runner.os == 'macOS'
+        timeout-minutes: 5
+        run: node apps/desktop/scripts/check-pet.mjs
 
       - name: macOS 앱 안 업데이트 시험
         if: runner.os == 'macOS' && inputs.update_test
