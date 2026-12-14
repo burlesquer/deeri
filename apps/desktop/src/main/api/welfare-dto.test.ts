@@ -217,6 +217,7 @@ describe('welfare response schemas', () => {
       members: [
         { userId: 'u1', nickname: '디키', slackId: 'U012AB3CD', character: CHARACTER, verified: true, verifiedAt: AT, prevBalance: 0 },
         { userId: 'u2', nickname: '모모', slackId: 'U0AAAAAA1', character: CHARACTER, verified: true, verifiedAt: AT, prevBalance: null },
+        { userId: 'u4', nickname: '초과', slackId: 'U0CCCCCC3', character: CHARACTER, verified: true, verifiedAt: AT, prevBalance: -12300 },
         { userId: 'u3', nickname: '나나', slackId: 'U0BBBBBB2', character: CHARACTER, verified: false, verifiedAt: null, prevBalance: null },
       ],
     };

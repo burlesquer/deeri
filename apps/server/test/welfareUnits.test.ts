@@ -136,6 +136,13 @@ describe('welfare balance math', () => {
     expect(prevBalanceOf('2026-03', s)).toBe(0);
   });
 
+  test('a negative entered amount is kept and rolls forward like any other', () => {
+    const s = sources({ anchor: { month: '2026-04', amount: -12_300 }, used: { '2026-04': 100_000 } });
+    expect(prevBalanceOf('2026-04', s)).toBe(-12_300);
+    expect(prevBalanceOf('2026-05', s)).toBe(187_700);
+    expect(monthBalanceOf('2026-04', s)).toMatchObject({ availableAmount: 287_700, remainingAmount: 187_700, usedPercent: 35 });
+  });
+
   test('later months roll forward: previous + credit - used, month by month', () => {
     const s = sources({
       anchor: { month: '2026-04', amount: 50_000 },
@@ -349,6 +356,25 @@ describe('welfare 슬랙 messages', () => {
     expect(won(0)).toBe('0원');
     expect(won(1234567)).toBe('1,234,567원');
     expect(won(-5000)).toBe('-5,000원');
+  });
+
+  test('morning briefing shows an overspent previous balance with its minus sign', () => {
+    const text = briefingMessage('민수', {
+      month: '2026-06',
+      from: '2026-06-01',
+      to: '2026-06-15',
+      prevBalance: -12_300,
+      monthlyCredit: 300_000,
+      availableAmount: 287_700,
+      usedAmount: 0,
+      usedPercent: 0,
+      remainingAmount: 287_700,
+      daysLeft: 16,
+      dailyBudget: 17_981,
+    });
+
+    expect(text).toContain('전월잔액 -12,300원 + 이번달 크레딧 300,000원');
+    expect(text).toContain('사용가능금액: 287,700원');
   });
 
   test('morning briefing follows the old bot format', () => {
@@ -643,6 +669,17 @@ describe('welfare ledger workbook', () => {
     expect(sheet.getCell('I8').value).toEqual({ formula: 'G8+H8', result: 350_000 });
     expect(sheet.getCell('K8').value).toEqual({ formula: 'I8-J8', result: 229_500 });
     expect(sheet.getCell('B9').value).toBe('합계');
+  });
+
+  test('a negative previous balance is written as a negative number and carried into the sums', async () => {
+    const overspent = { ...ROW, prevBalance: -12_300 };
+    const { sheet } = await sheetOf({ ...INPUT, rows: [overspent, ROW] });
+
+    expect(sheet.getCell('H8').value).toBe(-12_300);
+    expect(sheet.getCell('H8').numFmt).toBe('#,##0');
+    expect(sheet.getCell('I8').value).toEqual({ formula: 'G8+H8', result: 287_700 });
+    expect(sheet.getCell('K8').value).toEqual({ formula: 'I8-J8', result: 167_200 });
+    expect(JSON.stringify(sheet.getCell('H10').value)).toContain('37700');
   });
 
   test('an account without a stored full number falls back to the masked suffix', async () => {

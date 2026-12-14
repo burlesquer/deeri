@@ -20,7 +20,7 @@ import {
   memberVerifyLabel,
   needsPrevBalance,
 } from './labels';
-import { AMOUNT_INVALID_MESSAGE, amountInputText, parseAmount } from './money';
+import { SIGNED_AMOUNT_INVALID_MESSAGE, amountInputText, parseSignedAmount } from './money';
 import { LoadGuard } from './parts';
 import { useWelfare, useWelfareLoad } from './welfare-context';
 // 닉네임 줄(.member-info 등)은 팀 관리의 팀원 줄과 같은 모양을 쓴다.
@@ -29,6 +29,8 @@ import '../team/team.css';
 const SPRITE_SCALE = 2;
 const FIRST_PAGE = 1;
 const UNVERIFIED_HINT = '우리카드 인증을 마친 팀원에게만 입력할 수 있습니다.';
+/** 입력칸에 마우스를 올리면 보이는 안내. 줄 높이가 고정이라 화면에 따로 적지 않는다. */
+const OVERSPENT_HINT = '지난달에 초과해서 썼다면 -12,300처럼 음수로 입력합니다.';
 
 interface MemberRowProps {
   member: WelfareAdminMemberDto;
@@ -40,12 +42,13 @@ function MemberRow({ member, onSaved, onError }: MemberRowProps) {
   const { reportError } = useWelfare();
   const [draft, setDraft] = useState(() => amountInputText(member.prevBalance));
   const saving = useRequest();
-  const amount = parseAmount(draft);
+  // 지난달에 초과해서 쓴 팀원은 전월 잔액이 음수다: 맨 앞의 '-'를 받는다.
+  const amount = parseSignedAmount(draft);
   const unchanged = amount !== null && amount === member.prevBalance;
 
   const save = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
-    if (amount === null) return onError({ code: 'VALIDATION', message: AMOUNT_INVALID_MESSAGE });
+    if (amount === null) return onError({ code: 'VALIDATION', message: SIGNED_AMOUNT_INVALID_MESSAGE });
     onError(null);
     const outcome: { error: ClientError } = { error: { code: 'NETWORK', message: NETWORK_ERROR_MESSAGE } };
     const updated = await saving.run(async () => {
@@ -77,10 +80,11 @@ function MemberRow({ member, onSaved, onError }: MemberRowProps) {
           className="field-input admin-balance-input"
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
-          inputMode="numeric"
+          // 숫자 자판(numeric)에는 '-'가 없을 수 있어 글자 자판을 그대로 둔다.
+          inputMode="text"
           placeholder={member.verified ? '전월 잔액' : '인증 전'}
           aria-label={`${member.nickname}님의 전월 잔액(원)`}
-          title={member.verified ? undefined : UNVERIFIED_HINT}
+          title={member.verified ? OVERSPENT_HINT : UNVERIFIED_HINT}
           disabled={!member.verified || saving.busy}
         />
         <Button type="submit" size="small" busy={saving.busy} busyLabel="저장" disabled={!member.verified || unchanged}>

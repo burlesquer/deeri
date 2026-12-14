@@ -73,6 +73,7 @@ describe('admin members', () => {
     expect(needsPrevBalance({ verified: true, prevBalance: null })).toBe(true);
     expect(needsPrevBalance({ verified: true, prevBalance: 0 })).toBe(false);
     expect(needsPrevBalance({ verified: true, prevBalance: 12000 })).toBe(false);
+    expect(needsPrevBalance({ verified: true, prevBalance: -12300 })).toBe(false);
     expect(needsPrevBalance({ verified: false, prevBalance: null })).toBe(false);
   });
 });

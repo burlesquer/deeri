@@ -237,6 +237,38 @@ describe('GET /welfare/summary', () => {
     expect(await summary()).toMatchObject({ month: '2026-07', prevBalance: 10_000, availableAmount: 310_000 });
   });
 
+  test('a negative entered balance (overspent last month) lowers what is available', async () => {
+    await setPrevBalance(team.ctx, team.manager.token, team.member.user.id, -12_300);
+    await collect([item('A1', '2026-06-03', 100_000)]);
+
+    expect(await summary()).toMatchObject({
+      prevBalance: -12_300,
+      monthlyCredit: 300_000,
+      availableAmount: 287_700,
+      usedAmount: 100_000,
+      usedPercent: 35,
+      remainingAmount: 187_700,
+      dailyBudget: 11_731,
+    });
+
+    team.ctx.clock.advance(20 * DAY);
+    // 다음 달로 굴릴 때도 음수에서 시작한다: -12,300 + 300,000 - 100,000
+    expect((await summary()).prevBalance).toBe(187_700);
+  });
+
+  test('a balance more negative than the credit leaves nothing available and 0% used', async () => {
+    await setPrevBalance(team.ctx, team.manager.token, team.member.user.id, -400_000);
+
+    expect(await summary()).toMatchObject({
+      prevBalance: -400_000,
+      availableAmount: -100_000,
+      usedAmount: 0,
+      usedPercent: 0,
+      remainingAmount: -100_000,
+      dailyBudget: -6_250,
+    });
+  });
+
   test('overspending shows a negative remaining amount and budget', async () => {
     await collect([item('A1', '2026-06-03', 316_000)]);
 

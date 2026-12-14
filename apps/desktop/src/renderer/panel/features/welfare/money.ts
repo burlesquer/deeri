@@ -31,10 +31,23 @@ export function parseAmount(raw: string): number | null {
   return Number.isSafeInteger(amount) && amount <= WELFARE_LIMITS.amountMax ? amount : null;
 }
 
+/**
+ * 전월 잔액처럼 음수도 되는 금액. 맨 앞의 '-'(또는 유니코드 빼기 '−')만 부호로 읽고 나머지는 parseAmount와 같다.
+ * 한도는 양쪽이 같다. '-0'은 0이다.
+ */
+export function parseSignedAmount(raw: string): number | null {
+  const trimmed = raw.trim();
+  const negative = /^[-−]/.test(trimmed);
+  const amount = parseAmount(negative ? trimmed.slice(1) : trimmed);
+  if (amount === null) return null;
+  return negative && amount !== 0 ? -amount : amount;
+}
+
 /** 입력칸에 넣어 둘 글자. 아직 기입하지 않은 값(null)은 빈칸 */
 export const amountInputText = (amount: number | null): string => (amount === null ? '' : groupDigits(amount));
 
 export const AMOUNT_INVALID_MESSAGE = `0원부터 ${groupDigits(WELFARE_LIMITS.amountMax)}원까지 숫자로 입력해 주세요.`;
+export const SIGNED_AMOUNT_INVALID_MESSAGE = `${groupDigits(-WELFARE_LIMITS.amountMax)}원부터 ${groupDigits(WELFARE_LIMITS.amountMax)}원까지 숫자로 입력해 주세요.`;
 
 /** 진행 막대에 칠할 칸 수: percent(0~100 밖이면 잘라 낸다)를 cells칸으로 나눈다. 조금이라도 썼으면 한 칸은 칠한다. */
 export function filledCells(percent: number, cells: number): number {

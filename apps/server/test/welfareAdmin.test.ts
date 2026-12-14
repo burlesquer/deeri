@@ -82,6 +82,32 @@ describe('welfare admin: members and previous balances', () => {
     expect(countRows(team.ctx, 'welfare_prev_balances')).toBe(2);
   });
 
+  test('a negative balance is stored as entered, up to the same limit as a positive one', async () => {
+    const userId = team.member.user.id;
+    const put = (amount: number) =>
+      call(team.ctx, 'PUT', `/welfare/admin/members/${userId}/prev-balance`, { token: mgr(), body: { amount } });
+
+    const listed = await setPrevBalance(team.ctx, mgr(), userId, -12_300);
+
+    expect(listed.members.find((m) => m.userId === userId)?.prevBalance).toBe(-12_300);
+    expect(team.ctx.db.prepare('SELECT amount FROM welfare_prev_balances WHERE user_id = ?').get(userId)).toEqual({
+      amount: -12_300,
+    });
+    dataOf(await put(-100_000_000));
+    expect(errorCodeOf(await put(-100_000_001))).toBe('VALIDATION');
+    expect(errorCodeOf(await put(-0.5))).toBe('VALIDATION');
+  });
+
+  test('zeroing replaces a negative balance too', async () => {
+    await setPrevBalance(team.ctx, mgr(), team.member.user.id, -12_300);
+
+    const result = dataOf(
+      await call<WelfareAdminMembersDto>(team.ctx, 'POST', '/welfare/admin/prev-balances/zero', { token: mgr() }),
+    );
+
+    expect(result.members.find((m) => m.userId === team.member.user.id)?.prevBalance).toBe(0);
+  });
+
   test('the listed balance is rolled forward to the current month', async () => {
     await setPrevBalance(team.ctx, mgr(), team.member.user.id, 50_000);
     await collect([item('A1', '2026-06-03', 100_000)]);

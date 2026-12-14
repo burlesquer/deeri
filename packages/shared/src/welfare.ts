@@ -54,6 +54,16 @@ const amountSchema = z
   .min(0, '금액은 0원 이상이어야 합니다.')
   .max(WELFARE_LIMITS.amountMax, '금액이 너무 큽니다.');
 
+/**
+ * 전월 잔액은 음수일 수 있다: 지난달에 사용가능금액보다 더 썼으면 그만큼이 이번 달로 넘어온다.
+ * 한도는 양쪽이 같다(-amountMax ~ amountMax).
+ */
+const signedAmountSchema = z
+  .number({ message: '금액을 숫자로 입력해 주세요.' })
+  .int('금액은 원 단위 정수여야 합니다.')
+  .min(-WELFARE_LIMITS.amountMax, '금액이 너무 작습니다.')
+  .max(WELFARE_LIMITS.amountMax, '금액이 너무 큽니다.');
+
 // ---------- 요청 ----------
 
 /** 카드번호 자릿수. 우리카드 법인카드는 16자리다. */
@@ -155,8 +165,11 @@ export type WelfareSignaturePoint = z.infer<typeof signaturePointSchema>;
 export const welfareManagerAssignSchema = z.object({ userId: z.string().min(1) });
 export type WelfareManagerAssignRequest = z.infer<typeof welfareManagerAssignSchema>;
 
-/** 팀원의 전월 잔액 기입 (복후비 관리자만, 인증된 팀원에게만). 0도 기입한 것으로 본다. */
-export const welfarePrevBalanceSchema = z.object({ amount: amountSchema });
+/**
+ * 팀원의 전월 잔액 기입 (복후비 관리자만, 인증된 팀원에게만). 0도 기입한 것으로 본다.
+ * 지난달에 초과해서 쓴 팀원은 음수로 기입한다(예: -12300).
+ */
+export const welfarePrevBalanceSchema = z.object({ amount: signedAmountSchema });
 export type WelfarePrevBalanceRequest = z.infer<typeof welfarePrevBalanceSchema>;
 
 /** 팀 크레딧 일괄 설정 (복후비 관리자만). 이번 달부터 적용된다. */
@@ -315,7 +328,7 @@ export interface WelfareAdminMemberDto {
   character: Character;
   verified: boolean;
   verifiedAt: string | null;
-  /** 복후비 관리자가 기입한 전월 잔액. 아직 기입하지 않았으면 null */
+  /** 복후비 관리자가 기입한 전월 잔액(초과 사용이면 음수). 아직 기입하지 않았으면 null */
   prevBalance: number | null;
 }
 
