@@ -1,8 +1,9 @@
 /**
  * 펫 창의 자리 계산. (순수 계산)
  * 창은 고정 크기다: 캐릭터를 가운데 두고 위아래로 메뉴가 펼쳐질 자리를, 양옆으로 말풍선 자리를 붙였다.
- * 화면 밖으로 나가지 않게 막는 것은 캐릭터뿐이다. 나머지 자리는 투명하고 마우스가 통과하므로 화면 가장자리 밖으로 나가도 된다.
- * 그래서 캐릭터를 화면 어디에나 둘 수 있고, 메뉴는 자리가 있는 쪽(위 또는 아래)으로 펼친다.
+ * 화면 밖으로 나가지 않게 막는 것은 캐릭터와, 좌우로는 메뉴의 폭뿐이다. 나머지 자리는 투명하고 마우스가 통과하므로 화면 가장자리 밖으로 나가도 된다.
+ * 그래서 캐릭터를 화면 맨 위와 맨 아래까지 둘 수 있고, 메뉴는 자리가 있는 쪽(위 또는 아래)으로 펼친다.
+ * 좌우 가장자리에서는 메뉴가 들어갈 만큼 안쪽에서 멈춘다: 메뉴를 열고 닫을 때 캐릭터가 옆으로 움직이지 않는다.
  * 저장하는 위치는 예전부터 쓰던 "몸통 상자"(창의 위쪽 가운데 208×692)의 왼쪽 위다: 예전 버전이 저장한 위치에서도 캐릭터가 같은 자리에 나타난다.
  */
 interface Point {
@@ -94,18 +95,19 @@ export function bubbleSide(window: Rect, area: Rect): BubbleSide {
 const clamp = (value: number, min: number, max: number): number => Math.min(Math.max(value, min), Math.max(min, max));
 
 /**
- * 화면 안에 있어야 하는 부분: 캐릭터와 머리 위·발 아래의 작은 여백. (화면 좌표, 정수)
- * factor는 펫 크기의 배율(common/pet-zoom.ts의 petZoomFactor)이고, 캐릭터는 발을 기준으로 줄어든다.
+ * 화면 안에 있어야 하는 부분. (화면 좌표, 정수)
+ * 위아래로는 캐릭터와 머리 위·발 아래의 작은 여백, 좌우로는 펼친 메뉴의 폭(캐릭터보다 넓다)이다.
+ * factor는 펫 크기의 배율(common/pet-zoom.ts의 petZoomFactor)이고, 캐릭터와 메뉴는 발을 기준으로 줄어든다.
  */
 export function keepRectOf(window: Point, factor: number): Rect {
-  const left = Math.floor(window.x + PET_ANCHOR.x - (PET_CHARACTER_SIZE.width / 2) * factor);
+  const left = Math.floor(window.x + PET_ANCHOR.x - (MENU_WIDTH / 2 + MENU_MARGIN) * factor);
   const top = Math.floor(window.y + PET_ANCHOR.y - (PET_CHARACTER_SIZE.height + HEAD_ROOM) * factor);
-  const right = Math.ceil(window.x + PET_ANCHOR.x + (PET_CHARACTER_SIZE.width / 2) * factor);
+  const right = Math.ceil(window.x + PET_ANCHOR.x + (MENU_WIDTH / 2 + CHIP_SHADOW + MENU_MARGIN) * factor);
   const bottom = Math.ceil(window.y + PET_ANCHOR.y + FOOT_ROOM * factor);
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
-/** 캐릭터가 작업 영역 안에 들어오도록 창의 위치를 조정한다. 끌어다 놓은 자리가 곧 캐릭터가 쉬는 자리다. */
+/** 캐릭터(와 메뉴의 폭)가 작업 영역 안에 들어오도록 창의 위치를 조정한다. 끌어다 놓은 자리가 곧 캐릭터가 쉬는 자리다. */
 export function settlePet(window: Point, factor: number, area: Rect): Point {
   const keep = keepRectOf(window, factor);
   const x = clamp(keep.x, area.x, area.x + area.width - keep.width);
@@ -128,7 +130,8 @@ export interface MenuPlacement {
  * - prefer 쪽에 자리가 있으면 그쪽, 없고 반대쪽에 있으면 반대쪽. (열려 있는 메뉴는 지금 쪽을 prefer로 주어 뒤집히지 않게 한다)
  * - 위아래 모두 모자라면(낮은 화면의 가운데) 덜 모자란 쪽으로 펼치고, 모자란 만큼만 캐릭터를 비켜 준다.
  *   캐릭터가 화면 밖으로 나갈 만큼은 비키지 않는다: 메뉴보다 낮은 화면에서는 메뉴의 끝이 잘린다.
- * - 메뉴가 캐릭터보다 넓으므로, 좌우 가장자리에서는 메뉴가 들어올 만큼 옆으로 비킨다.
+ * - 쉬는 자리(settlePet)는 이미 메뉴의 폭만큼 좌우 여유가 있어 옆으로는 움직이지 않는다.
+ *   그보다 가장자리에 가깝게 남아 있던 자리(예전 버전이 저장한 자리)만 메뉴가 들어올 만큼 옆으로 비킨다.
  */
 export function placeMenu(rest: Point, factor: number, chips: number, area: Rect, prefer: MenuSide): MenuPlacement {
   const count = Math.min(Math.max(Math.trunc(chips), 0), PET_MENU_MAX_CHIPS);
@@ -146,9 +149,7 @@ export function placeMenu(rest: Point, factor: number, chips: number, area: Rect
   const room = side === 'up' ? area.y + area.height - (keep.y + keep.height) : keep.y - area.y;
   const shift = Math.min(Math.max(over[side], 0), Math.max(room, 0));
 
-  const left = rest.x + PET_ANCHOR.x - (MENU_WIDTH / 2 + MENU_MARGIN) * factor;
-  const width = (MENU_WIDTH + CHIP_SHADOW + 2 * MENU_MARGIN) * factor;
-  const slide = clamp(left, area.x, area.x + area.width - width) - left;
+  const slide = clamp(keep.x, area.x, area.x + area.width - keep.width) - keep.x;
 
   return {
     side,

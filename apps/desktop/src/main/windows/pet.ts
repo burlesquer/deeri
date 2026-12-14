@@ -23,7 +23,7 @@ import { APP_ICON_PATH, APP_NAME } from '../app-identity';
 import { logError } from '../log';
 import { loadRenderer, PRELOAD_PATH } from './load';
 import { fallbackMs, INITIAL_PET_VISIBILITY, reducePet, type PetEvent } from './pet-phase';
-import { resolvePetWindow } from './pet-position';
+import { dragPetWindow, isPetWindowResized, resolvePetWindow } from './pet-position';
 import type { PetZoomStore } from './pet-zoom-store';
 import type { PositionStore } from './position-store';
 import { secureWebPreferences } from './security';
@@ -170,25 +170,25 @@ export function createPetWindow(
   const moveTo = (position: Point): void =>
     window.setBounds({ ...PET_WINDOW_SIZE, x: Math.round(position.x), y: Math.round(position.y) });
 
-  const followCursor = (): void => {
-    if (!drag || window.isDestroyed()) return;
-    const cursor = screen.getCursorScreenPoint();
-    moveTo({
-      x: drag.origin.x + cursor.x - drag.cursor.x,
-      y: drag.origin.y + cursor.y - drag.cursor.y,
-    });
-  };
-
   // 창은 화면보다 클 수 있다. 만들 때는 화면 높이로 줄어들 수 있어, 크기를 한 번 더 지정한다.
   moveTo(rest);
   // 그래도 운영체제가 창을 줄였다면 캐릭터와 메뉴의 자리가 계산과 어긋난다: 원인을 찾을 수 있게 남긴다.
   const created = window.getBounds();
-  if (created.width !== PET_WINDOW_SIZE.width || created.height !== PET_WINDOW_SIZE.height) {
+  if (isPetWindowResized(created, PET_WINDOW_SIZE)) {
     logError('pet-window', new Error(`펫 창 크기가 요청과 다릅니다: ${created.width}x${created.height}`));
   }
 
   /** 캐릭터가 있는 디스플레이의 작업 영역 */
   const workAreaOf = (position: Point): Rect => screen.getDisplayMatching(keepRectOf(position, factor())).workArea;
+
+  /** 끄는 동안에도 쉴 수 있는 자리까지만 따라간다: 놓는 순간 캐릭터가 튕겨 돌아오지 않는다. 화면 사이는 그대로 넘어간다. */
+  const followCursor = (): void => {
+    if (!drag || window.isDestroyed()) return;
+    const cursor = screen.getCursorScreenPoint();
+    const target = { x: drag.origin.x + cursor.x - drag.cursor.x, y: drag.origin.y + cursor.y - drag.cursor.y };
+    const workAreas = screen.getAllDisplays().map((display) => display.workArea);
+    moveTo(dragPetWindow(target, factor(), workAreas, workAreaOf(target)));
+  };
 
   const currentSide = (): BubbleSide => {
     if (window.isDestroyed()) return 'right';
@@ -345,7 +345,7 @@ export function createPetWindow(
       // 렌더러는 프레임당 한 번만 이동을 요청하므로, 놓는 순간의 커서 위치를 한 번 더 반영한다.
       followCursor();
       drag = null;
-      // 화면 안에 가두는 것은 캐릭터뿐이다. 놓은 자리가 쉬는 자리가 되고, 메뉴가 열려 있으면 그 자리에서 다시 펼친다.
+      // 화면 안에 가두는 것은 캐릭터와 메뉴의 폭뿐이다. 놓은 자리가 쉬는 자리가 되고, 메뉴가 열려 있으면 그 자리에서 다시 펼친다.
       settle(window.getBounds());
       store.save(bodyPositionOf(rest));
     },

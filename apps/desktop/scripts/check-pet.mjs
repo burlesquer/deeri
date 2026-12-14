@@ -216,6 +216,8 @@ async function checkMenu(page, label, expectedSide) {
   await wait(600);
   const settled = (await onScreen(page, '.pet-menu')) ?? menu;
   const character = await onScreen(page, '.pet-button');
+  const opened = (await windowState()).bounds;
+  check(`${label}: 메뉴를 열어도 캐릭터가 옆으로 움직이지 않음`, opened.x === rest.x, `창 x 전 ${rest.x} 후 ${opened.x}`);
   checkOnScreen(`${label}: 메뉴가 ${expectedSide === 'up' ? '위' : '아래'}로 열림`, settled?.side === expectedSide, `방향 ${settled?.side} 메뉴 ${brief(settled)}`);
   checkOnScreen(`${label}: 메뉴가 화면 안에 있음`, settled?.inside === true, `메뉴 ${brief(settled)}`);
   check(`${label}: 메뉴를 열어도 캐릭터가 화면 안에 있음`, character?.inside === true, `캐릭터 ${brief(character)}`);

@@ -1,12 +1,84 @@
 import { describe, expect, it } from 'vitest';
-import { keepRectOf, PET_BODY_SIZE, PET_BUBBLE_ROOM } from '../../common/pet-layout';
+import { keepRectOf, PET_BODY_SIZE, PET_BUBBLE_ROOM, settlePet } from '../../common/pet-layout';
 import type { Rect } from './geometry';
-import { resolvePetWindow } from './pet-position';
+import { dragPetWindow, isPetWindowResized, resolvePetWindow } from './pet-position';
 
 const PRIMARY: Rect = { x: 0, y: 0, width: 1920, height: 1040 };
 const SECOND: Rect = { x: 1920, y: 0, width: 1280, height: 984 };
 /** 처음 자리: 몸통 상자가 작업 영역의 오른쪽 아래(가장자리에서 24px) */
 const DEFAULT_WINDOW = { x: 1920 - PET_BODY_SIZE.width - 24 - PET_BUBBLE_ROOM, y: 1040 - PET_BODY_SIZE.height };
+
+describe('dragPetWindow', () => {
+  const BOTH = [PRIMARY, SECOND];
+
+  it('follows the cursor while the character is inside one display', () => {
+    expect(dragPetWindow({ x: 700, y: 100 }, 1, BOTH, PRIMARY)).toEqual({ x: 700, y: 100 });
+  });
+
+  it('stops where the pet may rest at an outer edge, so it does not spring back on release', () => {
+    const target = { x: -900, y: -900 };
+
+    expect(dragPetWindow(target, 1, BOTH, PRIMARY)).toEqual(settlePet(target, 1, PRIMARY));
+  });
+
+  it('keeps following the cursor across the seam between two displays', () => {
+    // 캐릭터(와 메뉴 폭)가 두 화면에 걸쳐 있다: 어느 한쪽에 붙잡지 않는다.
+    const straddling = [1920 - 376 + 10, 1920 - 280, 1920 - 188 - 10].map((x) => ({ x, y: 100 }));
+
+    for (const target of straddling) expect(dragPetWindow(target, 1, BOTH, PRIMARY)).toEqual(target);
+  });
+
+  it('moves smoothly all the way from one display onto the next', () => {
+    let last = dragPetWindow({ x: 1300, y: 100 }, 1, BOTH, PRIMARY).x;
+    for (let x = 1301; x <= 2200; x += 1) {
+      const next = dragPetWindow({ x, y: 100 }, 1, BOTH, x < 1640 ? PRIMARY : SECOND).x;
+
+      expect(next - last).toBeLessThanOrEqual(1);
+      expect(next).toBeGreaterThanOrEqual(last);
+      last = next;
+    }
+    expect(last).toBe(2200);
+  });
+
+  it('holds the pet inside the nearest display when it is dragged past every display', () => {
+    const target = { x: 9000, y: 100 };
+
+    expect(dragPetWindow(target, 1, BOTH, SECOND)).toEqual(settlePet(target, 1, SECOND));
+  });
+
+  it('stops at the edge of the display the pet is on, not of the nearest one it was given', () => {
+    // 왼쪽으로 반쯤 나갔다: 걸친 화면은 PRIMARY 하나다. nearest로 다른 화면을 줘도 PRIMARY에서 멈춘다.
+    expect(dragPetWindow({ x: -300, y: 100 }, 1, BOTH, SECOND)).toEqual({ x: -188, y: 100 });
+    expect(dragPetWindow({ x: -300, y: 100 }, 0.5, BOTH, SECOND)).toEqual({ x: -234, y: 100 });
+  });
+
+  it('keeps following across the seam at a smaller size too', () => {
+    // 크기 0.5에서 캐릭터 둘레는 창의 x+234..x+328이다: 1880..1974로 두 화면에 걸친다.
+    const target = { x: 1920 - 234 - 40, y: 100 };
+
+    expect(dragPetWindow(target, 0.5, BOTH, PRIMARY)).toEqual(target);
+  });
+
+  it('holds the pet on the nearest display while it crosses a gap between displays', () => {
+    const FAR: Rect = { x: 2400, y: 0, width: 1280, height: 984 };
+    // 캐릭터 둘레가 2020..2208: 두 화면 사이의 빈 곳이라 어느 화면에도 닿지 않는다.
+    const target = { x: 2020 - 188, y: 100 };
+
+    expect(dragPetWindow(target, 1, [PRIMARY, FAR], PRIMARY)).toEqual({ x: 1920 - 376, y: 100 });
+    expect(dragPetWindow(target, 1, [PRIMARY, FAR], FAR)).toEqual({ x: 2400 - 188, y: 100 });
+  });
+
+  it('stays on the taller display below the bottom of a shorter neighbour', () => {
+    // 캐릭터 둘레가 x 1830..2018, y 992..1152: 옆 화면(높이 984)보다 아래라 PRIMARY에만 닿는다.
+    const target = { x: 1920 - 188 - 90, y: 460 };
+
+    expect(dragPetWindow(target, 1, BOTH, SECOND)).toEqual({ x: 1920 - 376, y: 1040 - 692 });
+  });
+
+  it('follows the pet size', () => {
+    expect(dragPetWindow({ x: -900, y: 100 }, 0.5, BOTH, PRIMARY)).toEqual(settlePet({ x: -900, y: 100 }, 0.5, PRIMARY));
+  });
+});
 
 describe('resolvePetWindow', () => {
   it('starts at the bottom-right of the primary display when nothing was saved', () => {
@@ -46,5 +118,27 @@ describe('resolvePetWindow', () => {
 
     expect(keep.y).toBeGreaterThanOrEqual(0);
     expect(keep.y + keep.height).toBeLessThanOrEqual(600);
+  });
+});
+
+describe('isPetWindowResized', () => {
+  const REQUESTED = { width: 560, height: 1220 };
+
+  it('accepts the requested size', () => {
+    expect(isPetWindowResized({ width: 560, height: 1220 }, REQUESTED)).toBe(false);
+  });
+
+  it('accepts a one-pixel difference from display scaling', () => {
+    expect(isPetWindowResized({ width: 560, height: 1221 }, REQUESTED)).toBe(false);
+    expect(isPetWindowResized({ width: 559, height: 1219 }, REQUESTED)).toBe(false);
+  });
+
+  it('reports a window the system shrank to the screen height', () => {
+    expect(isPetWindowResized({ width: 560, height: 1040 }, REQUESTED)).toBe(true);
+  });
+
+  it('reports a difference of two pixels or more in either direction', () => {
+    expect(isPetWindowResized({ width: 562, height: 1220 }, REQUESTED)).toBe(true);
+    expect(isPetWindowResized({ width: 560, height: 1218 }, REQUESTED)).toBe(true);
   });
 });
