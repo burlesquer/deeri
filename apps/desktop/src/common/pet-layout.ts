@@ -115,6 +115,49 @@ export function settlePet(window: Point, factor: number, area: Rect): Point {
   return { x: Math.round(window.x + x - keep.x), y: Math.round(window.y + y - keep.y) };
 }
 
+/** 실제로 띄우는 창: 화면 좌표의 상자와, 온전한 창에서 왼쪽·위가 잘려 나간 만큼 */
+export interface PetFrame {
+  bounds: Rect;
+  cut: Point;
+}
+
+const NO_CUT: Point = { x: 0, y: 0 };
+
+/**
+ * 창을 캐릭터가 있는 디스플레이 안으로 잘라 낸다. display는 그 디스플레이의 전체 영역이고, 자를 필요가 없으면 null이다.
+ * macOS는 여러 디스플레이에 걸친 창을 한 디스플레이에만 그린다. 창은 캐릭터보다 훨씬 커서(메뉴·말풍선 자리),
+ * 디스플레이가 만나는 곳에서는 옆 디스플레이에 더 많이 걸칠 수 있고, 그러면 캐릭터가 있는 쪽이 그려지지 않는다.
+ * 잘라 낸 창은 캐릭터가 있는 디스플레이에만 걸친다. 왼쪽·위가 잘리면 창 안의 내용이 그만큼 밀리므로,
+ * 펫 창은 cut만큼 캐릭터를 당겨 그린다(petAnchorAt).
+ * 창이 그 디스플레이와 겹치지 않으면(끄는 중에 화면 사이의 빈 곳) 자르지 않는다.
+ */
+export function clipPetWindow(window: Point, display: Rect | null): PetFrame {
+  const full: Rect = { x: Math.round(window.x), y: Math.round(window.y), ...PET_WINDOW_SIZE };
+  if (!display) return { bounds: full, cut: NO_CUT };
+  const left = Math.max(full.x, Math.ceil(display.x));
+  const top = Math.max(full.y, Math.ceil(display.y));
+  const right = Math.min(full.x + full.width, Math.floor(display.x + display.width));
+  const bottom = Math.min(full.y + full.height, Math.floor(display.y + display.height));
+  if (right <= left || bottom <= top) return { bounds: full, cut: NO_CUT };
+  return {
+    bounds: { x: left, y: top, width: right - left, height: bottom - top },
+    cut: { x: left - full.x, y: top - full.y },
+  };
+}
+
+const isCutAxis = (value: unknown, limit: number): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= limit;
+
+/** 메인 프로세스에서 받은 cut을 읽는다. 읽을 수 없으면 잘리지 않은 것으로 본다. */
+export function normalizePetCut(value: unknown): Point {
+  if (typeof value !== 'object' || value === null) return NO_CUT;
+  const { x, y } = value as { x?: unknown; y?: unknown };
+  return isCutAxis(x, PET_WINDOW_SIZE.width) && isCutAxis(y, PET_WINDOW_SIZE.height) ? { x, y } : NO_CUT;
+}
+
+/** 왼쪽·위가 cut만큼 잘린 창 안에서 캐릭터의 발이 놓이는 점 */
+export const petAnchorAt = (cut: Point): Point => ({ x: PET_ANCHOR.x - cut.x, y: PET_ANCHOR.y - cut.y });
+
 /** 메뉴가 캐릭터의 어느 쪽으로 펼쳐지는지 */
 export const MENU_SIDES = ['up', 'down'] as const;
 export type MenuSide = (typeof MENU_SIDES)[number];

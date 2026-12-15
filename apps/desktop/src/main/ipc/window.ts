@@ -90,6 +90,7 @@ export function registerWindowIpc(router: IpcRouter, ctx: IpcContext): void {
   router.query(IPC.petReady, () => pet.ready());
   router.query(IPC.petBubbleSide, () => pet.bubbleSide());
   router.query(IPC.petZoom, () => pet.zoom());
+  router.query(IPC.petCut, () => pet.cut());
   router.handle(IPC.petMenuOpen, petMenuChipsSchema, (chips) => ok(pet.openMenu(chips)));
   router.on(IPC.petMenuClose, noPayloadSchema, () => pet.closeMenu());
 

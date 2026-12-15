@@ -160,6 +160,8 @@ const api: DeeriApi = {
     onMenuSide: (listener) => subscribe(IPC.petMenuSideChanged, listener),
     zoom: () => invoke(IPC.petZoom),
     onZoom: (listener) => subscribe(IPC.petZoomChanged, listener),
+    cut: () => invoke(IPC.petCut),
+    onCut: (listener) => subscribe(IPC.petCutChanged, listener),
     onPanelHidden: (listener) => subscribe(IPC.petPanelHidden, () => listener()),
   },
   panel: {

@@ -3,13 +3,16 @@ import {
   bodyPositionOf,
   bodyRectOf,
   bubbleSide,
+  clipPetWindow,
   keepRectOf,
+  normalizePetCut,
   PET_ANCHOR,
   PET_BODY_SIZE,
   PET_BUBBLE_ROOM,
   PET_CHARACTER_SIZE,
   PET_MENU_ROOM,
   PET_WINDOW_SIZE,
+  petAnchorAt,
   placeMenu,
   settlePet,
   windowPositionOf,
@@ -267,6 +270,94 @@ describe('placement on any display, at any pet size', () => {
           expect(placeMenu(rest, factor, chips, area, placed.side).side).toBe(placed.side);
         }
       }
+    }
+  });
+});
+
+describe('clipPetWindow', () => {
+  // 위에 두 대(왼쪽, 오른쪽), 그 아래 가운데에 한 대: 세 디스플레이가 한곳에서 만난다.
+  const TOP_LEFT_DISPLAY = { x: -1280, y: -1440, width: 2560, height: 1440 };
+  const TOP_RIGHT_DISPLAY = { x: 1280, y: -1440, width: 2560, height: 1440 };
+  const BOTTOM_DISPLAY = { x: 0, y: 0, width: 2560, height: 1440 };
+  const overlap = (a: { x: number; y: number; width: number; height: number }, b: typeof a): number => {
+    const width = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+    const height = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+    return width > 0 && height > 0 ? width * height : 0;
+  };
+
+  it('leaves the window whole when there is nothing to clip to', () => {
+    expect(clipPetWindow({ x: 100.4, y: -200.6 }, null)).toEqual({
+      bounds: { x: 100, y: -201, ...PET_WINDOW_SIZE },
+      cut: { x: 0, y: 0 },
+    });
+  });
+
+  it('leaves a window that is already inside the display untouched', () => {
+    const display = { x: 0, y: 0, width: 2560, height: 1440 };
+
+    expect(clipPetWindow({ x: 500, y: 100 }, display)).toEqual({
+      bounds: { x: 500, y: 100, ...PET_WINDOW_SIZE },
+      cut: { x: 0, y: 0 },
+    });
+  });
+
+  it('cuts off what sticks out to the left and above, and reports how far the content moved', () => {
+    const frame = clipPetWindow({ x: -188, y: -532 }, BOTTOM_DISPLAY);
+
+    expect(frame).toEqual({
+      bounds: { x: 0, y: 0, width: PET_WINDOW_SIZE.width - 188, height: PET_WINDOW_SIZE.height - 532 },
+      cut: { x: 188, y: 532 },
+    });
+  });
+
+  it('cuts off what sticks out to the right and below without moving the content', () => {
+    const frame = clipPetWindow({ x: 2560 - 372, y: 1440 - 692 }, BOTTOM_DISPLAY);
+
+    expect(frame).toEqual({ bounds: { x: 2560 - 372, y: 1440 - 692, width: 372, height: 692 }, cut: { x: 0, y: 0 } });
+  });
+
+  it('keeps the character at the same place on screen after the cut', () => {
+    const window = { x: -188, y: -532 };
+    const frame = clipPetWindow(window, BOTTOM_DISPLAY);
+    const anchor = petAnchorAt(frame.cut);
+
+    expect({ x: frame.bounds.x + anchor.x, y: frame.bounds.y + anchor.y }).toEqual({
+      x: window.x + PET_ANCHOR.x,
+      y: window.y + PET_ANCHOR.y,
+    });
+  });
+
+  it('keeps the whole window on the display of the character where three displays meet', () => {
+    // 위 오른쪽 디스플레이의 왼쪽 아래 구석에서 쉬는 캐릭터: 온전한 창은 아래 디스플레이에 가장 많이 걸친다.
+    const window = settlePet({ x: 1000, y: -400 }, 1, TOP_RIGHT_DISPLAY);
+    const full = { ...window, ...PET_WINDOW_SIZE };
+    expect(overlap(full, BOTTOM_DISPLAY)).toBeGreaterThan(overlap(full, TOP_RIGHT_DISPLAY));
+
+    const { bounds } = clipPetWindow(window, TOP_RIGHT_DISPLAY);
+
+    expect(overlap(bounds, TOP_RIGHT_DISPLAY)).toBe(bounds.width * bounds.height);
+    expect(overlap(bounds, BOTTOM_DISPLAY)).toBe(0);
+    expect(overlap(bounds, TOP_LEFT_DISPLAY)).toBe(0);
+    // 캐릭터와 메뉴의 폭은 잘리지 않는다.
+    expect(overlap(keepRectOf(window, 1), bounds)).toBe(keepRectOf(window, 1).width * keepRectOf(window, 1).height);
+  });
+
+  it('does not clip when the window is off the display altogether', () => {
+    expect(clipPetWindow({ x: 5000, y: 5000 }, BOTTOM_DISPLAY)).toEqual({
+      bounds: { x: 5000, y: 5000, ...PET_WINDOW_SIZE },
+      cut: { x: 0, y: 0 },
+    });
+  });
+});
+
+describe('normalizePetCut', () => {
+  it('reads a cut inside the window', () => {
+    expect(normalizePetCut({ x: 188, y: 532 })).toEqual({ x: 188, y: 532 });
+  });
+
+  it('falls back to no cut for anything else', () => {
+    for (const value of [null, undefined, 3, 'x', {}, { x: 1 }, { x: -1, y: 0 }, { x: 0.5, y: 0 }, { x: 0, y: 99_999 }]) {
+      expect(normalizePetCut(value)).toEqual({ x: 0, y: 0 });
     }
   });
 });

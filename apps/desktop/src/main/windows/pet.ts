@@ -1,4 +1,4 @@
-import { BrowserWindow, screen } from 'electron';
+import { BrowserWindow, screen, type Display } from 'electron';
 import { IPC } from '../../common/ipc';
 import type { PetVisibility } from '../../common/pet-visibility';
 import {
@@ -11,6 +11,7 @@ import {
 import {
   bodyPositionOf,
   bubbleSide as bubbleSideOf,
+  clipPetWindow,
   keepRectOf,
   PET_WINDOW_SIZE,
   placeMenu,
@@ -55,6 +56,8 @@ export interface PetWindow {
   closeMenu(): void;
   /** 펫 크기 단계(common/pet-zoom.ts). 펫 창에서 Ctrl/Cmd + '-' / '+' / '0' 으로 바꾼다. */
   zoom(): number;
+  /** 창의 왼쪽·위가 잘려 나간 만큼. 펫 창은 그만큼 캐릭터를 당겨 그린다. */
+  cut(): Point;
   /** true면 마우스를 받고, false면 투명 영역처럼 뒤 창으로 통과시킨다. */
   setInteractive(interactive: boolean): void;
   dragStart(): void;
@@ -166,20 +169,53 @@ export function createPetWindow(
     dispatch({ type: 'show' });
   };
 
+  /** 캐릭터가 있는 디스플레이 */
+  const displayOf = (position: Point): Display => screen.getDisplayMatching(keepRectOf(position, factor()));
+  /** 캐릭터가 있는 디스플레이의 작업 영역 */
+  const workAreaOf = (position: Point): Rect => displayOf(position).workArea;
+
+  /**
+   * macOS는 여러 디스플레이에 걸친 창을 한 디스플레이에만 그린다: 디스플레이가 만나는 곳에서 창이 옆 디스플레이에 더 많이 걸치면
+   * 캐릭터가 사라진다. 그래서 디스플레이가 여러 대면 창을 캐릭터가 있는 디스플레이 안으로 잘라 띄운다(clipPetWindow).
+   * 한 대뿐이면 걸칠 곳이 없으므로 온전한 창을 그대로 쓴다.
+   */
+  const clipAreaOf = (position: Point): Rect | null =>
+    process.platform === 'darwin' && screen.getAllDisplays().length > 1 ? displayOf(position).bounds : null;
+
+  /** 지금 창의 왼쪽·위가 잘려 나간 만큼. 아래의 "창의 위치"는 모두 잘리기 전(온전한 창)의 왼쪽 위다. */
+  let cut: Point = { x: 0, y: 0 };
+
   // 크기를 함께 지정해야 배율이 100%가 아닌 화면에서 끌 때 창이 커지지 않는다.
-  const moveTo = (position: Point): void =>
-    window.setBounds({ ...PET_WINDOW_SIZE, x: Math.round(position.x), y: Math.round(position.y) });
+  const moveTo = (position: Point): void => {
+    const frame = clipPetWindow(position, clipAreaOf(position));
+    if (frame.cut.x !== cut.x || frame.cut.y !== cut.y) {
+      cut = frame.cut;
+      // 창을 옮기기 전에 알려, 잘린 만큼 밀린 캐릭터가 엉뚱한 자리에 그려지는 시간을 줄인다.
+      window.webContents.send(IPC.petCutChanged, cut);
+    }
+    window.setBounds(frame.bounds);
+  };
+
+  /**
+   * 온전한 창이었다면 있을 자리. 운영체제가 창을 옮겼을 수 있어 실제 창에서 읽는다.
+   * 펫 창은 cut만큼 캐릭터를 당겨 그리고 있으므로, 창이 어디로 옮겨졌든 실제 창에서 cut을 뺀 곳이 캐릭터가 보이는 자리와 맞는다.
+   */
+  const windowPosition = (): Point => {
+    const bounds = window.getBounds();
+    return { x: bounds.x - cut.x, y: bounds.y - cut.y };
+  };
 
   // 창은 화면보다 클 수 있다. 만들 때는 화면 높이로 줄어들 수 있어, 크기를 한 번 더 지정한다.
   moveTo(rest);
   // 그래도 운영체제가 창을 줄였다면 캐릭터와 메뉴의 자리가 계산과 어긋난다: 원인을 찾을 수 있게 남긴다.
   const created = window.getBounds();
-  if (isPetWindowResized(created, PET_WINDOW_SIZE)) {
-    logError('pet-window', new Error(`펫 창 크기가 요청과 다릅니다: ${created.width}x${created.height}`));
+  const requested = clipPetWindow(rest, clipAreaOf(rest)).bounds;
+  if (isPetWindowResized(created, requested)) {
+    logError(
+      'pet-window',
+      new Error(`펫 창 크기가 요청과 다릅니다: ${created.width}x${created.height} (요청 ${requested.width}x${requested.height})`),
+    );
   }
-
-  /** 캐릭터가 있는 디스플레이의 작업 영역 */
-  const workAreaOf = (position: Point): Rect => screen.getDisplayMatching(keepRectOf(position, factor())).workArea;
 
   /** 끄는 동안에도 쉴 수 있는 자리까지만 따라간다: 놓는 순간 캐릭터가 튕겨 돌아오지 않는다. 화면 사이는 그대로 넘어간다. */
   const followCursor = (): void => {
@@ -192,8 +228,8 @@ export function createPetWindow(
 
   const currentSide = (): BubbleSide => {
     if (window.isDestroyed()) return 'right';
-    const bounds = window.getBounds();
-    return bubbleSideOf(bounds, workAreaOf(bounds));
+    const at = windowPosition();
+    return bubbleSideOf({ ...at, ...PET_WINDOW_SIZE }, workAreaOf(at));
   };
 
   let lastSide: BubbleSide | null = null;
@@ -246,7 +282,7 @@ export function createPetWindow(
   // 작업 표시줄이 옮겨지거나 모니터가 바뀌면 자리가 달라질 수 있다. 운영체제가 창을 옮겼을 수 있으므로 창이 있는 곳에서 다시 잡는다.
   const onDisplayChange = (): void => {
     if (window.isDestroyed() || drag) return;
-    settle(menu ? rest : window.getBounds());
+    settle(menu ? rest : windowPosition());
   };
   screen.on('display-metrics-changed', onDisplayChange);
   screen.on('display-added', onDisplayChange);
@@ -333,11 +369,11 @@ export function createPetWindow(
       if (!drag) arrange();
     },
     zoom: () => zoom ?? DEFAULT_PET_ZOOM,
+    cut: () => cut,
     setInteractive,
     dragStart() {
       if (visibility.phase !== 'visible') return;
-      const [x = 0, y = 0] = window.getPosition();
-      drag = { cursor: screen.getCursorScreenPoint(), origin: { x, y } };
+      drag = { cursor: screen.getCursorScreenPoint(), origin: windowPosition() };
     },
     dragMove: followCursor,
     dragEnd() {
@@ -346,7 +382,7 @@ export function createPetWindow(
       followCursor();
       drag = null;
       // 화면 안에 가두는 것은 캐릭터와 메뉴의 폭뿐이다. 놓은 자리가 쉬는 자리가 되고, 메뉴가 열려 있으면 그 자리에서 다시 펼친다.
-      settle(window.getBounds());
+      settle(windowPosition());
       store.save(bodyPositionOf(rest));
     },
     allowClose() {

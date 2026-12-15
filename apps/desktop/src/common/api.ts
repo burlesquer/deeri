@@ -310,6 +310,9 @@ export interface DeeriApi {
     /** 펫 크기 단계(common/pet-zoom.ts). 단축키는 메인 프로세스가 받고, 펫 창은 이 값대로 그린다. */
     zoom(): Promise<number>;
     onZoom(listener: (zoom: number) => void): Unsubscribe;
+    /** 창의 왼쪽·위가 잘려 나간 만큼. 펫 창은 그만큼 캐릭터를 당겨 그린다(common/pet-layout.ts의 clipPetWindow). */
+    cut(): Promise<{ x: number; y: number }>;
+    onCut(listener: (cut: { x: number; y: number }) => void): Unsubscribe;
     /** 패널 창이 닫혔다(X, Esc, 앱이 닫은 경우 모두). 메뉴를 보던 자리로 다시 펼치는 데 쓴다. */
     onPanelHidden(listener: () => void): Unsubscribe;
   };

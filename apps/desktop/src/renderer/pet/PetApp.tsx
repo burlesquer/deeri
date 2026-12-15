@@ -1,6 +1,6 @@
 import { DEFAULT_CHARACTER } from '@deeri/shared';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { PET_ANCHOR, PET_MENU_GAP } from '../../common/pet-layout';
+import { PET_MENU_GAP, petAnchorAt } from '../../common/pet-layout';
 import { petZoomFactor } from '../../common/pet-zoom';
 import { useSession } from '../shared/hooks/useSession';
 import { CharacterSprite } from '../shared/sprite/CharacterSprite';
@@ -19,6 +19,7 @@ import { SleepGlyphs } from './SleepGlyphs';
 import { SpeechBubble } from './SpeechBubble';
 import { useBubbleSide } from './useBubbleSide';
 import { useMenuSide } from './useMenuSide';
+import { usePetCut } from './usePetCut';
 import { usePetDrag } from './usePetDrag';
 import { usePetVisibility } from './usePetVisibility';
 import { usePetZoom } from './usePetZoom';
@@ -35,8 +36,6 @@ import { useWelfareOverview } from './useWelfareOverview';
 
 const PET_SCALE = 6;
 const CHIP_STAGGER_MS = 40;
-/** 창 안에서 캐릭터의 발이 놓이는 점. 메인 프로세스의 자리 계산과 같은 값이어야 한다. */
-const ORIGIN_STYLE: CSSProperties = { left: PET_ANCHOR.x, top: PET_ANCHOR.y };
 
 export function PetApp() {
   const { user } = useSession();
@@ -62,6 +61,12 @@ export function PetApp() {
   const prefs = useMenuPrefs(user);
   const { phase } = usePetVisibility();
   const zoom = usePetZoom();
+  const cut = usePetCut();
+  /** 창 안에서 캐릭터의 발이 놓이는 점. 메인 프로세스의 자리 계산과 같은 값이어야 한다. */
+  const originStyle = useMemo<CSSProperties>(() => {
+    const anchor = petAnchorAt(cut);
+    return { left: anchor.x, top: anchor.y };
+  }, [cut]);
   // 잠드는 중, 숨은 동안, 깨어나는 중에는 누르기도 끌기도 받지 않는다.
   const awake = phase === 'visible';
   const shownLevel = effectiveLevel(level, user);
@@ -212,7 +217,7 @@ export function PetApp() {
 
   return (
     <main className="pet-stage" data-phase={phase}>
-      <div className="pet-origin" style={ORIGIN_STYLE}>
+      <div className="pet-origin" style={originStyle}>
         <div className="pet-scale" style={scaleStyle}>
           {/* 어느 쪽으로 펼칠지 정해진 뒤에 그린다. */}
           {open && menuSide && (

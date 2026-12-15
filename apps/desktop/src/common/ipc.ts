@@ -219,6 +219,10 @@ export const IPC = {
   /** 메인 → 펫 창: 크기 단계가 바뀌었다(단축키) */
   petZoomChanged: 'pet:zoom-changed',
   petPanelHidden: 'pet:panel-hidden',
+  /** 창의 왼쪽·위가 잘려 나간 만큼(common/pet-layout.ts의 clipPetWindow). macOS에서 모니터가 여러 대일 때만 0이 아니다. */
+  petCut: 'pet:cut',
+  /** 메인 → 펫 창: 잘려 나간 만큼이 달라졌다(창을 옮기기 직전에 보낸다) */
+  petCutChanged: 'pet:cut-changed',
 
   panelClose: 'panel:close',
   panelGetRoute: 'panel:get-route',
