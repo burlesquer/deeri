@@ -4,6 +4,7 @@ import type { PanelLocation, PanelRoute } from '../../common/routes';
 import { APP_ICON_PATH, APP_NAME } from '../app-identity';
 import { fitPanelBounds, viewerBounds, type Rect } from './geometry';
 import { loadRenderer, PRELOAD_PATH } from './load';
+import { NO_FIT_HOLD, reduceFitHold, type FitHold, type FitHoldEvent } from './panel-fit-hold';
 import { secureWebPreferences } from './security';
 
 const PANEL_WINDOW_SIZE = { width: 460, height: 660 };
@@ -40,6 +41,8 @@ export function createPanelWindow(onHidden: () => void = () => undefined): Panel
   let location: PanelLocation = { route: 'login', notice: null };
   /** 크게 보기 중이면 돌아갈 자리와, 그동안 미뤄 둔 내용 높이 */
   let viewer: { restore: Rect; pendingHeight: number | null } | null = null;
+  /** 창을 끄는 동안 미뤄 둔 높이 맞추기 */
+  let hold: FitHold = NO_FIT_HOLD;
   let closable = false;
   // 처음에는 내용 높이를 받은 뒤에 보여 줘서, 빈 창이 줄어드는 모습이 보이지 않게 한다.
   let revealed = false;
@@ -74,7 +77,16 @@ export function createPanelWindow(onHidden: () => void = () => undefined): Panel
       event.preventDefault();
       created.hide();
     });
-    created.on('hide', onHidden);
+    // 끄는 동안 창 크기를 바꾸면 놓는 순간 그 자리로 되돌아간다(panel-fit-hold.ts). 놓은 뒤에 맞춘다.
+    // will-move와 moved는 사용자가 끌 때만 온다(Windows). macOS는 moved가 움직일 때마다 와서 첫 움직임 뒤로는 미루지 않는다(예전과 같다).
+    created.on('will-move', () => holdFit({ type: 'drag-start' }));
+    created.on('moved', () => holdFit({ type: 'drag-end' }));
+    created.on('hide', () => {
+      holdFit({ type: 'drag-end' });
+      onHidden();
+    });
+    // 숨어 있던 창은 끌리는 중일 수 없다. moved를 놓쳐 미루기가 풀리지 않는 일이 있어도 다시 열 때는 풀린다.
+    created.on('show', () => holdFit({ type: 'drag-end' }));
     // Windows 종료/로그오프는 before-quit 없이 오므로 여기서 닫기를 허용한다.
     created.on('session-end', () => {
       closable = true;
@@ -82,6 +94,7 @@ export function createPanelWindow(onHidden: () => void = () => undefined): Panel
     created.on('closed', () => {
       window = null;
       viewer = null;
+      hold = NO_FIT_HOLD;
       revealed = false;
     });
     loadRenderer(created, 'panel');
@@ -95,6 +108,15 @@ export function createPanelWindow(onHidden: () => void = () => undefined): Panel
     // 폭은 읽은 값을 되쓰지 않는다: 화면 배율이 정수가 아니면 읽을 때마다 1px씩 올림되어, 높이를 맞출 때마다 창이 옆으로 자란다.
     const next = { ...fitPanelBounds(contentHeight, bounds, area, PANEL_HEIGHT_LIMITS), width: PANEL_WINDOW_SIZE.width };
     if (next.height !== bounds.height || next.y !== bounds.y || next.width !== bounds.width) window.setBounds(next);
+  };
+
+  /** 높이 맞추기는 모두 여기를 거친다: 끄는 중이면 미뤄 두고, 크게 보는 중이면 돌아갈 때 맞출 높이만 기억한다. */
+  const holdFit = (event: FitHoldEvent): void => {
+    const step = reduceFitHold(hold, event);
+    hold = step.state;
+    if (step.apply === null) return;
+    if (viewer) viewer.pendingHeight = step.apply;
+    else fit(step.apply);
   };
 
   const leaveViewer = (): void => {
@@ -136,9 +158,7 @@ export function createPanelWindow(onHidden: () => void = () => undefined): Panel
     },
     fitHeight(contentHeight) {
       if (!window || window.isDestroyed()) return;
-      // 크게 보는 동안에는 창을 줄이지 않고, 돌아갈 때 맞출 높이만 기억해 둔다.
-      if (viewer) viewer.pendingHeight = contentHeight;
-      else fit(contentHeight);
+      holdFit({ type: 'fit', height: contentHeight });
       reveal();
     },
     allowClose() {
