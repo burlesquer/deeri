@@ -368,7 +368,7 @@ describe('notifications', () => {
     expect(ctx.sender.notifications).toEqual([
       {
         slackId: ADMIN_SLACK,
-        text: 'late_joiner님이 디자인팀 팀 가입을 요청했습니다. Deeri의 팀 관리에서 승인해 주세요.',
+        text: 'late_joiner님이 디자인팀 팀 가입을 요청했습니다. Deeri의 팀 › 팀원에서 승인해 주세요.',
       },
     ]);
   });

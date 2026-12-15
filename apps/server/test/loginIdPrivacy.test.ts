@@ -114,7 +114,7 @@ describe('nobody receives another person’s login ID', () => {
 
     expect(texts).toHaveLength(4);
     expect(texts[0]).toBe(
-      '신청자님님이 디자인팀 팀 가입을 요청했습니다. Deeri의 팀 관리에서 승인해 주세요.',
+      '신청자님님이 디자인팀 팀 가입을 요청했습니다. Deeri의 팀 › 팀원에서 승인해 주세요.',
     );
     expect(texts.join('\n')).not.toMatch(/login_of_/);
   });

@@ -41,7 +41,7 @@ export function createJoinRequestService(deps: Deps): JoinRequestService {
     if (!admin) return;
     notifier.notify(
       admin.slackId,
-      `${requester.nickname}님이 ${team.name} 팀 가입을 요청했습니다. Deeri의 팀 관리에서 승인해 주세요.`,
+      `${requester.nickname}님이 ${team.name} 팀 가입을 요청했습니다. Deeri의 팀 › 팀원에서 승인해 주세요.`,
     );
   };
 
