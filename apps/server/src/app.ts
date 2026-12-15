@@ -2,6 +2,7 @@ import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Db } from './db/connection.js';
 import { createAsanaMeetingModule } from './features/asana/index.js';
+import { registerCharacterSetHook } from './lib/characterSet.js';
 import { registerAuthRoutes } from './features/auth/routes.js';
 import { createAssetModule } from './features/assets/index.js';
 import { createTeamSpaceModule } from './features/teamSpace/index.js';
@@ -177,6 +178,8 @@ export async function buildServer(options: BuildAppOptions): Promise<Server> {
   sessions.deleteExpired(clock());
   const operator = createOperatorModule({ db, access: operatorAccess, clock });
 
+  // 옛 앱에는 그 앱이 아는 캐릭터 부품만 내려 준다. 뒤에 등록되는 모든 라우트에 걸리도록 먼저 붙인다.
+  registerCharacterSetHook(app);
   // 프록시와 배포 스크립트가 서버가 떴는지 확인하는 주소. 로그인 없이 답하고 로그는 남기지 않는다.
   app.get('/health', { logLevel: 'silent' }, () => ok({ status: 'ok' }));
   // 앱 버전을 읽는 훅이 뒤에 등록되는 모든 라우트에 걸리도록 가장 먼저 붙인다.

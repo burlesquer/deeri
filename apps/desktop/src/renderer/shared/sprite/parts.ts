@@ -26,6 +26,20 @@ export const HATS: PartList = validated(
     [E, E, '....K..KK..K....', '....KWKWWKWK....', '....KWWWWWWK....', '....KKKKKKKK....'],
     [E, E, '.......KK.......', '.....KKKKKK.....', '....KWKWKWKK....', '....KKKKKKKK....'],
     [E, E, '.....KK..KK.....', '......KKKK......', '.......KK.......', '.......KK.......'],
+    // 마법사
+    ['........KK......', '.......KKK......', '......KKKK......', '.....KKWKKK.....', '....KKKKKKKK....', '..KKKKKKKKKKKK..'],
+    // 요리사
+    [E, '....KKKKKKKK....', '...KWWKWWKWWK...', '...KWWWWWWWWK...', '....KWWWWWWK....', '....KKKKKKKK....'],
+    // 고깔
+    ['.......KK.......', '.......KK.......', '......KWWK......', '......KKKK......', '.....KWWWWK.....', '.....KKKKKK.....'],
+    // 안전모
+    [E, E, '......KKKK......', '....KKWKKWKK....', '...KWWWKKWWWK...', '..KKKKKKKKKKKK..'],
+    // 천사링
+    ['.....KKKKKK.....', '....K......K....', '.....KKKKKK.....', E, E, E],
+    // 학사모
+    [E, E, '.......KK.......', '..KKKKKKKKKKKK..', '.....KWWWWK..K..', '.....KKKKKK..K..'],
+    // 리본
+    [E, E, E, '.....KK..KK.....', '.....KKKKKK.....', '.....KK..KK.....'],
   ],
   HAT_ROWS,
 );
@@ -37,6 +51,18 @@ export const FACES: PartList = validated(
     null,
     ['...KKKK..KKKK...', '...K..KKKK..K...', '...K..K..K..K...', '...KKKK..KKKK...'],
     ['..KKKKKKKKKKKK..', '...KWKK..KWKK...', '...KKKK..KKKK...', E],
+    // 반짝눈
+    [E, '....W.....W.....', E, E],
+    // 윙크
+    [E, '.........WWW....', E, E],
+    // 볼터치
+    [E, E, E, '..KK........KK..'],
+    // 외알안경
+    ['.........KKKK...', '.........K..K...', '.........K..K...', '.........KKKK...'],
+    // 안대
+    ['..KKKKKKKKKKKK..', '...KKKK.........', '...KKKK.........', E],
+    // 콧수염
+    [E, E, E, '....KKKKKKKK....'],
   ],
   FACE_ROWS,
 );
@@ -48,6 +74,14 @@ export const NECKS: PartList = validated(
     null,
     ['.....KK..KK.....', '.....KKKKKK.....', '.....KK..KK.....', E],
     ['.......KK.......', '......KKKK......', '......KKKK......', '.......KK.......'],
+    // 목도리
+    ['..KKKKKKKKKKKK..', '...KKKKKKKKKK...', '.........KWK....', '.........KKK....'],
+    // 사원증
+    ['....K......K....', '.....K....K.....', '......KWWK......', '......KKKK......'],
+    // 반다나
+    ['...KKKKKKKKKK...', '....KKKKKKKK....', '.....KKKKKK.....', '.......KK.......'],
+    // 방울
+    ['...KKKKKKKKKK...', '......KKKK......', '......KWWK......', '.......KK.......'],
   ],
   NECK_ROWS,
 );

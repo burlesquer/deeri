@@ -173,7 +173,7 @@ describe('composeCharacter', () => {
   it('composes every body × hat × face × neck combination without throwing', () => {
     const characters = allCharacters();
 
-    expect(characters).toHaveLength(6 * 6 * 3 * 3);
+    expect(characters).toHaveLength(12 * 13 * 9 * 7);
     for (const character of characters) {
       for (const armbands of ARMBAND_COMBINATIONS) {
         const composed = composeCharacter(character, { armbands });
@@ -316,9 +316,9 @@ describe('composeCharacter', () => {
   });
 
   it.each([
-    { body: 6, hat: 0, face: 0, neck: 0 },
+    { body: CHARACTER_PARTS.body.length, hat: 0, face: 0, neck: 0 },
     { body: 0, hat: -1, face: 0, neck: 0 },
-    { body: 0, hat: 0, face: 3, neck: 0 },
+    { body: 0, hat: 0, face: CHARACTER_PARTS.face.length, neck: 0 },
     { body: 0, hat: 0, face: 0, neck: 1.5 },
   ])('throws a RangeError for an out-of-range part: %o', (character) => {
     expect(() => composeCharacter(character)).toThrow(RangeError);

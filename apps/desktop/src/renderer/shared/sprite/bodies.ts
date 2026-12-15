@@ -91,6 +91,72 @@ const SOURCES: readonly BodySource[] = [
     ],
     blink: { 4: 'KWWWWWWWWWWWWWWK' },
   },
+  {
+    // 사슴
+    ty: 3, ey: 5, ny: 11, ax: 2, ay: 11,
+    rows: [
+      '.K.K........K.K.', '.KKK........KKK.', '..K..........K..', '..KKKKKKKKKKKK..',
+      'KKWWWWWWWWWWWWKK', '.KWWKKWWWWKKWWK.', '.KWWKKWWWWKKWWK.', '.KWWWWWWWWWWWWK.',
+      '.KWWWWWKKWWWWWK.', '..KWWWWWWWWWWK..', '...KKWWWWWWKK...', '..KWWWWWWWWWWK..',
+      '..KWWWKWWWWWWK..', '..KWWWWWWKWWWK..', '..KWWKWWWWKWWK..', '..KKKKKKKKKKKK..',
+    ],
+    blink: { 5: '.KWWWWWWWWWWWWK.' },
+  },
+  {
+    // 곰
+    ty: 3, ey: 5, ny: 11, ax: 0, ay: 11,
+    rows: [
+      '................', '..KK........KK..', '.KWWK......KWWK.', '.KWWKKKKKKKKWWK.',
+      '.KWWWWWWWWWWWWK.', '.KWWKKWWWWKKWWK.', '.KWWKKWWWWKKWWK.', '.KWWWWKKKKWWWWK.',
+      '.KWWWWWKKWWWWWK.', '..KWWWWWWWWWWK..', '..KKWWWWWWWWKK..', '.KWWWWWWWWWWWWK.',
+      'KWWWWWWWWWWWWWWK', 'KWWWWWWWWWWWWWWK', '.KWWWKWWWWKWWWK.', '.KKKKKKKKKKKKKK.',
+    ],
+    blink: { 5: '.KWWWWWWWWWWWWK.' },
+  },
+  {
+    // 토끼
+    ty: 4, ey: 6, ny: 11, ax: 2, ay: 11,
+    rows: [
+      '...KK......KK...', '..KWWK....KWWK..', '..KWWK....KWWK..', '..KWWK....KWWK..',
+      '..KWWKKKKKKWWK..', '.KWWWWWWWWWWWWK.', '.KWWKKWWWWKKWWK.', '.KWWKKWWWWKKWWK.',
+      '.KWWWWWKKWWWWWK.', '.KWWWWKWWKWWWWK.', '..KKWWWWWWWWKK..', '..KWWWWWWWWWWK..',
+      '..KWWWWWWWWWWK..', '..KWWWWWWWWWWK..', '..KWWKWWWWKWWK..', '..KKKKKKKKKKKK..',
+    ],
+    blink: { 6: '.KWWWWWWWWWWWWK.' },
+  },
+  {
+    // 펭귄
+    ty: 1, ey: 5, ny: 9, ax: 0, ay: 9,
+    rows: [
+      '................', '....KKKKKKKK....', '..KKKKKKKKKKKK..', '.KKKKKKKKKKKKKK.',
+      '.KWWWWWKKWWWWWK.', '.KWWKKWWWWKKWWK.', '.KWWKKWWWWKKWWK.', '.KKWWWWKKWWWWKK.',
+      'KKKWWWWWWWWWWKKK', 'KKKWWWWWWWWWWKKK', 'KKKWWWWWWWWWWKKK', 'K.KWWWWWWWWWWK.K',
+      '..KWWWWWWWWWWK..', '..KKWWWWWWWWKK..', '...KKKKKKKKKK...', '..KKKK....KKKK..',
+    ],
+    blink: { 5: '.KWWWWWWWWWWWWK.' },
+  },
+  {
+    // 개구리
+    ty: 2, ey: 3, ny: 10, ax: 0, ay: 11,
+    rows: [
+      '................', '...KKKK..KKKK...', '..KWWWWKKWWWWK..', '..KWKKWWWWKKWK..',
+      '..KWKKWWWWKKWK..', '.KWWWWWWWWWWWWK.', 'KWWWWWWWWWWWWWWK', 'KWWKWWWWWWWWKWWK',
+      'KWWWKKKKKKKKWWWK', '.KWWWWWWWWWWWWK.', '..KKWWWWWWWWKK..', '.KWWWWWWWWWWWWK.',
+      'KWWKWWWWWWWWKWWK', 'KWWKWWWWWWWWKWWK', 'KWWKKWWWWWWKKWWK', '.KK..KKKKKK..KK.',
+    ],
+    blink: { 3: '..KWWWWWWWWWWK..' },
+  },
+  {
+    // 강아지
+    ty: 2, ey: 5, ny: 11, ax: 2, ay: 11,
+    rows: [
+      '................', '.KKK........KKK.', 'KKKKKKKKKKKKKKKK', 'KKKKWWWWWWWWKKKK',
+      '.KKWWWWWWWWWWKK.', '.KWWKKWWWWKKWWK.', '.KWWKKWWWWKKWWK.', '.KWWWWKKKKWWWWK.',
+      '.KWWWWWKKWWWWWK.', '..KWWWWKKWWWWK..', '...KKWWWWWWKK...', '..KWWWWWWWWWWK..',
+      '..KWWWWWWWWWWK.K', '..KWWWWWWWWWWKK.', '..KWWKWWWWKWWK..', '..KKKKKKKKKKKK..',
+    ],
+    blink: { 5: '.KWWWWWWWWWWWWK.' },
+  },
 ];
 
 export const BODIES: readonly BodyDef[] = SOURCES.map(({ blink, ...body }, index) => ({

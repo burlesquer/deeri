@@ -1,4 +1,4 @@
-import { CLIENT_HEADER, ERROR_CODES } from '@deeri/shared';
+import { CHARACTER_SET, CHARACTER_SET_HEADER, CLIENT_HEADER, ERROR_CODES } from '@deeri/shared';
 import { z } from 'zod';
 import { fail, networkFailure, ok, type Result } from '../../common/result';
 import { logError } from '../log';
@@ -54,7 +54,8 @@ function buildInit(
   timeoutMs: number,
   clientHeader: string | null,
 ): RequestInit {
-  const headers: Record<string, string> = { accept: 'application/json' };
+  // 이 앱이 아는 캐릭터 부품 판. 서버는 이보다 새 부품을 0번으로 내려서 답한다.
+  const headers: Record<string, string> = { accept: 'application/json', [CHARACTER_SET_HEADER]: String(CHARACTER_SET) };
   if (clientHeader) headers[CLIENT_HEADER] = clientHeader;
   if (req.body !== undefined) headers['content-type'] = 'application/json';
   if (token) headers.authorization = `Bearer ${token}`;

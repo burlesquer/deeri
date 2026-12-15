@@ -1,7 +1,13 @@
 import { CHARACTER_PARTS, type Character, type CharacterPart } from '@deeri/shared';
+import { useState } from 'react';
+import { paginate } from '../../../shared/paginate';
 import { CharacterSprite } from '../../../shared/sprite/CharacterSprite';
 import { NO_ARMBANDS, type ArmbandFlags } from '../../../shared/sprite/compose';
 import { Button } from '../../../shared/ui/Button';
+import { ListHead } from '../../../shared/ui/ListHead';
+import { Pager } from '../../../shared/ui/Pager';
+import { tabId, tabPanelId, Tabs } from '../../../shared/ui/Tabs';
+import { pageOfPick, PART_TABS, partCountLabel, PICKS_PER_PAGE, randomCharacter, wornLines } from './picker-parts';
 import './character.css';
 
 export interface CharacterPickerProps {
@@ -12,48 +18,69 @@ export interface CharacterPickerProps {
   armbands?: ArmbandFlags;
 }
 
-const PART_LABELS: readonly (readonly [CharacterPart, string])[] = [
-  ['body', '캐릭터'],
-  ['hat', '모자'],
-  ['face', '얼굴'],
-  ['neck', '목'],
-];
+/** 가입 화면에서 오류 상자가 두 줄로 떠도 창 높이 한도(800)를 넘지 않는 크기 */
+const PREVIEW_SCALE = 6;
+const PICK_SCALE = 3;
+const TABS_LABEL = '꾸밀 곳';
 
-const PREVIEW_SCALE = 8;
-
-/** 부품마다 무작위로 하나씩 고른 새 캐릭터 */
-export function randomCharacter(random: () => number = Math.random): Character {
-  const pick = (part: CharacterPart): number =>
-    Math.floor(random() * CHARACTER_PARTS[part].length);
-  return { body: pick('body'), hat: pick('hat'), face: pick('face'), neck: pick('neck') };
-}
-
+/** 캐릭터 고르기: 위에 미리보기, 아래에 탭마다 그 부품을 입힌 그림을 쪽으로 넘겨 고른다. */
 export function CharacterPicker({ value, onChange, disabled = false, armbands = NO_ARMBANDS }: CharacterPickerProps) {
+  const [part, setPart] = useState<CharacterPart>('body');
+  const [page, setPage] = useState(() => pageOfPick(value.body));
+
+  const picks = CHARACTER_PARTS[part].map((name, index) => ({ name, index }));
+  const shown = paginate(picks, page, PICKS_PER_PAGE);
+  const worn = wornLines(value);
+
+  /** 탭을 옮기면 지금 고른 것이 있는 쪽을 연다. */
+  const openPart = (next: CharacterPart): void => {
+    setPart(next);
+    setPage(pageOfPick(value[next]));
+  };
+
+  const drawRandom = (): void => {
+    const next = randomCharacter();
+    onChange(next);
+    setPage(pageOfPick(next[part]));
+  };
+
   return (
     <div className="picker">
       <div className="picker-preview">
         <CharacterSprite character={value} armbands={armbands} scale={PREVIEW_SCALE} float />
-        <Button onClick={() => onChange(randomCharacter())} disabled={disabled}>
-          랜덤으로 뽑기
-        </Button>
-      </div>
-      {PART_LABELS.map(([part, label]) => (
-        <fieldset className="picker-group" key={part} disabled={disabled}>
-          <legend className="picker-legend">{label}</legend>
-          <div className="picker-chips">
-            {CHARACTER_PARTS[part].map((name, index) => (
-              <Button
-                key={name}
-                size="small"
-                pressed={value[part] === index}
-                onClick={() => onChange({ ...value, [part]: index })}
-              >
-                {name}
-              </Button>
+        <div className="picker-worn">
+          <p>{worn.name}</p>
+          <p className="picker-worn-lines">
+            {worn.lines.map((line) => (
+              <span key={line}>{line}</span>
             ))}
-          </div>
-        </fieldset>
-      ))}
+          </p>
+          <Button onClick={drawRandom} disabled={disabled}>
+            랜덤으로 뽑기
+          </Button>
+        </div>
+      </div>
+      <Tabs label={TABS_LABEL} tabs={PART_TABS} value={part} onChange={openPart} />
+      <div className="picker-panel" role="tabpanel" id={tabPanelId(part)} aria-labelledby={tabId(part)}>
+        <ListHead title={partCountLabel(part)}>
+          <Pager page={shown.page} pageCount={shown.pageCount} onChange={setPage} label={partCountLabel(part)} disabled={disabled} />
+        </ListHead>
+        <div className="picker-picks">
+          {shown.items.map(({ name, index }) => (
+            <button
+              key={name}
+              type="button"
+              className="pick"
+              aria-pressed={value[part] === index}
+              disabled={disabled}
+              onClick={() => onChange({ ...value, [part]: index })}
+            >
+              <CharacterSprite character={{ ...value, [part]: index }} scale={PICK_SCALE} />
+              <span className="pick-name">{name}</span>
+            </button>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
