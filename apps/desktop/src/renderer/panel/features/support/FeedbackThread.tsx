@@ -97,12 +97,13 @@ export function FeedbackThread({ id, onClose, onRemoved }: FeedbackThreadProps) 
               messages={thread.messages}
               onDelete={setDoomed}
               deleteDisabled={sending.busy}
-            />
-            {!answered && (
-              <p className="talk-empty">
-                {thread.status === 'received' ? '아직 확인 전입니다.' : '운영자가 확인했습니다. 아직 답글은 없습니다.'}
-              </p>
-            )}
+            >
+              {!answered && (
+                <p className="talk-empty">
+                  {thread.status === 'received' ? '아직 확인 전입니다.' : '운영자가 확인했습니다. 아직 답글은 없습니다.'}
+                </p>
+              )}
+            </Talk>
             {full ? (
               <Notice>{THREAD_FULL_NOTICE}</Notice>
             ) : (

@@ -1,5 +1,6 @@
 import { OPERATOR_LIMITS } from '@deeri/shared';
 import { describe, expect, it } from 'vitest';
+import { CONTENT_MAX_HEIGHT, ERROR_NOTICE_ALLOWANCE } from '../team-space/team-space-layout';
 import {
   canDeleteNotice,
   cleanFeedbackText,
@@ -11,9 +12,10 @@ import {
   senderNote,
   senderShortName,
   shortDate,
-  TALK_PAGE_BUDGET,
-  talkMessageHeight,
-  talkPages,
+  TALK_COMPOSER_ROWS,
+  TALK_VIEW_MAX_HEIGHT,
+  talkScrollEdges,
+  talkStamp,
 } from './support-format';
 
 describe('dates', () => {
@@ -73,29 +75,55 @@ describe('notice rules', () => {
   });
 });
 
-describe('talkPages', () => {
-  const message = (body: string) => ({ body });
+describe('talkStamp', () => {
+  const now = Date.parse('2026-12-15T03:00:00.000Z');
 
-  it('keeps short messages together and in order', () => {
-    const messages = ['하나', '둘', '셋'].map(message);
-    expect(talkPages(messages)).toEqual([messages]);
-    expect(talkPages([])).toEqual([]);
+  it('shows the Korean date and time of a message, without the year while it is this year', () => {
+    // 01:12 UTC는 한국에서 10:12다.
+    expect(talkStamp('2026-12-14T01:12:00.000Z', now)).toBe('12.14 10:12');
+    // 15:30 UTC는 한국에서 다음 날 00:30이다.
+    expect(talkStamp('2026-12-13T15:30:00.000Z', now)).toBe('12.14 00:30');
   });
 
-  it('starts a new page when the next message would not fit, and never drops or reorders one', () => {
-    const messages = Array.from({ length: OPERATOR_LIMITS.feedbackMessagesMax }, (_, index) => message(`${index} ${'가'.repeat(120)}`));
-    const pages = talkPages(messages);
-
-    expect(pages.flat()).toEqual(messages);
-    expect(pages.length).toBeGreaterThan(1);
-    for (const page of pages) {
-      const height = page.reduce((sum, item) => sum + talkMessageHeight(item.body), 0);
-      expect(page.length === 1 || height <= TALK_PAGE_BUDGET).toBe(true);
-    }
+  it('adds the year to a message from another year', () => {
+    expect(talkStamp('2025-12-31T14:59:00.000Z', now)).toBe('2025.12.31 23:59');
+    // 한국에서는 이미 새해다.
+    expect(talkStamp('2025-12-31T15:00:00.000Z', now)).toBe('01.01 00:00');
   });
 
-  it('gives the longest possible message a page of its own', () => {
-    const long = message('가'.repeat(OPERATOR_LIMITS.feedbackBodyMax));
-    expect(talkPages([message('짧은 글'), long, message('짧은 글')]).map((page) => page.length)).toEqual([1, 1, 1]);
+  it('falls back to the date alone when there is no time to show', () => {
+    expect(talkStamp('2026-12-14', now)).toBe('2026.12.14');
+    expect(talkStamp('nonsense', now)).toBe('-');
+  });
+});
+
+describe('talkScrollEdges', () => {
+  // 글타래는 맨 아래에서 scrollTop이 0이고, 위로 올릴수록 음수로 커진다.
+  const box = (scrollTop: number) => ({ scrollTop, scrollHeight: 900, clientHeight: 400 });
+
+  it('says there is more above when the thread opens at its newest message', () => {
+    expect(talkScrollEdges(box(0))).toEqual({ above: true, below: false });
+  });
+
+  it('says there is more on both sides in the middle, and only below at the very top', () => {
+    expect(talkScrollEdges(box(-200))).toEqual({ above: true, below: true });
+    expect(talkScrollEdges(box(-500))).toEqual({ above: false, below: true });
+  });
+
+  it('shows neither edge when everything fits, and ignores sub-pixel leftovers', () => {
+    expect(talkScrollEdges({ scrollTop: 0, scrollHeight: 300, clientHeight: 300 })).toEqual({ above: false, below: false });
+    expect(talkScrollEdges({ scrollTop: -0.5, scrollHeight: 300.6, clientHeight: 300 })).toEqual({ above: false, below: false });
+  });
+});
+
+describe('thread height', () => {
+  it('leaves the thread what remains of the panel under the tabs, the title row, the composer and an error', () => {
+    // 704 - 탭 64 - 제목 줄 35 - 간격 16 - 입력칸 묶음 138 - 오류 상자 42
+    expect(TALK_VIEW_MAX_HEIGHT).toBe(409);
+    expect(TALK_VIEW_MAX_HEIGHT + ERROR_NOTICE_ALLOWANCE).toBeLessThan(CONTENT_MAX_HEIGHT);
+  });
+
+  it('shows four lines of the composer at a time', () => {
+    expect(TALK_COMPOSER_ROWS).toBe(4);
   });
 });

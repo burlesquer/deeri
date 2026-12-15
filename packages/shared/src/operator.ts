@@ -76,8 +76,11 @@ export const OPERATOR_LIMITS = {
   /** 운영 화면 공지 목록 한 쪽 */
   noticesPageSize: 4,
   feedbackBodyMax: 500,
-  /** 의견과 답변의 줄 수(줄바꿈 기준). 글이 길거나 많으면 타래 화면은 쪽으로 나뉘고, 긴 글 하나는 화면을 넘겨 봐야 할 수 있다 */
-  feedbackBodyLinesMax: 10,
+  /**
+   * 의견과 답변의 줄 수(줄바꿈 기준). 의견 보내기의 입력칸(FeedbackForm.tsx의 ROWS, 19줄)에 줄이 접히지 않으면 한눈에 들어오는 값이다.
+   * 줄이 접혀 그보다 길어진 글은 입력칸과 글타래 안에서 넘겨 본다
+   */
+  feedbackBodyLinesMax: 18,
   /** 한 타래에 쌓을 수 있는 글 수(보낸 사람과 운영자의 글을 합쳐서) */
   feedbackMessagesMax: 20,
   /** 내 의견 목록 한 쪽(게시판 목록과 같은 줄 수) */

@@ -8,9 +8,9 @@ import {
   type OperatorFeedbackStatus,
 } from '@deeri/shared';
 import { teamLabel } from '../../../../common/team-info';
-import { charsPerLine, CONTENT_WIDTH, SMALL_GLYPH } from '../team-space/team-space-layout';
+import { CONTENT_MAX_HEIGHT, ERROR_NOTICE_ALLOWANCE } from '../team-space/team-space-layout';
 
-/** 공지·의견·운영 화면에 보여 줄 글귀와 날짜, 글타래의 쪽 나누기. (순수 계산) 날짜는 모두 한국 시간(KST)이다. */
+/** 공지·의견·운영 화면에 보여 줄 글귀와 날짜, 글타래의 높이와 스크롤 위치. (순수 계산) 날짜는 모두 한국 시간(KST)이다. */
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 
 /** ISO 시각이나 'YYYY-MM-DD'를 한국 날짜 'YYYY-MM-DD'로. 해석할 수 없으면 null */
@@ -114,41 +114,55 @@ export function cleanText(text: string, max: number, lines: number): string {
 export const cleanFeedbackText = (text: string): string =>
   cleanText(text, OPERATOR_LIMITS.feedbackBodyMax, OPERATOR_LIMITS.feedbackBodyLinesMax);
 
-// ---------- 글타래의 쪽 나누기 ----------
+// ---------- 글타래 ----------
 
-/** 말풍선 한 개의 글 폭: 본문 406 - 들여쓰기 36 - 테두리 6 - 여백 24 (support.css의 .talk-message) */
-const TALK_TEXT_WIDTH = CONTENT_WIDTH - 36 - 6 - 24;
-/** 작은 글꼴 한 줄(18px)에 들어가는 글자 수 */
-const TALK_CHARS_PER_LINE = charsPerLine(TALK_TEXT_WIDTH, SMALL_GLYPH);
-const TALK_LINE_HEIGHT = 18;
-/** 말풍선의 글 밖 높이: 테두리 6 + 여백 16 + 머리 줄 18 + 간격 4 + 말풍선 사이 간격 8 */
-const TALK_MESSAGE_CHROME = 52;
 /**
- * 한 쪽에 쌓을 말풍선 높이의 합(px). 패널(최대 800px)에서 탭, 제목 줄, 삭제 줄(운영 화면), 입력칸(여섯 줄), 보내기 줄을 뺀 자리다.
- * 글 하나가 이보다 길면 그 글 혼자 한 쪽을 쓴다: 아주 긴 글이면 그 쪽은 화면을 넘겨 봐야 할 수 있다.
+ * 글 머리 줄의 시각: 12.14 10:12 (한국 시간, 24시간제). 올해 쓴 글이 아니면 해를 붙인다(2025.12.31 23:59).
+ * 시각이 없는 날짜('YYYY-MM-DD')나 해석할 수 없는 값은 날짜 표기(dotDate)를 그대로 따른다.
  */
-export const TALK_PAGE_BUDGET = 276;
-
-/** 글 하나가 차지할 높이의 어림(가장 넓은 글자 기준이라 실제보다 작지 않다). */
-export function talkMessageHeight(body: string): number {
-  const rows = body.split('\n').reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / TALK_CHARS_PER_LINE)), 0);
-  return TALK_MESSAGE_CHROME + rows * TALK_LINE_HEIGHT;
+export function talkStamp(value: string, now: number = Date.now()): string {
+  const time = Date.parse(value);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(time)) return dotDate(value);
+  const stamp = new Date(time + KST_OFFSET_MS).toISOString();
+  const thisYear = new Date(now + KST_OFFSET_MS).toISOString().slice(0, 4);
+  const date = stamp.slice(0, 10).replaceAll('-', '.');
+  return `${stamp.startsWith(thisYear) ? date.slice(5) : date} ${stamp.slice(11, 16)}`;
 }
 
-/** 글을 쓴 순서대로 쪽에 나눠 담는다. 한 쪽의 높이 합이 budget을 넘지 않게 하되, 쪽마다 글이 하나는 들어간다. */
-export function talkPages<T extends { body: string }>(messages: readonly T[], budget: number = TALK_PAGE_BUDGET): T[][] {
-  const pages: T[][] = [];
-  let current: T[] = [];
-  let used = 0;
-  for (const message of messages) {
-    const height = talkMessageHeight(message.body);
-    if (current.length > 0 && used + height > budget) {
-      pages.push(current);
-      current = [];
-      used = 0;
-    }
-    current = [...current, message];
-    used += height;
-  }
-  return current.length > 0 ? [...pages, current] : pages;
+/** 이어 쓰는 입력칸에 한 번에 보이는 줄 수. 더 긴 글(feedbackBodyLinesMax줄까지)은 입력칸 안에서 넘겨 본다. */
+export const TALK_COMPOSER_ROWS = 4;
+const TALK_LINE_HEIGHT = 18;
+const TALK_GAP = 8;
+/** 글타래 위의 탭 줄 가운데 높은 쪽: 「내 정보」의 탭 줄(48)과 그 아래 간격(16). 운영 화면의 탭 줄은 51이다 */
+const TALK_TABS = 64;
+/** 제목 줄(「◀ 목록」 작은 버튼 32 + 아래 여백 3) */
+const TALK_TITLE_ROW = 35;
+/** 입력칸 묶음: 입력칸(줄 높이 × 줄 수 + 여백 16 + 테두리 6) + 간격 8 + 글자 수·보내기 줄(작은 버튼 32 + 아래 여백 4) */
+const TALK_COMPOSER_HEIGHT = TALK_COMPOSER_ROWS * TALK_LINE_HEIGHT + 22 + TALK_GAP + 36;
+/**
+ * 글타래가 차지할 수 있는 가장 큰 높이(px): 패널(최대 800px)의 본문에서 탭, 제목 줄, 입력칸 묶음, 오류 상자 자리를 뺀 나머지.
+ * 주고받은 글이 이보다 길면 화면이 아니라 글타래 안에서만 넘겨 본다(대화라서 쪽으로 나누지 않는다).
+ * 값은 support.css / ui.css / profile.css의 치수와 같아야 한다.
+ */
+export const TALK_VIEW_MAX_HEIGHT =
+  CONTENT_MAX_HEIGHT - TALK_TABS - TALK_TITLE_ROW - 2 * TALK_GAP - TALK_COMPOSER_HEIGHT - ERROR_NOTICE_ALLOWANCE;
+
+export interface TalkScrollEdges {
+  /** 위쪽에 가려진 글이 있다 */
+  above: boolean;
+  /** 아래쪽에 가려진 글이 있다(위로 올려 보는 중이다) */
+  below: boolean;
+}
+
+/** 스크롤 위치의 소수점 오차는 가려진 것으로 치지 않는다. */
+const SCROLL_EPSILON = 1;
+
+/**
+ * 글타래의 위아래 어느 쪽에 가려진 글이 있는지. 글타래는 아래에서부터 쌓는 상자(column-reverse)라
+ * scrollTop이 맨 아래에서 0이고 위로 올릴수록 음수로 커진다.
+ */
+export function talkScrollEdges(box: Pick<HTMLElement, 'scrollTop' | 'scrollHeight' | 'clientHeight'>): TalkScrollEdges {
+  const fromBottom = Math.abs(box.scrollTop);
+  const hidden = box.scrollHeight - box.clientHeight;
+  return { above: hidden - fromBottom > SCROLL_EPSILON, below: fromBottom > SCROLL_EPSILON };
 }

@@ -1,6 +1,6 @@
 /*
  * 공지 · 의견 · 운영 화면. 틀은 팀 게시판(team-space.css), 팀원 화면(team.css), 복후비 목록(welfare.css)의 것을 그대로 쓰고,
- * 여기에는 그 셋에 없는 것만 둔다. 말풍선의 치수는 support-format.ts의 쪽 나누기와 맞춰져 있다: 바꾸면 그쪽도 바꾼다.
+ * 여기에는 그 셋에 없는 것만 둔다. 입력칸 묶음의 치수는 support-format.ts의 글타래 높이 계산과 맞춰져 있다: 바꾸면 그쪽도 바꾼다.
  */
 
 /* ---------- 상태 표시 ---------- */
@@ -50,13 +50,77 @@
 }
 
 /* ---------- 글타래 ---------- */
+/* 위아래 띠(.talk-more)를 얹는 자리 */
 .talk {
+  position: relative;
+}
+
+/*
+ * 대화는 쪽으로 나누지 않고 이 상자 안에서만 넘겨 본다. 가장 큰 높이는 Talk.tsx가 --talk-view-max로 준다(TALK_VIEW_MAX_HEIGHT).
+ * 아래에서부터 쌓아(column-reverse) 열면 가장 새 글이 보이고, 글이 덧붙어도 아래에 붙어 있다.
+ * 스크롤 막대는 그리지 않는다: 가려진 글이 있다는 것은 띠가 알린다.
+ */
+.talk-view {
   display: flex;
+  flex-direction: column-reverse;
+  max-height: var(--talk-view-max);
+  overflow-y: auto;
+  scrollbar-width: none;
+  /* Tab으로 가려진 글의 「삭제」에 닿았을 때 띠(24px) 밑에 깔리지 않게 그만큼 안쪽으로 넘긴다. */
+  scroll-padding-block: 24px;
+}
+
+.talk-view::-webkit-scrollbar {
+  display: none;
+}
+
+.talk-view:focus-visible {
+  outline-offset: 2px;
+}
+
+.talk-list {
+  display: flex;
+  flex: none;
   flex-direction: column;
   gap: var(--space-2);
 }
 
-/* 내 글은 왼쪽에 붙이고, 상대의 글은 오른쪽으로 들여 쓴다. */
+/* 가려진 글이 있는 쪽의 점선 띠. 누르면 그쪽으로 넘긴다. */
+.talk-more {
+  position: absolute;
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0;
+  background: var(--paper);
+  color: var(--ink);
+  border: 0;
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.talk-more[data-edge='top'] {
+  top: 0;
+  border-bottom: var(--border-disabled);
+}
+
+.talk-more[data-edge='bottom'] {
+  bottom: 0;
+  border-top: var(--border-disabled);
+}
+
+.talk-more:hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+/* 상대의 글은 왼쪽 흰 상자, 내 글은 오른쪽으로 들여 쓴 검정 상자다. */
 .talk-message {
   display: flex;
   flex-direction: column;
@@ -66,11 +130,30 @@
   border: var(--border);
 }
 
-.talk-message[data-side='right'] {
+.talk-message[data-own] {
   margin-right: 0;
   margin-left: 36px;
   background: var(--ink);
   color: var(--paper);
+}
+
+/* 검정 상자 안에서는 고른 글자와 「삭제」를 뒤집어 그린다. */
+.talk-message[data-own] ::selection {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.talk-message[data-own] .talk-delete {
+  color: var(--paper);
+}
+
+.talk-message[data-own] .talk-delete:hover:not(:disabled) {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.talk-message[data-own] .talk-delete:focus-visible {
+  outline-color: var(--paper);
 }
 
 .talk-head {
@@ -101,16 +184,15 @@
   text-underline-offset: 2px;
 }
 
-/* 길이를 가늠할 수 있게 작은 글꼴로 그린다(support-format.ts의 TALK_LINE_HEIGHT). */
 .talk-text {
   font-family: var(--font-small);
   font-size: var(--text-small);
   line-height: 18px;
 }
 
-/* 답글이 없을 때의 한 줄: 점선 상자 */
+/* 답글이 없을 때의 한 줄: 운영자의 글이 올 자리(왼쪽)의 점선 상자 */
 .talk-empty {
-  margin-left: 36px;
+  margin-right: 36px;
   padding: var(--space-2) var(--space-3);
   border: var(--border-disabled);
   font-family: var(--font-small);
@@ -118,8 +200,18 @@
   line-height: 1.5;
 }
 
-/* 이어 쓰는 입력칸: 작은 글꼴 여섯 줄(Talk.tsx의 COMPOSER_ROWS). 긴 글은 입력칸 안에서만 넘겨 본다(화면은 늘어나지 않는다). */
-.talk-input {
+/* 이어 쓰는 입력칸과 그 아래의 글자 수·보내기 줄. 간격은 입력칸의 초점 테두리(밖으로 5px)가 「보내기」에 닿지 않는 만큼 둔다. */
+.talk-composer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/*
+ * 작은 글꼴 네 줄(support-format.ts의 TALK_COMPOSER_ROWS). 긴 글은 입력칸 안에서만 넘겨 본다(화면은 늘어나지 않는다).
+ * 입력칸의 기본 높이(.field-input의 44px)를 스타일시트 순서와 상관없이 이기도록 묶음 안에서 고른다.
+ */
+.talk-composer .talk-input {
   height: auto;
   padding: var(--space-2);
   font-family: var(--font-small);

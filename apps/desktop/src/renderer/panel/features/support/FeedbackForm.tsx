@@ -14,7 +14,7 @@ const L = OPERATOR_LIMITS;
 const TITLE_ID = 'feedback-form-title';
 /**
  * 입력칸의 줄 수(작은 글꼴 18px 줄). 글 폭(본문 406 - 테두리 6 - 여백 16)에 500자를 줄바꿈 없이 쓰면 16줄이라 대부분의 글은 그대로 보인다.
- * 줄바꿈을 많이 넣은 가장 긴 글(25줄)까지 담을 만큼 키우지는 않는다: 그런 글은 입력칸 안에서 넘겨 본다(support.css).
+ * 줄바꿈을 많이 넣은 긴 글(feedbackBodyLinesMax줄까지)을 다 담을 만큼 키우지는 않는다: 그런 글은 입력칸 안에서 넘겨 본다(support.css).
  */
 const ROWS = 19;
 
