@@ -475,6 +475,12 @@ describe('mock environment', () => {
     expect(() => mockConfig({ NODE_ENV: 'production' })).toThrow(MockRefusedError);
   });
 
+  test('makes mock_admin the operator unless another login id is given', () => {
+    expect(mockConfig({}).operatorLoginId).toBe('mock_admin');
+    expect(mockConfig({ OPERATOR_LOGIN_ID: '  ' }).operatorLoginId).toBe('mock_admin');
+    expect(mockConfig({ OPERATOR_LOGIN_ID: 'Mock_Member1' }).operatorLoginId).toBe('mock_member1');
+  });
+
   test('the legacy folder defaults to a sibling of the repo and can be overridden or switched off', () => {
     const root = join(tmpdir(), 'somewhere', 'deeri');
     expect(legacySource({}, root)).toEqual({ dir: join(tmpdir(), 'somewhere', '복리후생비'), useCaptures: true });

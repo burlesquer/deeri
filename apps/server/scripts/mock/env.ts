@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import { loadConfig, type Config } from '../../src/config.js';
+import { MOCK_ADMIN_LOGIN } from './plan.js';
 
 type Env = Record<string, string | undefined>;
 
@@ -29,8 +30,8 @@ export function mockConfig(env: Env): Config {
     HOST: MOCK_HOST,
     DATABASE_PATH: MOCK_DATABASE_PATH,
     ALLOW_DEV_SENDER: '1',
-    // 운영 화면을 눌러 보려면 실행할 때 운영자 아이디를 준다(예: OPERATOR_LOGIN_ID=mock_admin). 없으면 운영자가 없다.
-    ...(env['OPERATOR_LOGIN_ID']?.trim() ? { OPERATOR_LOGIN_ID: env['OPERATOR_LOGIN_ID'] } : {}),
+    // 목업의 운영자는 mock_admin이다. 다른 계정으로 운영 화면을 눌러 보려면 실행할 때 아이디를 준다(예: OPERATOR_LOGIN_ID=mock_member1).
+    OPERATOR_LOGIN_ID: env['OPERATOR_LOGIN_ID']?.trim() || MOCK_ADMIN_LOGIN,
   });
 }
 

@@ -62,7 +62,7 @@ export const MOCK_ACCOUNTS: readonly MockAccount[] = [
     cardNumber: card('1001'),
     prevBalance: 150_000,
     lastMonthCapture: 'unsigned',
-    shows: '팀 관리자 + 복후비 관리자. 지난달 캡처 서명 전(2시간 전 발급), 신규 내역 있음',
+    shows: '운영자 + 팀 관리자 + 복후비 관리자. 지난달 캡처 서명 전(2시간 전 발급), 신규 내역 있음',
   },
   {
     ...base,
