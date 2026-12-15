@@ -29,11 +29,19 @@
 .picker-worn-lines {
   display: flex;
   flex-direction: column;
-  /* 버튼과 사이를 조금 더 띄운다. */
-  margin-bottom: 6px;
   font-family: var(--font-small);
   font-size: var(--text-small);
   line-height: 1.6;
+}
+
+/* 미리보기 오른쪽에 세로로 쌓는 작은 버튼: 랜덤으로 뽑기, (내 정보에서만) 원래대로. 폭은 긴 쪽에 맞춘다. */
+.picker-actions {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-2);
+  /* 버튼의 딱딱한 그림자 자리 */
+  padding: 0 3px 3px 0;
 }
 
 .picker-panel {

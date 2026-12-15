@@ -1,8 +1,26 @@
 import { CHARACTER_PARTS } from '@deeri/shared';
 import { describe, expect, it } from 'vitest';
-import { PART_TABS, PICKS_PER_PAGE, pageOfPick, partCountLabel, randomCharacter, wornLines } from './picker-parts';
+import {
+  PART_TABS,
+  PICKS_PER_PAGE,
+  pageOfPick,
+  partCountLabel,
+  randomCharacter,
+  sameCharacter,
+  wornLines,
+} from './picker-parts';
 
 describe('character picker parts', () => {
+  it('treats characters as the same only when every part matches', () => {
+    const saved = { body: 6, hat: 6, face: 3, neck: 3 };
+
+    expect(sameCharacter(saved, { ...saved })).toBe(true);
+    expect(sameCharacter(saved, { ...saved, body: 0 })).toBe(false);
+    expect(sameCharacter(saved, { ...saved, hat: 3 })).toBe(false);
+    expect(sameCharacter(saved, { ...saved, face: 0 })).toBe(false);
+    expect(sameCharacter(saved, { ...saved, neck: 0 })).toBe(false);
+  });
+
   it('offers one tab per part, body first', () => {
     expect(PART_TABS.map((tab) => tab.id)).toEqual(['body', 'hat', 'face', 'neck']);
     expect(PART_TABS.map((tab) => tab.label)).toEqual(['캐릭터', '모자', '얼굴', '목']);

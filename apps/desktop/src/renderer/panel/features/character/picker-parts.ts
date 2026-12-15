@@ -17,6 +17,10 @@ const ACCESSORIES: readonly CharacterPart[] = ['hat', 'face', 'neck'];
 
 const labelOf = (part: CharacterPart): string => PART_TABS.find((tab) => tab.id === part)?.label ?? '';
 
+/** 부품이 모두 같은 캐릭터인지 */
+export const sameCharacter = (a: Character, b: Character): boolean =>
+  a.body === b.body && a.hat === b.hat && a.face === b.face && a.neck === b.neck;
+
 /** 그 번호의 부품이 놓인 쪽(1부터) */
 export const pageOfPick = (index: number): number => Math.floor(index / PICKS_PER_PAGE) + 1;
 

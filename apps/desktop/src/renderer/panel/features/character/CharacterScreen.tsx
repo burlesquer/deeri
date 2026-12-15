@@ -6,14 +6,12 @@ import { Button } from '../../../shared/ui/Button';
 import { ErrorNotice } from '../../../shared/ui/ErrorNotice';
 import type { ScreenProps } from '../../router';
 import { CharacterPicker } from './CharacterPicker';
+import { sameCharacter } from './picker-parts';
 
 const SAVE_LABEL = '저장';
 /** 이 화면에서 저장한 뒤, 보이는 캐릭터가 저장된 것과 같을 때의 버튼 글자 */
 const SAVED_LABEL = '저장됨';
 const SAVED_NOTICE = '저장했습니다.';
-
-const sameCharacter = (a: Character, b: Character): boolean =>
-  a.body === b.body && a.hat === b.hat && a.face === b.face && a.neck === b.neck;
 
 export function CharacterScreen({ user }: ScreenProps) {
   const [draft, setDraft] = useState<Character | null>(null);
@@ -36,7 +34,13 @@ export function CharacterScreen({ user }: ScreenProps) {
 
   return (
     <form className="stack" onSubmit={submit} noValidate>
-      <CharacterPicker value={character} onChange={setDraft} disabled={request.busy} armbands={armbandsFor(user.team)} />
+      <CharacterPicker
+        value={character}
+        onChange={setDraft}
+        disabled={request.busy}
+        armbands={armbandsFor(user.team)}
+        original={user.character}
+      />
       <ErrorNotice error={request.error} />
       {/* 저장 결과는 안내 상자 대신 버튼 글자로 알린다: 상자가 생기고 사라지며 버튼을 밀지 않는다. */}
       <Button type="submit" variant="primary" busy={request.busy} busyLabel="저장 중" disabled={!dirty}>
