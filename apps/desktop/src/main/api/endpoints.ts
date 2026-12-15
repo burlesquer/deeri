@@ -19,6 +19,7 @@ import type {
   VerificationRequest,
 } from '@deeri/shared';
 import type { TeamSearchInput } from '../../common/payloads';
+import { createAsanaMeetingEndpoints } from './asana-meetings-endpoints';
 import { createAssetEndpoints } from './assets-endpoints';
 import { createParkingEndpoints } from './parking-endpoints';
 import { createHolidayEndpoints } from './holidays-endpoints';
@@ -153,6 +154,7 @@ export function createEndpoints(client: ApiClient) {
     ...createTeamSpaceEndpoints(client),
     ...createOperatorEndpoints(client),
     ...createHolidayEndpoints(client),
+    ...createAsanaMeetingEndpoints(client),
   };
 }
 

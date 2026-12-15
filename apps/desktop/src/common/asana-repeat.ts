@@ -58,7 +58,7 @@ export function repeatNotice(result: AsanaRepeatResult): string {
   return [
     `${result.created.length}건 예약했습니다.`,
     result.skipped.length > 0 ? `겹치거나 지난 ${result.skipped.length}건은 건너뛰었습니다.` : '',
-    result.failed.length > 0 ? `${result.failed.length}건은 예약하지 못했습니다. 내 예약에서 확인해 주세요.` : '',
+    result.failed.length > 0 ? `${result.failed.length}건은 예약하지 못했습니다. 내 회의에서 확인해 주세요.` : '',
   ]
     .filter(Boolean)
     .join(' ');

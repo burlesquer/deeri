@@ -18,6 +18,7 @@ import type {
   AsanaBookingUpdateInput,
   AsanaDayQuery,
   AsanaDayView,
+  AsanaNews,
   AsanaOverview,
   AsanaPerson,
   AsanaRepeatBookingInput,
@@ -233,8 +234,12 @@ export interface DeeriApi {
     unlink(): Promise<Result<AsanaAccountView>>;
     /** 한 층의 하루: 룸들과 그날의 예약 */
     day(input: AsanaDayQuery): Promise<Result<AsanaDayView>>;
-    /** 내가 담당자인, 아직 끝나지 않은 예약 */
+    /** 아직 끝나지 않은 내 회의: 내가 담당자인 예약과, 참석자로 들어 있는 남의 회의 */
     mine(): Promise<Result<readonly AsanaBooking[]>>;
+    /** 새로 참석하게 된 회의. 아사나에서 참석 회의를 읽고, 그 가운데 아직 보지 않은 것을 Deeri 서버에 묻는다. 인증 전이면 빈 목록이다. */
+    news(): Promise<Result<AsanaNews>>;
+    /** 내 회의에서 눌러 본 회의 하나를 본 것으로 한다: 그 회의의 느낌표가 사라진다. */
+    seen(input: AsanaBookingRef): Promise<Result<Done>>;
     /** 참석자로 고를 수 있는 사람들 */
     people(): Promise<Result<readonly AsanaPerson[]>>;
     create(input: AsanaBookingInput): Promise<Result<AsanaBooking>>;

@@ -530,7 +530,7 @@
   box-shadow: inset 0 0 0 2px var(--paper);
 }
 
-/* ---------- 내 예약 ---------- */
+/* ---------- 내 회의 ---------- */
 .asana-mine {
   --asana-mine-row: 52px;
   margin: 0;
@@ -557,13 +557,58 @@
   border-top: 1px solid var(--ink);
 }
 
+/* 펼쳐 둔 줄은 뒤집어 보인다. */
+.asana-mine-row[data-open] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+/* 줄의 글자 쪽 전체가 버튼이다: 누르면 목록 아래에 회의 내용이 펼쳐진다. */
 .asana-mine-text {
+  display: flex;
   flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.asana-mine-text:focus-visible {
+  outline-offset: -3px;
+}
+
+.asana-mine-row[data-open] .asana-mine-text:focus-visible {
+  outline-color: var(--paper);
+}
+
+/* 제목과, 새로 참석하게 된 회의면 그 옆의 느낌표 */
+.asana-mine-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.asana-mine-title > .asana-ellipsis {
   min-width: 0;
 }
 
-.asana-mine-text > p {
-  margin: 0;
+/* 참석만 하는 남의 회의: 수정·삭제 자리에 놓는 작은 테두리 글자 */
+.asana-mine-tag {
+  flex: none;
+  margin-right: var(--space-1);
+  padding: 2px var(--space-2);
+  /* 펼쳐 둔 줄에서는 흰 테두리가 된다. */
+  box-shadow: inset 0 0 0 2px currentColor;
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+  line-height: 1.5;
 }
 
 .asana-mine-empty {

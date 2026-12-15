@@ -18,11 +18,16 @@ export type AsanaFloorId = (typeof ASANA_FLOORS)[number]['id'];
 export const ASANA_FLOOR_IDS = ASANA_FLOORS.map((floor) => floor.id) as [AsanaFloorId, ...AsanaFloorId[]];
 
 export const floorLabel = (id: AsanaFloorId): string => ASANA_FLOORS.find((floor) => floor.id === id)?.label ?? id;
+/** 룸 이름 끝의 ROOM은 떼고 보여 준다: 'NAVY ROOM' → 'NAVY' */
+export const shortRoomName = (name: string): string => name.replace(/\s*ROOM\s*$/i, '').trim() || name;
 
 /** 룸이 아닌 섹션: 끝난 회의를 모아 두는 곳과 예약을 받지 않는 접견실 */
 const NON_ROOM_PREFIXES = ['완료된', '접견실'] as const;
 export const isRoomSection = (name: string): boolean =>
   !NON_ROOM_PREFIXES.some((prefix) => name.trim().startsWith(prefix));
+
+/** 담당자가 없는 작업의 담당자 자리에 적는 말 */
+export const NO_OWNER_NAME = '담당자 없음';
 
 /** 참석자를 적는 사용자 지정 필드의 이름 */
 export const ATTENDEES_FIELD_NAME = '참석자';
@@ -42,6 +47,11 @@ export type AsanaStatus = 'none' | 'verified' | 'invalid';
 
 export interface AsanaOverview {
   status: AsanaStatus;
+}
+
+/** 새로 참석하게 된 회의: 남이 담당자이고 내가 참석자인, 아직 눌러 보지 않은 회의의 작업 gid. 본 기록은 Deeri 서버가 계정별로 갖는다. */
+export interface AsanaNews {
+  unseen: readonly string[];
 }
 
 export interface AsanaVerifiedAccount {
@@ -84,8 +94,10 @@ export interface AsanaBooking {
   startMin: number;
   endMin: number;
   ownerName: string;
-  /** 내가 담당자인 예약 */
+  /** 내가 담당자인 예약. 수정과 삭제는 이런 예약만 할 수 있다. */
   mine: boolean;
+  /** 참석자 필드에 내가 들어 있는 회의. 담당자가 나여도 참석자에 있으면 참이다. */
+  attending: boolean;
   attendees: readonly AsanaPerson[];
 }
 

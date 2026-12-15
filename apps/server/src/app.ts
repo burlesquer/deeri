@@ -1,6 +1,7 @@
 import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Db } from './db/connection.js';
+import { createAsanaMeetingModule } from './features/asana/index.js';
 import { registerAuthRoutes } from './features/auth/routes.js';
 import { createAssetModule } from './features/assets/index.js';
 import { createTeamSpaceModule } from './features/teamSpace/index.js';
@@ -199,6 +200,7 @@ export async function buildServer(options: BuildAppOptions): Promise<Server> {
   teamSpace.registerRoutes(app, auth);
   parking.registerRoutes(app, auth);
   holidays.registerRoutes(app, auth);
+  createAsanaMeetingModule({ db, clock }).registerRoutes(app, auth);
 
   return { app, welfare, holidays };
 }

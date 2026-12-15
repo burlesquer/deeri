@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import type { AsanaBooking, AsanaRoom } from '../../../../common/asana';
+import { shortRoomName, type AsanaBooking, type AsanaRoom } from '../../../../common/asana';
 import { formatMin } from '../../../../common/asana-time';
 import { clipBox, isPastSlot, linePx, slotLine, type GridView, type Range } from './grid';
 
@@ -29,8 +29,7 @@ export interface TimetableProps {
 const LABEL_MIN_PX = 14;
 const PRIMARY_BUTTON = 1;
 
-/** 룸 이름에서 뒤의 ' ROOM'을 떼어 좁은 칸에 맞춘다. */
-export const shortRoomName = (name: string): string => name.replace(/\s*ROOM\s*$/i, '').trim() || name;
+export { shortRoomName };
 
 const gutterLabel = (view: GridView, min: number): string => {
   if (min % 60 === 0) return view.unit === 10 ? formatMin(min) : formatMin(min).slice(0, 2);

@@ -11,6 +11,7 @@ import { createApiClient } from './api/client';
 import { createEndpoints } from './api/endpoints';
 import { createAsanaClient } from './asana/client';
 import { createFakeAsanaClient, createFakeAsanaVault } from './asana/fake';
+import { createAsanaNews } from './asana/news';
 import { createAsanaService } from './asana/service';
 import { createAsanaTokenVault } from './asana/token-vault';
 import { createAutostart } from './autostart';
@@ -288,7 +289,14 @@ function start(): void {
     onChanged: (year) => broadcast(pet, panel, IPC.holidaysChanged, year),
     log: logError,
   });
-  const ctx = { endpoints, session, vault, pet, panel, welfare, assets, teamSpace, support, welfareLocal: local, asana, mailplug, parking, menuPrefs, holidays };
+  const asanaNews = createAsanaNews({
+    status: async (userId) => (await asana.overview(userId)).status,
+    mine: (userId) => asana.mine(userId),
+    sync: (gids) => session.guard(() => endpoints.asanaMeetingsSync(gids)),
+    markSeen: (gid) => session.guard(() => endpoints.asanaMeetingSeen(gid)),
+    onChanged: () => broadcast(pet, panel, IPC.asanaChanged),
+  });
+  const ctx = { endpoints, session, vault, pet, panel, welfare, assets, teamSpace, support, welfareLocal: local, asana, asanaNews, mailplug, parking, menuPrefs, holidays };
   registerAuthIpc(router, ctx);
   registerTeamIpc(router, ctx);
   registerMeIpc(router, ctx);

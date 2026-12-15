@@ -51,6 +51,7 @@ describe('asana mapping', () => {
       endMin: 900,
       ownerName: '홍길동',
       mine: true,
+      attending: false,
       attendees: [{ gid: 'A', name: '김하늘' }],
     });
   });
@@ -72,6 +73,20 @@ describe('asana mapping', () => {
     expect(booking({ due_at: '2026-12-10T06:00:00.000Z' })).toBeNull();
     expect(booking({ memberships: [{ project: { gid: 'OTHER' }, section: { gid: 'S1' } }] })).toBeNull();
     expect(booking({ memberships: [{ project: { gid: 'P16' }, section: { gid: 'S9' } }] })).toBeNull();
+  });
+
+  it('marks a booking I am listed on as an attendee, whoever owns it', () => {
+    const withMe = [{ gid: 'F1', name: '참석자', resource_subtype: 'people', people_value: [{ gid: 'A', name: '김하늘' }, { gid: 'ME', name: '홍길동' }] }];
+
+    expect(booking({ assignee: { gid: 'OTHER', name: '이도윤' }, custom_fields: withMe })).toMatchObject({ mine: false, attending: true });
+    expect(booking({ custom_fields: withMe })).toMatchObject({ mine: true, attending: true });
+    expect(booking({ assignee: { gid: 'OTHER', name: '이도윤' } })).toMatchObject({ mine: false, attending: false });
+  });
+
+  it('does not count me as an attendee from a people field with another name', () => {
+    const followers = [{ gid: 'F3', name: '협업자', resource_subtype: 'people', people_value: [{ gid: 'ME', name: '홍길동' }] }];
+
+    expect(booking({ assignee: { gid: 'OTHER', name: '이도윤' }, custom_fields: followers })).toMatchObject({ attending: false });
   });
 
   it('marks other people\'s and unassigned bookings as not mine', () => {

@@ -48,7 +48,7 @@ describe('asana repeat', () => {
 
     expect(repeatNotice({ created, skipped: [], failed: [] })).toBe('2건 예약했습니다.');
     expect(repeatNotice({ created, skipped: ['a'], failed: ['b', 'c'] })).toBe(
-      '2건 예약했습니다. 겹치거나 지난 1건은 건너뛰었습니다. 2건은 예약하지 못했습니다. 내 예약에서 확인해 주세요.',
+      '2건 예약했습니다. 겹치거나 지난 1건은 건너뛰었습니다. 2건은 예약하지 못했습니다. 내 회의에서 확인해 주세요.',
     );
   });
 });

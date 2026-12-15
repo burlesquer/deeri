@@ -4,6 +4,7 @@ import { dayLabel, formatDuration, formatMin, kstToday, shiftDay } from '../../.
 import { PixelIcon } from '../../../shared/sprite/PixelIcon';
 import { Button } from '../../../shared/ui/Button';
 import { LoadGuard } from '../welfare/parts';
+import { BookingDetail } from './BookingDetail';
 import { adjustRange, dragAnchor, dragTo, FINE_PAGE_COUNT, gridView, pageOf, pickSlot, viewEnd, ZOOMS, type Range, type Zoom } from './grid';
 import { shortRoomName, Timetable, type RoomSelection } from './Timetable';
 import { useKstNowMinutes, type AsanaLoad } from './useAsana';
@@ -29,14 +30,6 @@ export interface FloorViewProps {
 }
 
 const STEP = 10;
-const ATTENDEES_SHOWN = 3;
-
-const attendeeSummary = (booking: AsanaBooking): string => {
-  const names = booking.attendees.map((person) => person.name);
-  if (names.length === 0) return '없음';
-  const rest = names.length - ATTENDEES_SHOWN;
-  return `${names.slice(0, ATTENDEES_SHOWN).join(', ')}${rest > 0 ? ` 외 ${rest}명` : ''}`;
-};
 
 interface StepperProps {
   label: string;
@@ -208,35 +201,24 @@ export function FloorView(props: FloorViewProps) {
           )}
         </div>
         {opened && (
-          <section className="asana-detail" aria-label="회의 내용">
-            <div className="asana-detail-head">
-              <p className="asana-ellipsis">{opened.title}</p>
-              <button type="button" className="pager-btn" aria-label="내용 닫기" onClick={() => setOpenGid(null)}>
-                <PixelIcon name="close" scale={1} />
-              </button>
-            </div>
-            <p className="welfare-small">
-              {floorLabel(floor)} · {shortRoomName(opened.roomName)} · {formatMin(opened.startMin)} – {formatMin(opened.endMin)}
-            </p>
-            <p className="welfare-small">
-              담당자 {opened.ownerName}
-              {opened.mine ? ' (나)' : ''}
-            </p>
-            {/* 내 예약이면 마지막 줄 오른쪽에 수정·삭제가 나란히 놓인다. */}
-            <div className="asana-detail-foot">
-              <p className="welfare-small asana-ellipsis">참석자 {attendeeSummary(opened)}</p>
-              {opened.mine && (
-                <div className="asana-detail-actions">
+          <BookingDetail
+            booking={opened}
+            where={`${floorLabel(floor)} · ${shortRoomName(opened.roomName)} · ${formatMin(opened.startMin)} – ${formatMin(opened.endMin)}`}
+            onClose={() => setOpenGid(null)}
+            // 내 예약이면 마지막 줄 오른쪽에 수정·삭제가 나란히 놓인다.
+            actions={
+              opened.mine && (
+                <>
                   <Button size="small" onClick={() => onEdit(opened)}>
                     수정
                   </Button>
                   <Button size="small" onClick={() => onDelete(opened)}>
                     삭제
                   </Button>
-                </div>
-              )}
-            </div>
-          </section>
+                </>
+              )
+            }
+          />
         )}
         {!opened && selection && selectedRoom && (
           <section className="stack stack-tight" aria-label="고른 시간">

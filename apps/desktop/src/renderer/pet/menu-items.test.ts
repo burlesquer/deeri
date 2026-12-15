@@ -11,6 +11,8 @@ import {
   menuStep,
   NEEDS_TEAM_HINT,
   WELFARE_MENU_ID,
+  ASANA_MENU_ID,
+  ASANA_NEWS_LABEL,
   asanaLockReason,
   MAILPLUG_LOGIN_ALERT_LABEL,
   MAILPLUG_MENU_ID,
@@ -569,6 +571,39 @@ describe('asana menu', () => {
     expect(asanaLockReason('asana-rooms', null)).toBe('asana-checking');
     expect(main(null).badge).toBeNull();
     expect(byLabel(asanaMenuItems(null), '계정').badge).toBeNull();
+  });
+
+  it('marks the rooms chip and the asana chip when I newly attend a meeting', () => {
+    const state = { user: solo, level: 'main', requestCount: 0, overview: null, asana: 'verified', asanaNews: 2 } as const;
+
+    expect(byLabel(asanaMenuItems('verified', 2), '회의실 예약').badge).toEqual({ kind: 'alert', label: ASANA_NEWS_LABEL });
+    expect(byLabel(asanaMenuItems('verified', 2), '계정').badge).toBeNull();
+    expect(byLabel(menuItems(state), '아사나').badge).toEqual({ kind: 'alert', label: ASANA_NEWS_LABEL });
+    expect(byLabel(menuItems({ ...state, level: 'asana' }), '회의실 예약').badge?.kind).toBe('alert');
+  });
+
+  it('shows no new-meeting mark without new meetings or before the account is verified', () => {
+    expect(byLabel(asanaMenuItems('verified', 0), '회의실 예약').badge).toBeNull();
+    expect(byLabel(asanaMenuItems('verified'), '회의실 예약').badge).toBeNull();
+    expect(main('verified').badge).toBeNull();
+    for (const status of ['none', 'invalid', null] as const) {
+      expect(byLabel(asanaMenuItems(status, 2), '회의실 예약').badge).toBeNull();
+    }
+    // 재인증이 먼저다: 처음 메뉴의 느낌표는 계정 쪽 문구를 쓴다.
+    const invalid = byLabel(
+      menuItems({ user: solo, level: 'main', requestCount: 0, overview: null, asana: 'invalid', asanaNews: 2 }),
+      '아사나',
+    );
+    expect(invalid.badge).toEqual({ kind: 'alert', label: '아사나 재인증이 필요합니다' });
+  });
+
+  it('brings a hidden asana chip back when I newly attend a meeting', () => {
+    const prefs = { hidden: [ASANA_MENU_ID], order: [] };
+    const shown = (asanaNews: number): readonly string[] =>
+      names(menuItems({ user: solo, level: 'main', requestCount: 0, overview: null, asana: 'verified', asanaNews, prefs }));
+
+    expect(shown(0)).not.toContain('아사나');
+    expect(shown(1)).toContain('아사나');
   });
 
   it('marks the account chip and the asana chip with an alert until verified', () => {

@@ -104,6 +104,7 @@ export function PetApp() {
         requestCount,
         overview: welfare.overview,
         asana: asana.status,
+        asanaNews: asana.newMeetings,
         mailplug: mailplug.status,
         assets: assets.overview,
         parking: parking.overview,
@@ -111,7 +112,7 @@ export function PetApp() {
         support: support.overview,
         prefs,
       }),
-    [user, shownLevel, requestCount, welfare.overview, asana.status, mailplug.status, assets.overview, parking.overview, teamSpace.overview, support.overview, prefs],
+    [user, shownLevel, requestCount, welfare.overview, asana.status, asana.newMeetings, mailplug.status, assets.overview, parking.overview, teamSpace.overview, support.overview, prefs],
   );
 
   /** 메뉴를 열 때만 묻는다. 뒤에서 주기적으로 묻지 않는다. */

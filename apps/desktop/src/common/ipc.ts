@@ -113,6 +113,8 @@ export const IPC = {
   asanaUnlink: 'asana:unlink',
   asanaDay: 'asana:day',
   asanaMine: 'asana:mine',
+  asanaNews: 'asana:news',
+  asanaSeen: 'asana:seen',
   asanaPeople: 'asana:people',
   asanaCreate: 'asana:create',
   asanaUpdate: 'asana:update',

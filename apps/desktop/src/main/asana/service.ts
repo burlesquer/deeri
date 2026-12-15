@@ -353,7 +353,11 @@ export function createAsanaService({ client, vault, onChanged, now = () => new D
         const failed = perFloor.find((result) => !result.ok);
         if (failed && !failed.ok) return failed;
         const all = perFloor.flatMap((result) => (result.ok ? result.data : []));
-        return ok(all.filter((booking) => booking.mine && !isPast(booking.day, booking.endMin)).sort(byTime));
+        // 내가 담당자인 예약과, 참석자로 들어 있는 남의 회의. 고치고 지우는 것은 담당자만 한다(ownTask).
+        const upcoming = all.filter(
+          (booking) => (booking.mine || booking.attending) && !isPast(booking.day, booking.endMin),
+        );
+        return ok(upcoming.sort(byTime));
       }),
     people: (userId) =>
       withSession(userId, async (session) => {

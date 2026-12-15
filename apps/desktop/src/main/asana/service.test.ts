@@ -374,6 +374,30 @@ describe('asana service: rooms', () => {
     expect(mine.ok && mine.data.map((entry) => `${entry.floor}:${entry.gid}`)).toEqual(['16:2', '17:4']);
   });
 
+  it('also lists upcoming meetings I attend, but still refuses to change or delete them', async () => {
+    const attending = (raw: RawTask, ...gids: string[]): RawTask => ({
+      ...raw,
+      custom_fields: [{ gid: 'F1', name: '참석자', resource_subtype: 'people', people_value: gids.map((gid) => ({ gid, name: gid })) }],
+    });
+    const { service, state } = await verified([
+      attending(task('5', '171', '15:00', '16:00', 'OTHER', P17), 'A', 'ME'),
+      task('2', '161', '09:30', '10:30'),
+      attending(task('3', '162', '13:00', '14:00', 'OTHER'), 'A'),
+      attending(task('1', '161', '08:00', '09:30', 'OTHER'), 'ME'),
+    ]);
+
+    const mine = await service.mine('u1');
+
+    expect(mine.ok && mine.data.map((entry) => [entry.gid, entry.mine, entry.attending])).toEqual([
+      ['2', true, false],
+      ['5', false, true],
+    ]);
+    const input = { gid: '5', floor: '17' as const, roomGid: '171', day: '2026-12-09', startMin: 900, endMin: 960, title: '바꾼 제목', attendeeGids: [] };
+    expect(code(await service.update('u1', input))).toBe('ASANA_FORBIDDEN');
+    expect(code(await service.remove('u1', '5'))).toBe('ASANA_FORBIDDEN');
+    expect(state.tasks.map((entry) => entry.gid)).toContain('5');
+  });
+
   it('lists people sorted by name, skipping broken entries', async () => {
     const { service } = await verified();
 

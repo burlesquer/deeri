@@ -85,6 +85,8 @@ export const RATE_LIMITS = {
   parkingRead: perSession(120),
   /** 신청·취소·승인·반려와, 주차 관리자의 앱이 현황을 올리는 요청. 한 사람당 1분에 30번. */
   parkingWrite: perSession(30),
+  /** 아사나 회의의 "봤다" 기록. 펫 메뉴를 열 때마다 한 번, 회의를 열 때마다 한 번 나간다. 한 사람당 1분에 60번. */
+  asanaMeetings: perSession(60),
   /** 팀 게시판·일정 조회. 쪽을 넘기고 글을 여닫으며 여러 번 나간다. 한 사람당 1분에 120번. */
   teamSpaceRead: perSession(120),
   /** 글·댓글·일정 쓰기와 고치기, 일정 화면 "봤다" 표시. 한 사람당 1분에 30번. */

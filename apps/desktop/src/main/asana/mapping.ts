@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   ATTENDEES_FIELD_NAME,
   isRoomSection,
+  NO_OWNER_NAME,
   type AsanaBooking,
   type AsanaFloorId,
   type AsanaPerson,
@@ -72,7 +73,7 @@ export const TASK_FIELDS = [
 ].join(',');
 
 const UNKNOWN_NAME = '이름 없음';
-export const NO_OWNER_NAME = '담당자 없음';
+export { NO_OWNER_NAME };
 
 /** 모양이 맞는 항목만 남긴다. 한두 개가 어긋나도 목록 전체를 버리지 않는다. */
 export function parseEach<S extends z.ZodTypeAny>(schema: S, items: readonly unknown[]): z.infer<S>[] {
@@ -125,6 +126,7 @@ export function toBooking(task: AsanaTask, context: FloorContext, meGid: string)
   const attendees = task.custom_fields?.find(
     (field) => field.resource_subtype === 'people' && field.name === ATTENDEES_FIELD_NAME,
   );
+  const people = attendees?.people_value ?? [];
   return {
     gid: task.gid,
     floor: context.floor,
@@ -134,7 +136,8 @@ export function toBooking(task: AsanaTask, context: FloorContext, meGid: string)
     ...slot,
     ownerName: task.assignee ? (task.assignee.name ?? UNKNOWN_NAME) : NO_OWNER_NAME,
     mine: task.assignee?.gid === meGid,
-    attendees: (attendees?.people_value ?? []).map(toPerson),
+    attending: people.some((person) => person.gid === meGid),
+    attendees: people.map(toPerson),
   };
 }
 

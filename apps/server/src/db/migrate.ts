@@ -776,6 +776,22 @@ const MIGRATIONS: readonly string[] = [
     40
   );
   `,
+  // 26: 아사나 회의의 "봤다" 기록(펫 메뉴의 아사나 느낌표). 서버는 작업 gid만 안다: 제목도 시간도 토큰도 없다.
+  `
+  -- 그 계정이 처음 회의 목록을 올린 때. 행이 없으면 아직 시작 전이다: 처음 올린 회의는 모두 본 것으로 친다.
+  CREATE TABLE asana_meeting_state (
+    user_id TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+    started_at INTEGER NOT NULL
+  );
+
+  -- 본 회의. 끝났거나 참석자에서 빠진 회의의 행은 다음에 목록을 올릴 때 지운다.
+  CREATE TABLE asana_meeting_seen (
+    user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    gid TEXT NOT NULL,
+    seen_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, gid)
+  );
+  `,
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.length;

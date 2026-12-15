@@ -68,6 +68,8 @@ export interface MenuState {
   overview: WelfareOverviewDto | null;
   /** 이 PC의 아사나 계정 상태. 아직 못 받았으면 null(또는 생략) */
   asana?: AsanaStatus | null;
+  /** 새로 참석하게 된 아사나 회의의 수. 아직 못 받았으면 0(또는 생략) */
+  asanaNews?: number;
   /** 이 PC의 메일플러그 계정 상태. 아직 못 받았으면 null(또는 생략) */
   mailplug?: MailplugStatus | null;
   /** 팀 자산 요약. 아직 못 받았거나 팀이 없으면 null(또는 생략) */
@@ -197,19 +199,28 @@ export function asanaLockReason(route: AsanaRoute, status: AsanaStatus | null): 
 const asanaAccountBadge = (status: AsanaStatus | null): MenuBadge | null =>
   alert(status === 'none' || status === 'invalid', status === 'invalid' ? '아사나 재인증이 필요합니다' : '아사나 계정을 등록해 주세요');
 
+export const ASANA_NEWS_LABEL = '새로 참석하게 된 회의가 있습니다';
+
+/** 새로 참석하게 된 회의의 느낌표. 인증된 계정에만 붙는다: 잠긴 칩에는 붙이지 않는다. */
+const asanaNewsBadge = (status: AsanaStatus | null, newMeetings: number): MenuBadge | null =>
+  alert(status === 'verified' && newMeetings > 0, ASANA_NEWS_LABEL);
+
 /** 아사나 하위 메뉴: 회의실 예약, 계정, 뒤로 가기 */
-export function asanaMenuItems(status: AsanaStatus | null): readonly MenuItem[] {
+export function asanaMenuItems(status: AsanaStatus | null, newMeetings = 0): readonly MenuItem[] {
   return [
-    locked(panelItem('asana-rooms', '회의실 예약', 'cal'), asanaLockReason('asana-rooms', status)),
+    {
+      ...locked(panelItem('asana-rooms', '회의실 예약', 'cal'), asanaLockReason('asana-rooms', status)),
+      badge: asanaNewsBadge(status, newMeetings),
+    },
     { ...panelItem('asana-account', '계정', 'key'), badge: asanaAccountBadge(status) },
     BACK_ITEM,
   ];
 }
 
-/** 처음 메뉴의 아사나 칩: 팀과 상관없이 열리고, 계정에 느낌표가 있으면 여기에도 붙는다. */
-function asanaEntry(status: AsanaStatus | null): MenuItem {
+/** 처음 메뉴의 아사나 칩: 팀과 상관없이 열리고, 계정이나 회의실 예약에 느낌표가 있으면 여기에도 붙는다. */
+function asanaEntry(status: AsanaStatus | null, newMeetings: number): MenuItem {
   const entry = item(ASANA_MENU_ID, '아사나', 'list', { kind: 'submenu', level: 'asana' });
-  return { ...entry, badge: asanaAccountBadge(status) };
+  return { ...entry, badge: asanaAccountBadge(status) ?? asanaNewsBadge(status, newMeetings) };
 }
 
 /** 메일플러그 하위 메뉴 칩이 잠긴 이유. 로그인 전이거나 풀렸으면 계정만 열린다. (resolveMailplugRoute와 같은 규칙) */
@@ -387,7 +398,11 @@ function customEntries(state: MenuState, user: UserDto): readonly CustomEntry[] 
   const team = teamEntry(user, requestCount, state.teamSpace ?? null);
   return [
     { item: welfare, calls: welfare.badge !== null },
-    { item: asanaEntry(state.asana ?? null), calls: state.asana === 'invalid' },
+    // 새로 참석하게 된 회의는 숨긴 칩도 불러낸다(계정 등록 안내는 불러내지 않는다).
+    {
+      item: asanaEntry(state.asana ?? null, state.asanaNews ?? 0),
+      calls: state.asana === 'invalid' || (state.asana === 'verified' && (state.asanaNews ?? 0) > 0),
+    },
     { item: mailplugEntry(state.mailplug ?? null), calls: state.mailplug === 'expired' },
     ...FEATURES.map((feature) => ({ item: panelItem(feature.id, feature.label, feature.icon), calls: false })),
     { item: assets, calls: assets.badge !== null },
@@ -444,7 +459,7 @@ export function menuItems(state: MenuState): readonly MenuItem[] {
   if (!user) return LOGGED_OUT_ITEMS;
   const level = effectiveLevel(state.level, user);
   if (level === 'welfare') return welfareMenuItems(user, state.overview);
-  if (level === 'asana') return asanaMenuItems(state.asana ?? null);
+  if (level === 'asana') return asanaMenuItems(state.asana ?? null, state.asanaNews ?? 0);
   if (level === 'mailplug') return mailplugMenuItems(state.mailplug ?? null);
   if (level === 'assets') return assetsMenuItems(user, state.assets ?? null);
   if (level === 'parking') return parkingMenuItems(user, state.parking ?? null);

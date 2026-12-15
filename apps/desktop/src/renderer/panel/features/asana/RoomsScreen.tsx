@@ -18,18 +18,22 @@ import type { ScreenProps } from '../../router';
 import { BookingForm, type BookingDraft, type BookingSlot } from './BookingForm';
 import { FloorView } from './FloorView';
 import { bookingWhen, MyBookings } from './MyBookings';
+import { MY_MEETINGS_LABEL, NEW_MEETINGS_LABEL } from './my-meetings';
 import { RepeatForm } from './RepeatForm';
 import type { RoomSelection } from './Timetable';
 import { useAsanaLoad, useAsanaRequest } from './useAsana';
+import { useAsanaNews } from './useAsanaNews';
 import '../welfare/welfare.css';
 import '../welfare/welfare-manage.css';
 import './asana.css';
 
 type TabId = AsanaFloorId | 'mine';
 
-const TABS: readonly TabItem<TabId>[] = [
-  ...ASANA_FLOORS.map((floor) => ({ id: floor.id, label: floor.label })),
-  { id: 'mine', label: '내 예약' },
+const FLOOR_TABS: readonly TabItem<TabId>[] = ASANA_FLOORS.map((floor) => ({ id: floor.id, label: floor.label }));
+/** 새로 참석하게 된 회의가 남아 있으면 내 회의 탭에 느낌표가 붙는다. */
+const tabsOf = (hasNews: boolean): readonly TabItem<TabId>[] => [
+  ...FLOOR_TABS,
+  { id: 'mine', label: MY_MEETINGS_LABEL, alert: hasNews ? NEW_MEETINGS_LABEL : null },
 ];
 const EMPTY_DRAFT: BookingDraft = { title: '', attendees: [] };
 const BOOKED_NOTICE = '예약했습니다.';
@@ -47,7 +51,7 @@ const slotOf = (booking: AsanaBooking): BookingSlot => ({
   endMin: booking.endMin,
 });
 
-/** 회의실 예약: 층별 타임테이블과 내 예약, 그리고 예약을 만들고 고치는 폼. 예약은 곧 아사나 작업이다. */
+/** 회의실 예약: 층별 타임테이블과 내 회의, 그리고 예약을 만들고 고치는 폼. 예약은 곧 아사나 작업이다. */
 export function RoomsScreen({ navigate, notice }: ScreenProps) {
   const [tab, setTab] = useState<TabId>(ASANA_FLOORS[0].id);
   const [floor, setFloor] = useState<AsanaFloorId>(ASANA_FLOORS[0].id);
@@ -70,6 +74,7 @@ export function RoomsScreen({ navigate, notice }: ScreenProps) {
   const dayLoad = useAsanaLoad(navigate, () => window.deeri.asana.day({ floor, day }), `${floor}:${day}:${version}`);
   const mineLoad = useAsanaLoad(navigate, () => window.deeri.asana.mine(), `mine:${version}`);
   const peopleLoad = useAsanaLoad(navigate, () => window.deeri.asana.people(), 'people');
+  const news = useAsanaNews();
   /** 타임테이블에서 고른 자리와 시간 */
   const pickedSlot = (): BookingSlot | null => {
     const room = dayLoad.data?.rooms.find((entry) => entry.gid === selection?.roomGid);
@@ -245,7 +250,7 @@ export function RoomsScreen({ navigate, notice }: ScreenProps) {
 
   return (
     <div className="stack stack-tight">
-      <Tabs label="층" tabs={TABS} value={tab} onChange={changeTab} />
+      <Tabs label="층" tabs={tabsOf(news.fresh.size > 0)} value={tab} onChange={changeTab} />
       {notice && <Notice>{notice}</Notice>}
       {done && <Notice>{done}</Notice>}
       {editing && (
@@ -258,7 +263,13 @@ export function RoomsScreen({ navigate, notice }: ScreenProps) {
       )}
       <div role="tabpanel" id={tabPanelId(tab)} aria-labelledby={tabId(tab)}>
         {tab === 'mine' ? (
-          <MyBookings load={mineLoad} onEdit={edit} onDelete={setDeleting} />
+          <MyBookings
+            load={mineLoad}
+            fresh={news.fresh}
+            onOpen={(booking) => news.markSeen(booking.gid)}
+            onEdit={edit}
+            onDelete={setDeleting}
+          />
         ) : (
           <FloorView
             // 층이나 날짜가 바뀌면 펼쳐 둔 회의와 시간대 쪽을 처음으로 돌린다.
