@@ -1,7 +1,10 @@
 import type { UserDto } from '@deeri/shared';
 import { useState } from 'react';
 import { memberLabel, NAME_MISSING_NOTICE } from '../../../../common/team-info';
+import { useRequest } from '../../../shared/hooks/useRequest';
+import { PixelIcon } from '../../../shared/sprite/PixelIcon';
 import { Button } from '../../../shared/ui/Button';
+import { ErrorNotice } from '../../../shared/ui/ErrorNotice';
 import { Notice } from '../../../shared/ui/Notice';
 import { PasswordEditor, ProfileEditor } from './AccountEditors';
 import { DeleteAccount } from './DeleteAccount';
@@ -48,10 +51,17 @@ function FixedRow({ label, value }: { label: string; value: string }) {
 /**
  * 계정 정보. 한 번에 한 항목만 펼쳐서 고친다(화면이 창 높이를 넘지 않게).
  * 고치는 폼은 저장하거나 닫으면 사라지므로, 입력한 비밀번호가 화면 상태에 남지 않는다.
+ * 로그아웃은 맨 아래, 「회원 탈퇴」와 같은 줄에 있다(펫 메뉴에는 없다).
  */
 export function AccountTab({ user }: { user: UserDto }) {
   const [editing, setEditing] = useState<Editing | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  const logout = useRequest();
+
+  // 성공하면 메인 프로세스가 세션을 지우고 패널을 닫는다. 서버에 닿지 못해도 이 기기에서는 로그아웃된다.
+  const signOut = (): void => {
+    void logout.run(() => window.deeri.auth.logout());
+  };
 
   const toggle = (target: Editing) => (): void => {
     setSaved(null);
@@ -90,7 +100,16 @@ export function AccountTab({ user }: { user: UserDto }) {
         <ProfileEditor current={user} onSaved={done('닉네임과 이름을 저장했습니다.')} onCancel={cancel} />
       )}
       {editing === 'password' && <PasswordEditor onSaved={done('비밀번호를 바꿨습니다.')} onCancel={cancel} />}
-      <DeleteAccount user={user} />
+      <ErrorNotice error={logout.error} />
+      <DeleteAccount
+        user={user}
+        beside={
+          <Button busy={logout.busy} busyLabel="로그아웃 중" onClick={signOut}>
+            <PixelIcon name="exit" />
+            로그아웃
+          </Button>
+        }
+      />
     </div>
   );
 }

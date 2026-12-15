@@ -116,6 +116,6 @@ describe('the 주차 chip on the first menu', () => {
 
   it('falls back to the first menu when the team is gone', () => {
     const labels = menuItems({ user: solo, level: 'parking', requestCount: 0, overview: null }).map((item) => item.label);
-    expect(labels).toContain('로그아웃');
+    expect(labels).toContain('내 정보');
   });
 });

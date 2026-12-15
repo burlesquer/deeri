@@ -27,7 +27,7 @@ export const PET_CHARACTER_SIZE: Size = { width: 96, height: 132 };
  */
 export const PET_BODY_SIZE: Size = { width: 208, height: 692 };
 
-/** 메뉴에 들어가는 칩의 최대 개수. 10개는 운영자의 메뉴다(나머지는 9개) */
+/** 메뉴에 그리는 칩의 최대 개수. 지금 가장 긴 메뉴는 운영자의 9개다(나머지는 8개): 한 자리는 여유다. */
 export const PET_MENU_MAX_CHIPS = 10;
 
 /** 캐릭터의 위와 아래에 각각 두는 메뉴 자리: 칩 10개(칩 44 + 간격 6 = 494)와 캐릭터와의 간격, 가장자리 여백이 들어간다. */

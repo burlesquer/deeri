@@ -42,7 +42,7 @@ const admin: UserDto = { ...member, team: member.team && { ...member.team, role:
 const ASSETS_ID = 'assets';
 const PARKING_ID = 'parking';
 const CUSTOM_IDS = [WELFARE_MENU_ID, ASANA_MENU_ID, 'mailplug', ASSETS_ID, PARKING_ID, TEAM_MENU_ID];
-const FIXED_IDS = ['profile', 'logout', 'hide'];
+const FIXED_IDS = ['profile', 'hide'];
 const ALL_HIDDEN: MenuPrefs = { order: [], hidden: CUSTOM_IDS };
 
 const welfareOverview = (transactions: boolean): WelfareOverviewDto => ({
@@ -61,7 +61,7 @@ const ids = (state: Partial<MenuState> & { user: UserDto | null }): string[] =>
   menuItems({ level: 'main', requestCount: 0, overview: null, ...state }).map((item) => item.id);
 
 describe('the chips a user can arrange', () => {
-  it('are every first-level chip except 내 정보, 로그아웃 and 숨기기', () => {
+  it('are every first-level chip except 내 정보 and 숨기기', () => {
     expect(customMenuItems(member).map((item) => item.id)).toEqual(CUSTOM_IDS);
     expect(fixedMenuItems().map((item) => item.id)).toEqual(FIXED_IDS);
   });
@@ -90,7 +90,7 @@ describe('the first menu with prefs', () => {
   });
 
   it('never hides or moves the fixed chips, whatever the prefs say', () => {
-    const prefs: MenuPrefs = { order: ['hide', 'logout', 'profile'], hidden: FIXED_IDS };
+    const prefs: MenuPrefs = { order: ['hide', 'profile'], hidden: FIXED_IDS };
     expect(ids({ user: member, prefs })).toEqual([...CUSTOM_IDS, ...FIXED_IDS]);
   });
 

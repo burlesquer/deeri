@@ -184,7 +184,6 @@ export function PetApp() {
       }
       remember({ type: 'left' });
       if (step.action.kind === 'hide') window.deeri.pet.hide();
-      else if (step.action.kind === 'logout') void window.deeri.auth.logout().catch(() => null);
     },
     [refreshWelfare, refreshAsana, refreshMailplug, refreshAssets, refreshParking, refreshTeamSpace, say, dismiss, remember, shownLevel],
   );

@@ -1,5 +1,5 @@
 import { LIMITS, type TeamDto, type UserDto } from '@deeri/shared';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
   DELETE_CONFIRM_WORD,
   deleteNotice,
@@ -18,12 +18,18 @@ const NETWORK_FAILURE: ClientError = { code: 'NETWORK', message: NETWORK_ERROR_M
 /** 확인 창이 창 높이를 넘지 않게, 넘겨받을 팀원은 한 쪽에 4명씩 보여 준다. */
 const SUCCESSORS_PER_PAGE = 4;
 
+interface DeleteAccountProps {
+  user: UserDto;
+  /** 「회원 탈퇴」와 같은 줄의 오른쪽 끝에 놓을 것(로그아웃). 줄을 늘리지 않아 화면 높이가 그대로다. */
+  beside?: ReactNode;
+}
+
 /**
- * 회원 탈퇴. 계정 구역 맨 아래에 놓인다. 이 구역에는 관리자에게만 필요한 안내와 버튼 하나만 있고,
+ * 회원 탈퇴. 계정 구역 맨 아래에 놓인다. 이 구역에는 관리자에게만 필요한 안내와 버튼 한 줄만 있고,
  * 실제로 탈퇴하는 데 필요한 것(넘겨받을 팀원, 현재 비밀번호, 확인 낱말)은 모두 확인 창 안에서 받는다.
  * 성공하면 메인 프로세스가 로그아웃과 똑같이 세션을 지우고 패널을 닫는다.
  */
-export function DeleteAccount({ user }: { user: UserDto }) {
+export function DeleteAccount({ user, beside }: DeleteAccountProps) {
   const [team, setTeam] = useState<TeamDto | null>(null);
   /** 서버에서 내 최신 상태(팀 소속)를 확인했는지. 확인 전에는 탈퇴를 시작할 수 없다. */
   const [checked, setChecked] = useState(false);
@@ -100,7 +106,7 @@ export function DeleteAccount({ user }: { user: UserDto }) {
   };
 
   return (
-    <section className="stack delete-section" aria-label="회원 탈퇴">
+    <section className="stack delete-section" aria-label={beside ? '로그아웃과 회원 탈퇴' : '회원 탈퇴'}>
       {notice && <p className="delete-notice">{notice}</p>}
       <ErrorNotice error={loadError} />
       {plan.kind === 'unknown' && checked && (
@@ -108,9 +114,12 @@ export function DeleteAccount({ user }: { user: UserDto }) {
           팀 정보 다시 불러오기
         </Button>
       )}
-      <Button className="delete-open" onClick={() => setOpen(true)} disabled={!checked || plan.kind === 'unknown'}>
-        회원 탈퇴
-      </Button>
+      <div className="account-exit">
+        <Button onClick={() => setOpen(true)} disabled={!checked || plan.kind === 'unknown'}>
+          회원 탈퇴
+        </Button>
+        {beside}
+      </div>
       <ConfirmDialog
         open={open}
         title="회원 탈퇴"

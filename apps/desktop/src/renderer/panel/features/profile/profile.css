@@ -108,8 +108,14 @@
   white-space: pre-line;
 }
 
-.delete-open {
-  align-self: flex-start;
+/* 나가는 길 한 줄: 왼쪽에 「회원 탈퇴」, 오른쪽 끝에 「로그아웃」. 로그아웃을 따로 줄을 내지 않아 화면 높이가 그대로다. */
+.account-exit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  /* 버튼의 딱딱한 그림자가 잘리지 않게 한다. */
+  padding: 0 var(--space-1) var(--space-1) 0;
 }
 
 .delete-retry {

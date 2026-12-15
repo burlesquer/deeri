@@ -33,7 +33,6 @@ export type MenuLevel = 'main' | 'welfare' | 'asana' | 'mailplug' | 'assets' | '
 
 export type MenuAction =
   | { kind: 'panel'; route: PanelRoute }
-  | { kind: 'logout' }
   | { kind: 'hide' }
   /** 칩 목록을 하위 메뉴로 바꾼다. 패널은 열지 않는다. */
   | { kind: 'submenu'; level: Exclude<MenuLevel, 'main'> }
@@ -406,7 +405,8 @@ export const OPERATOR_MENU_ID = 'operator';
 export const SUPPORT_ALERT_LABEL = '새 공지나 새 답글이 있습니다';
 
 /**
- * 내 정보, 로그아웃, 숨기기는 숨기거나 옮길 수 없다: 메뉴 설정으로 돌아갈 길과 나갈 길은 항상 맨 아래에 남는다.
+ * 내 정보와 숨기기는 숨기거나 옮길 수 없다: 메뉴 설정으로 돌아갈 길은 항상 맨 아래에 남는다.
+ * 로그아웃은 메뉴에 없다: 내 정보 › 계정의 맨 아래에 있다.
  * 운영 칩은 운영자에게만 그 앞에 붙는다(다른 사람의 메뉴에는 자리도 없다). 캐릭터에는 운영자 표시를 하지 않는다.
  * 내 정보에는 안 읽은 공지나 새 답글이 있으면 느낌표가 붙는다(앱 정보 탭에서 본다).
  */
@@ -414,7 +414,6 @@ export function fixedMenuItems(user: UserDto | null = null, support: SupportOver
   return [
     ...(user?.operator ? [panelItem(OPERATOR_MENU_ID, '운영', 'shield')] : []),
     { ...panelItem('profile', '내 정보', 'person'), badge: alert(hasSupportNews(support), SUPPORT_ALERT_LABEL) },
-    item('logout', '로그아웃', 'exit', { kind: 'logout' }),
     HIDE_ITEM,
   ];
 }

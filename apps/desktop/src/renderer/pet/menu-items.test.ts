@@ -76,7 +76,7 @@ describe('menuItemsForUser', () => {
     expect(labels(null)).toEqual(['로그인', '회원가입', '숨기기']);
   });
 
-  const LOGGED_IN_LABELS = ['복리후생비', '아사나', '메일플러그', '자산', '주차', '팀', '내 정보', '로그아웃', '숨기기'];
+  const LOGGED_IN_LABELS = ['복리후생비', '아사나', '메일플러그', '자산', '주차', '팀', '내 정보', '숨기기'];
 
   it('shows the same menu, including team management, to every logged-in user', () => {
     expect(labels(solo)).toEqual(LOGGED_IN_LABELS);
@@ -123,7 +123,7 @@ describe('menuItemsForUser', () => {
 
     for (const item of all) {
       if (item.action.kind === 'panel') expect(routes).toContain(item.action.route);
-      else expect(['logout', 'hide', 'welfare', 'asana', MAILPLUG_MENU_ID, ASSETS_MENU_ID, 'parking', TEAM_MENU_ID, 'back']).toContain(item.id);
+      else expect(['hide', 'welfare', 'asana', MAILPLUG_MENU_ID, ASSETS_MENU_ID, 'parking', TEAM_MENU_ID, 'back']).toContain(item.id);
     }
   });
 
@@ -510,7 +510,6 @@ describe('menuStep', () => {
   it('closes the menu and runs the action for everything else', () => {
     expect(menuStep(byLabel(sub, '계정'))).toEqual({ kind: 'close', action: { kind: 'panel', route: 'welfare-account' } });
     expect(menuStep(byLabel(main, '숨기기'))).toEqual({ kind: 'close', action: { kind: 'hide' } });
-    expect(menuStep(byLabel(main, '로그아웃'))).toEqual({ kind: 'close', action: { kind: 'logout' } });
   });
 
   it('does nothing for a disabled chip', () => {
