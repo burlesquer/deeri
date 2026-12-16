@@ -1,7 +1,7 @@
 import { DEFAULT_CHARACTER } from '@deeri/shared';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { PET_MENU_GAP, petAnchorAt } from '../../common/pet-layout';
-import { petZoomFactor } from '../../common/pet-zoom';
+import { menuOffsetOf, petAnchorAt } from '../../common/pet-layout';
+import { petScaleOf } from '../../common/pet-zoom';
 import { useSession } from '../shared/hooks/useSession';
 import { CharacterSprite } from '../shared/sprite/CharacterSprite';
 import { armbandsFor } from '../shared/sprite/compose';
@@ -15,12 +15,14 @@ import {
   type MenuMemory,
   type MenuMemoryEvent,
 } from './menu-memory';
+import { pinnedMenuLevel, shouldOpenPinnedMenu } from './menu-pin';
 import { SleepGlyphs } from './SleepGlyphs';
 import { SpeechBubble } from './SpeechBubble';
 import { useBubbleSide } from './useBubbleSide';
 import { useMenuSide } from './useMenuSide';
 import { usePetCut } from './usePetCut';
 import { usePetDrag } from './usePetDrag';
+import { usePetPin } from './usePetPin';
 import { usePetVisibility } from './usePetVisibility';
 import { usePetZoom } from './usePetZoom';
 import { usePointerPassthrough } from './usePointerPassthrough';
@@ -60,21 +62,32 @@ export function PetApp() {
   const refreshSupport = support.refresh;
   const prefs = useMenuPrefs(user);
   const { phase } = usePetVisibility();
-  const zoom = usePetZoom();
+  const zooms = usePetZoom();
+  /** 캐릭터와 메뉴(말풍선 포함)에 따로 거는 배율. 메인 프로세스의 자리 계산과 같은 값이어야 한다. */
+  const scale = useMemo(() => petScaleOf(zooms), [zooms]);
   const cut = usePetCut();
-  /** 창 안에서 캐릭터의 발이 놓이는 점. 메인 프로세스의 자리 계산과 같은 값이어야 한다. */
-  const originStyle = useMemo<CSSProperties>(() => {
+  /** 창 안에서 캐릭터의 발이 놓이는 점. 메인 프로세스의 자리 계산과 같은 값이어야 한다. 배율은 pet.css가 받아 쓴다. */
+  const originStyle = useMemo(() => {
     const anchor = petAnchorAt(cut);
-    return { left: anchor.x, top: anchor.y };
-  }, [cut]);
+    return {
+      left: anchor.x,
+      top: anchor.y,
+      '--pet-character-zoom': String(scale.character),
+      '--pet-menu-zoom': String(scale.menu),
+    } as CSSProperties;
+  }, [cut, scale]);
   // 잠드는 중, 숨은 동안, 깨어나는 중에는 누르기도 끌기도 받지 않는다.
   const awake = phase === 'visible';
   const shownLevel = effectiveLevel(level, user);
   // 잠긴 칩을 누르면 캐릭터가 이유를 말한다. 메뉴가 닫히거나 단계가 바뀌거나 펫이 숨으면 거둔다.
   const bubble = useSpeechBubble({ open, level: shownLevel, awake });
   const bubbleSide = useBubbleSide(awake);
-  // 끌기 시작하면 말풍선을 거둔다.
-  const drag = usePetDrag(bubble.dismiss);
+  // 고정(Ctrl/Cmd + L 은 캐릭터, Alt/Option을 더하면 메뉴, Ctrl/Cmd + U 는 모두 풀기). 크기 조절처럼 말없이 바뀐다: 캐릭터를 고정한 동안에는 그 위의 커서가 달라질 뿐이다.
+  const pins = usePetPin();
+  const menuPinned = pins.menu;
+  const pinnedLevelName = pins.menuLevel;
+  // 끌기 시작하면 말풍선을 거둔다. 캐릭터를 고정한 동안에는 끌리지 않는다.
+  const drag = usePetDrag(bubble.dismiss, pins.character);
   usePointerPassthrough(drag.isDragging, awake);
   /** 칩으로 패널을 열 때 보고 있던 단계. 패널이 닫히면 그 단계로 메뉴를 다시 펼친다. (규칙은 menu-memory.ts) */
   const memory = useRef<MenuMemory>(NO_MENU_MEMORY);
@@ -89,7 +102,7 @@ export function PetApp() {
     remember({ type: 'asleep' });
   }, [awake, remember]);
 
-  // 닫힌 메뉴는 다음에 항상 처음 단계에서 열린다.
+  // 닫힌 메뉴는 다음에 항상 처음 단계에서 열린다. (고정한 메뉴만은 기억해 둔 단계로 다시 펼친다)
   useEffect(() => {
     if (open) return;
     setLevel('main');
@@ -148,8 +161,24 @@ export function PetApp() {
     [isDragging, remember, refreshOnOpen],
   );
 
+  // 고정한 메뉴는 깨어 있는 동안 늘 펼쳐 둔다: 고정한 순간, 숨었다 돌아왔을 때, 앱을 다시 켰을 때 보고 있던 단계로 펼친다.
+  useEffect(() => {
+    if (!shouldOpenPinnedMenu({ pinned: menuPinned, awake, open })) return;
+    setLevel(pinnedMenuLevel(pinnedLevelName));
+    setOpen(true);
+    void refreshOnOpen();
+  }, [menuPinned, awake, open, pinnedLevelName, refreshOnOpen]);
+
+  // 고정한 메뉴가 보고 있는 단계를 메인 프로세스가 기억하게 알린다.
+  // 고른 단계(level)를 보낸다: 로그인이 풀려 잠깐 처음 메뉴로 가려져 있어도 기억은 그대로 둔다.
+  useEffect(() => {
+    if (menuPinned && open && level !== pinnedLevelName) window.deeri.pet.rememberMenuLevel(level);
+  }, [menuPinned, open, level, pinnedLevelName]);
+
   const toggle = (): void => {
     if (drag.consumeDragged() || !awake) return;
+    // 고정한 메뉴는 캐릭터를 눌러도 접히지 않는다.
+    if (open && menuPinned) return;
     // 사용자가 직접 여닫았으면 패널이 닫혀도 메뉴를 다시 펼치지 않는다.
     remember({ type: 'user-toggled' });
     if (!open) void refreshOnOpen();
@@ -176,7 +205,8 @@ export function PetApp() {
         if (step.level === 'team') refreshTeamSpace();
         return;
       }
-      setOpen(false);
+      // 고정한 메뉴는 접지 않는다. 숨기기를 골랐으면 펫이 숨으면서 함께 닫힌다.
+      if (!menuPinned) setOpen(false);
       if (step.action.kind === 'panel') {
         // 패널을 닫으면 지금 보던 단계로 돌아오도록 기억해 둔다.
         remember({ type: 'panel-chosen', level: shownLevel });
@@ -186,26 +216,22 @@ export function PetApp() {
       remember({ type: 'left' });
       if (step.action.kind === 'hide') window.deeri.pet.hide();
     },
-    [refreshWelfare, refreshAsana, refreshMailplug, refreshAssets, refreshParking, refreshTeamSpace, say, dismiss, remember, shownLevel],
+    [refreshWelfare, refreshAsana, refreshMailplug, refreshAssets, refreshParking, refreshTeamSpace, say, dismiss, remember, shownLevel, menuPinned],
   );
 
   const menuSide = useMenuSide(open, items.length);
-  // 크기 단계만큼 캐릭터, 메뉴, 말풍선을 함께 줄인다. 캐릭터의 발은 제자리에 남는다.
-  const scaleStyle = useMemo(
-    () =>
-      ({
-        zoom: petZoomFactor(zoom),
-        '--pet-menu-gap-up': `${PET_MENU_GAP.up}px`,
-        '--pet-menu-gap-down': `${PET_MENU_GAP.down}px`,
-      }) as CSSProperties,
-    [zoom],
-  );
+  /** 메뉴가 붙는 자리: 캐릭터의 발에서 떨어진 만큼. 캐릭터와 메뉴의 크기가 달라도 메인 프로세스가 잰 자리와 맞는다. */
+  const menuSeatStyle = useMemo<CSSProperties>(() => {
+    const offset = menuOffsetOf(scale);
+    return menuSide === 'down' ? { top: offset.down } : { bottom: offset.up };
+  }, [menuSide, scale]);
   const asked = askedItemId(bubble.state);
   // 말할 때마다 캐릭터가 한 칸 폴짝 뛴다. 같은 애니메이션을 다시 틀려고 이름을 번갈아 쓴다.
   const hop = bubble.state.phase === 'showing' ? (bubble.state.seq % 2 === 0 ? 'a' : 'b') : undefined;
 
+  // Esc로 메뉴를 닫는다. 고정한 메뉴는 닫지 않는다.
   useEffect(() => {
-    if (!open) return;
+    if (!open || menuPinned) return;
     const onKey = (event: KeyboardEvent): void => {
       if (event.key !== 'Escape') return;
       remember({ type: 'escape' });
@@ -213,14 +239,14 @@ export function PetApp() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, remember]);
+  }, [open, menuPinned, remember]);
 
   return (
-    <main className="pet-stage" data-phase={phase}>
+    <main className="pet-stage" data-phase={phase} data-pinned={pins.character ? '' : undefined}>
       <div className="pet-origin" style={originStyle}>
-        <div className="pet-scale" style={scaleStyle}>
-          {/* 어느 쪽으로 펼칠지 정해진 뒤에 그린다. */}
-          {open && menuSide && (
+        {/* 어느 쪽으로 펼칠지 정해진 뒤에 그린다. */}
+        {open && menuSide && (
+          <div className="pet-menu-seat" style={menuSeatStyle}>
             <nav className="pet-menu" id="pet-menu" aria-label="Deeri 메뉴" data-side={menuSide}>
               <ul className="pet-menu-list">
                 {items.map((item, index) => (
@@ -237,32 +263,32 @@ export function PetApp() {
                 ))}
               </ul>
             </nav>
-          )}
-          {/* 말풍선은 캐릭터 상자를 기준으로 옆에 떠서, 메뉴와 캐릭터의 자리를 밀지 않는다. */}
-          <div className="pet-anchor" data-hop={hop}>
-            <button
-              type="button"
-              className="pet-button"
-              data-hit
-              // 캐릭터는 마우스로만 다룬다: Tab으로 초점이 오지 않고 초점 테두리도 그리지 않는다.
-              tabIndex={-1}
-              aria-label="Deeri 비서: 누르면 메뉴, 끌면 이동"
-              aria-expanded={open}
-              aria-controls="pet-menu"
-              disabled={!awake}
-              onClick={toggle}
-              {...drag.handlers}
-            >
-              <SleepGlyphs />
-              <CharacterSprite
-                character={user?.character ?? DEFAULT_CHARACTER}
-                armbands={armbandsFor(user?.team)}
-                scale={PET_SCALE}
-                float={awake}
-              />
-            </button>
-            <SpeechBubble state={bubble.state} side={bubbleSide} onDismiss={bubble.dismiss} />
           </div>
+        )}
+        {/* 말풍선은 캐릭터 상자를 기준으로 옆에 떠서, 메뉴와 캐릭터의 자리를 밀지 않는다. */}
+        <div className="pet-anchor" data-hop={hop}>
+          <button
+            type="button"
+            className="pet-button"
+            data-hit
+            // 캐릭터는 마우스로만 다룬다: Tab으로 초점이 오지 않고 초점 테두리도 그리지 않는다.
+            tabIndex={-1}
+            aria-label={pins.character ? 'Deeri 비서: 누르면 메뉴 (자리 고정됨)' : 'Deeri 비서: 누르면 메뉴, 끌면 이동'}
+            aria-expanded={open}
+            aria-controls="pet-menu"
+            disabled={!awake}
+            onClick={toggle}
+            {...drag.handlers}
+          >
+            <SleepGlyphs />
+            <CharacterSprite
+              character={user?.character ?? DEFAULT_CHARACTER}
+              armbands={armbandsFor(user?.team)}
+              scale={PET_SCALE}
+              float={awake}
+            />
+          </button>
+          <SpeechBubble state={bubble.state} side={bubbleSide} onDismiss={bubble.dismiss} />
         </div>
       </div>
     </main>

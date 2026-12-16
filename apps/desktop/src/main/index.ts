@@ -60,6 +60,7 @@ import { createWelfareHub } from './welfare-hub';
 import { createWelfareLocal, type WelfareLocal } from './welfare/local';
 import { createPanelWindow, type PanelWindow } from './windows/panel';
 import { createPetWindow, type PetWindow } from './windows/pet';
+import { createPetPinStore } from './windows/pet-pin-store';
 import { createPetZoomStore } from './windows/pet-zoom-store';
 import { createPositionStore } from './windows/position-store';
 import { installGlobalGuards } from './windows/security';
@@ -67,6 +68,7 @@ import { installGlobalGuards } from './windows/security';
 const SESSION_FILE = 'session.bin';
 const POSITION_FILE = 'pet-position.json';
 const PET_ZOOM_FILE = 'pet-zoom.json';
+const PET_PIN_FILE = 'pet-pin.json';
 const SETTINGS_FILE = 'settings.json';
 const MENU_PREFS_FILE = 'menu-prefs.json';
 const HOLIDAYS_FILE = 'holidays.json';
@@ -145,6 +147,7 @@ function start(): void {
       process.stdout.write(`[startup] pet-shown ${Math.round(process.uptime() * 1000)}ms\n`);
     },
     createPetZoomStore(fs, join(userData, PET_ZOOM_FILE)),
+    createPetPinStore(fs, join(userData, PET_PIN_FILE)),
   );
   // 패널이 닫히면 펫 창에 알려, 메뉴를 보던 자리로 다시 펼치게 한다.
   const panel = createPanelWindow(() => {

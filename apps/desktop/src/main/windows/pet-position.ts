@@ -1,4 +1,5 @@
 import { keepRectOf, PET_BODY_SIZE, settlePet, windowPositionOf } from '../../common/pet-layout';
+import type { PetScale } from '../../common/pet-zoom';
 import { bestArea, defaultPosition, type Point, type Rect } from './geometry';
 
 /**
@@ -8,15 +9,15 @@ import { bestArea, defaultPosition, type Point, type Rect } from './geometry';
  */
 export function resolvePetWindow(
   savedBody: Point | null,
-  factor: number,
+  scale: PetScale,
   workAreas: readonly Rect[],
   primary: Rect,
 ): Point {
-  const start = settlePet(windowPositionOf(defaultPosition(PET_BODY_SIZE, primary)), factor, primary);
+  const start = settlePet(windowPositionOf(defaultPosition(PET_BODY_SIZE, primary)), scale, primary);
   if (!savedBody) return start;
   const window = windowPositionOf(savedBody);
-  const area = bestArea(keepRectOf(window, factor), workAreas);
-  return area ? settlePet(window, factor, area) : start;
+  const area = bestArea(keepRectOf(window, scale), workAreas);
+  return area ? settlePet(window, scale, area) : start;
 }
 
 const overlaps = (a: Rect, b: Rect): boolean =>
@@ -28,11 +29,11 @@ const overlaps = (a: Rect, b: Rect): boolean =>
  * - 캐릭터가 두 화면에 걸쳐 있는 동안은 그대로 따라간다: 한쪽에 붙잡으면 화면 사이를 넘을 때 걸렸다가 튄다.
  *   걸친 채로 놓으면 놓는 순간 더 많이 걸친 화면 안으로 들어간다(pet.ts의 dragEnd).
  */
-export function dragPetWindow(target: Point, factor: number, workAreas: readonly Rect[], nearest: Rect): Point {
-  const keep = keepRectOf(target, factor);
+export function dragPetWindow(target: Point, scale: PetScale, workAreas: readonly Rect[], nearest: Rect): Point {
+  const keep = keepRectOf(target, scale);
   const touched = workAreas.filter((area) => overlaps(keep, area));
   if (touched.length > 1) return target;
-  return settlePet(target, factor, touched[0] ?? nearest);
+  return settlePet(target, scale, touched[0] ?? nearest);
 }
 
 /** 배율이 100%가 아닌 화면에서는 픽셀 환산의 반올림으로 창 크기가 이만큼 어긋나 보일 수 있다. */

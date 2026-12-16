@@ -35,6 +35,8 @@ import type { OperatorApi, SupportApi } from './support-api';
 import type { AppUpdateState } from './app-update';
 import type { MenuPrefs } from './menu-prefs';
 import type { BubbleSide, MenuSide } from './pet-layout';
+import type { PetPins } from './pet-pin';
+import type { PetZooms } from './pet-zoom';
 import type {
   AccountDeleteRequest,
   AdminTransferRequest,
@@ -312,9 +314,17 @@ export interface DeeriApi {
     menuClose(): void;
     /** 열려 있는 메뉴가 펼쳐질 쪽이 달라졌다(끌어다 놓은 뒤, 크기를 바꾼 뒤). */
     onMenuSide(listener: (side: MenuSide) => void): Unsubscribe;
-    /** 펫 크기 단계(common/pet-zoom.ts). 단축키는 메인 프로세스가 받고, 펫 창은 이 값대로 그린다. */
-    zoom(): Promise<number>;
-    onZoom(listener: (zoom: number) => void): Unsubscribe;
+    /** 캐릭터와 메뉴의 크기 단계(common/pet-zoom.ts). 단축키는 메인 프로세스가 받고, 펫 창은 이 값대로 그린다. */
+    zoom(): Promise<PetZooms>;
+    onZoom(listener: (zooms: PetZooms) => void): Unsubscribe;
+    /**
+     * 무엇을 고정했는지(common/pet-pin.ts). 단축키(고정은 Ctrl/Cmd + L, 메뉴는 Alt/Option을 더해서, 모두 풀기는 Ctrl/Cmd + U)는 메인 프로세스가 받는다:
+     * 캐릭터를 고정하면 끌어도 움직이지 않고, 메뉴를 고정하면 펫 창이 펼친 채로 둔다.
+     */
+    pins(): Promise<PetPins>;
+    onPins(listener: (pins: PetPins) => void): Unsubscribe;
+    /** 고정한 메뉴가 보고 있는 단계를 알린다. 숨었다 돌아오거나 앱을 다시 켰을 때 그 단계로 펼친다. */
+    rememberMenuLevel(level: string): void;
     /** 창의 왼쪽·위가 잘려 나간 만큼. 펫 창은 그만큼 캐릭터를 당겨 그린다(common/pet-layout.ts의 clipPetWindow). */
     cut(): Promise<{ x: number; y: number }>;
     onCut(listener: (cut: { x: number; y: number }) => void): Unsubscribe;

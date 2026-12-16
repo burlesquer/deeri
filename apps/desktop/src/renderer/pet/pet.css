@@ -13,17 +13,18 @@ body {
   inset: 0;
 }
 
-/* 캐릭터의 발(아래 가운데)이 놓이는 점. 자리는 PetApp이 PET_ANCHOR로 준다. */
+/* 캐릭터의 발(아래 가운데)이 놓이는 점. 자리는 PetApp이 PET_ANCHOR로 준다.
+   크기 단계는 두 가지다(PetApp이 준다): 캐릭터(--pet-character-zoom)와 메뉴·말풍선(--pet-menu-zoom).
+   배율(zoom)은 캐릭터, 메뉴, 말풍선에 따로 걸고, 그 사이의 자리는 줄이지 않은 px로 잡는다. */
 .pet-origin {
   position: absolute;
   width: 0;
   height: 0;
 }
 
-/* 크기 단계(zoom)가 걸리는 곳: 캐릭터, 메뉴, 말풍선이 발을 기준으로 함께 줄어든다. */
-.pet-scale {
+/* 메뉴가 붙는 자리: 캐릭터의 발에서 위로(bottom) 또는 아래로(top) 떨어진 만큼. 값은 PetApp이 common/pet-layout.ts의 menuOffsetOf로 준다. */
+.pet-menu-seat {
   position: absolute;
-  top: 0;
   left: 0;
   width: 0;
   height: 0;
@@ -34,15 +35,15 @@ body {
   position: absolute;
   /* 메뉴 폭(168px)의 절반 */
   left: -84px;
+  zoom: var(--pet-menu-zoom, 1);
 }
 
 .pet-menu[data-side='up'] {
-  /* 캐릭터 키(22칸) + 둥실 떠오르는 캐릭터(-2칸)와 겹치지 않을 간격 */
-  bottom: calc(var(--pet-px) * 22 + var(--pet-menu-gap-up));
+  bottom: 0;
 }
 
 .pet-menu[data-side='down'] {
-  top: var(--pet-menu-gap-down);
+  top: 0;
   /* 아래로 펼칠 때는 칩이 캐릭터 쪽(위)에서 튀어나온다. */
   --pet-chip-from: -12px;
 }
@@ -151,6 +152,7 @@ body {
   }
 }
 
+/* 캐릭터의 크기 단계가 걸리는 곳: 잠들 때의 z와 움직임도 함께 줄어든다. */
 .pet-button {
   display: block;
   flex: none;
@@ -159,10 +161,17 @@ body {
   background: none;
   cursor: grab;
   touch-action: none;
+  zoom: var(--pet-character-zoom, 1);
 }
 
 .pet-button:active {
   cursor: grabbing;
+}
+
+/* 자리를 고정한 동안(Ctrl/Cmd + L)에는 끌리지 않는다: 잡는 손 대신 누르는 손을 보인다. */
+.pet-stage[data-pinned] .pet-button:enabled,
+.pet-stage[data-pinned] .pet-button:enabled:active {
+  cursor: pointer;
 }
 
 /* 캐릭터에는 초점 테두리를 그리지 않는다. 화면 위에 떠 있는 캐릭터 둘레의 점선은 오류처럼 보인다. */
@@ -425,18 +434,20 @@ body {
 /* ---------- 말풍선 ----------
    잠긴 칩을 누르면 캐릭터가 얼굴 높이 옆에서 이유를 말한다. 기본은 오른쪽, 화면 오른쪽에 자리가 없으면 왼쪽.
    캐릭터 상자(.pet-anchor) 기준으로 떠 있어 메뉴와 캐릭터를 밀지 않는다.
+   글자를 읽는 곳이라 크기는 메뉴를 따른다: 캐릭터만 줄여도 말풍선은 읽기 좋은 크기로 남는다.
    길이는 bubble-state.ts의 BUBBLE_ENTER_MS(240) / BUBBLE_LEAVE_MS(200)와 같아야 한다. */
 .pet-anchor {
   position: absolute;
   bottom: 0;
-  /* 캐릭터 폭(16칸)의 절반 */
-  left: calc(var(--pet-px) * -8);
+  /* 캐릭터 폭(16칸)의 절반. 상자 자체에는 배율이 걸리지 않으므로 캐릭터의 배율을 곱한다. */
+  left: calc(var(--pet-px) * -8 * var(--pet-character-zoom, 1));
 }
 
 .pet-bubble {
   position: absolute;
   top: 6px;
   z-index: 1;
+  zoom: var(--pet-menu-zoom, 1);
   padding: 10px 12px;
   background: var(--paper);
   color: var(--ink);

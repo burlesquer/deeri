@@ -8,6 +8,7 @@ import {
   welfareSignSchema,
 } from '@deeri/shared';
 import { z } from 'zod';
+import { PET_MENU_LEVEL_MAX_LENGTH } from './pet-pin';
 
 /**
  * 렌더러가 보내는 요청 모양.
@@ -51,6 +52,9 @@ export const petSeqSchema = z.number().int().nonnegative();
 /** 펼치려는 메뉴의 칩 개수. 자리 계산(common/pet-layout.ts)은 메뉴가 담을 수 있는 개수까지만 본다. */
 const PET_MENU_CHIPS_LIMIT = 50;
 export const petMenuChipsSchema = z.number().int().nonnegative().max(PET_MENU_CHIPS_LIMIT);
+
+/** 고정한 메뉴가 보고 있는 단계의 이름(common/pet-pin.ts). 아는 단계인지는 펫 창이 읽을 때 가린다. */
+export const petMenuLevelSchema = z.string().min(1).max(PET_MENU_LEVEL_MAX_LENGTH);
 
 /** 캡처를 크게 보는 동안 패널을 넓고 높게 할지 */
 export const panelViewerSchema = z.boolean();

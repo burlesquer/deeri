@@ -5,6 +5,7 @@ import {
   bubbleSide,
   clipPetWindow,
   keepRectOf,
+  menuOffsetOf,
   normalizePetCut,
   PET_ANCHOR,
   PET_BODY_SIZE,
@@ -17,9 +18,14 @@ import {
   settlePet,
   windowPositionOf,
 } from './pet-layout';
+import type { PetScale } from './pet-zoom';
 
 const AREA = { x: 0, y: 0, width: 1920, height: 1040 };
 const SECOND = { x: 1920, y: 0, width: 1280, height: 984 };
+/** 배율을 바로 적는다. 앱에서는 크기 단계에서만 나온다(petScaleOf). */
+const scaleOf = (character: number, menu: number): PetScale => ({ character, menu }) as PetScale;
+/** 캐릭터와 메뉴가 같은 배율 */
+const even = (factor: number): PetScale => scaleOf(factor, factor);
 /** 몸통 상자의 왼쪽 위가 bodyX인 창 */
 const windowAt = (bodyX: number, y = 400) => ({ ...windowPositionOf({ x: bodyX, y }), ...PET_WINDOW_SIZE });
 
@@ -91,66 +97,88 @@ describe('bubbleSide', () => {
 
 describe('keepRectOf', () => {
   it('is as tall as the character with a little room over the head and under the feet', () => {
-    expect(keepRectOf({ x: 0, y: 0 }, 1)).toMatchObject({ y: 532, height: 160 });
-    expect(keepRectOf({ x: 1000, y: -200 }, 1)).toMatchObject({ y: 332, height: 160 });
+    expect(keepRectOf({ x: 0, y: 0 }, even(1))).toMatchObject({ y: 532, height: 160 });
+    expect(keepRectOf({ x: 1000, y: -200 }, even(1))).toMatchObject({ y: 332, height: 160 });
   });
 
   it('is as wide as the menu, so the menu never has to push the character sideways', () => {
     // 메뉴 168 + 그림자 4 + 양쪽 여백 8씩 = 188, 캐릭터(96)는 그 안에서 왼쪽으로 44 들어가 있다.
-    expect(keepRectOf({ x: 0, y: 0 }, 1)).toEqual({ x: 188, y: 532, width: 188, height: 160 });
-    expect(keepRectOf({ x: 1000, y: -200 }, 1)).toEqual({ x: 1188, y: 332, width: 188, height: 160 });
+    expect(keepRectOf({ x: 0, y: 0 }, even(1))).toEqual({ x: 188, y: 532, width: 188, height: 160 });
+    expect(keepRectOf({ x: 1000, y: -200 }, even(1))).toEqual({ x: 1188, y: 332, width: 188, height: 160 });
   });
 
   it('shrinks toward the feet with the pet size', () => {
-    expect(keepRectOf({ x: 0, y: 0 }, 0.5)).toEqual({ x: 234, y: 604, width: 94, height: 80 });
+    expect(keepRectOf({ x: 0, y: 0 }, even(0.5))).toEqual({ x: 234, y: 604, width: 94, height: 80 });
   });
 
   it('gives whole pixels at a size that does not divide evenly', () => {
-    const keep = keepRectOf({ x: 0, y: 0 }, 5 / 6);
+    const keep = keepRectOf({ x: 0, y: 0 }, even(5 / 6));
 
     expect(keep).toEqual({ x: 203, y: 556, width: 157, height: 134 });
+  });
+
+  it('stays as wide as the menu when only the character is smaller', () => {
+    expect(keepRectOf({ x: 0, y: 0 }, scaleOf(0.5, 1))).toEqual({ x: 188, y: 604, width: 188, height: 80 });
+  });
+
+  it('is as wide as the character when the menu is narrower than it', () => {
+    // 절반 크기의 메뉴(84 + 그림자 2 + 여백 4씩 = 94)보다 캐릭터(96)가 넓다.
+    expect(keepRectOf({ x: 0, y: 0 }, scaleOf(1, 0.5))).toEqual({ x: 232, y: 532, width: 96, height: 160 });
+  });
+});
+
+describe('menuOffsetOf', () => {
+  it('puts the menu where it always was while both sizes are the same', () => {
+    // 위: 캐릭터 132 + 떠오르는 12 + 간격 14, 아래: 간격 14
+    expect(menuOffsetOf(even(1))).toEqual({ up: 158, down: 14 });
+    expect(menuOffsetOf(even(0.5))).toEqual({ up: 79, down: 7 });
+  });
+
+  it('follows the character for its height and the menu for the gap', () => {
+    expect(menuOffsetOf(scaleOf(0.5, 1))).toEqual({ up: 86, down: 14 });
+    expect(menuOffsetOf(scaleOf(1, 0.5))).toEqual({ up: 151, down: 7 });
   });
 });
 
 describe('settlePet', () => {
   it('leaves a pet that is inside the work area where it is', () => {
-    expect(settlePet({ x: 800, y: 100 }, 1, AREA)).toEqual({ x: 800, y: 100 });
+    expect(settlePet({ x: 800, y: 100 }, even(1), AREA)).toEqual({ x: 800, y: 100 });
   });
 
   it('lets the character go all the way to the top: only the character has to stay inside', () => {
-    expect(settlePet({ x: 800, y: -900 }, 1, AREA)).toEqual({ x: 800, y: -532 });
-    expect(keepRectOf(settlePet({ x: 800, y: -900 }, 1, AREA), 1).y).toBe(AREA.y);
+    expect(settlePet({ x: 800, y: -900 }, even(1), AREA)).toEqual({ x: 800, y: -532 });
+    expect(keepRectOf(settlePet({ x: 800, y: -900 }, even(1), AREA), even(1)).y).toBe(AREA.y);
   });
 
   it('stops at the bottom where it always did', () => {
-    expect(settlePet({ x: 800, y: 900 }, 1, AREA)).toEqual({ x: 800, y: AREA.height - PET_BODY_SIZE.height });
+    expect(settlePet({ x: 800, y: 900 }, even(1), AREA)).toEqual({ x: 800, y: AREA.height - PET_BODY_SIZE.height });
   });
 
   it('stops short of the left and right edges, where the menu still fits beside the character', () => {
-    expect(settlePet({ x: -900, y: 100 }, 1, AREA)).toEqual({ x: -188, y: 100 });
-    expect(settlePet({ x: 5000, y: 100 }, 1, AREA)).toEqual({ x: AREA.width - 376, y: 100 });
+    expect(settlePet({ x: -900, y: 100 }, even(1), AREA)).toEqual({ x: -188, y: 100 });
+    expect(settlePet({ x: 5000, y: 100 }, even(1), AREA)).toEqual({ x: AREA.width - 376, y: 100 });
   });
 
   it('follows the pet size', () => {
-    expect(settlePet({ x: -900, y: -900 }, 0.5, AREA)).toEqual({ x: -234, y: -604 });
+    expect(settlePet({ x: -900, y: -900 }, even(0.5), AREA)).toEqual({ x: -234, y: -604 });
   });
 
   it('settles a position between pixels to a whole pixel that stays settled', () => {
     for (const factor of [3 / 6, 4 / 6, 5 / 6, 1]) {
       for (const x of [-218.8, -218.5, -218.2, 1700.4, 1700.6]) {
-        const settled = settlePet({ x, y: -600.5 }, factor, AREA);
-        const keep = keepRectOf(settled, factor);
+        const settled = settlePet({ x, y: -600.5 }, even(factor), AREA);
+        const keep = keepRectOf(settled, even(factor));
 
         expect(Number.isInteger(settled.x) && Number.isInteger(settled.y)).toBe(true);
         expect(keep.x).toBeGreaterThanOrEqual(AREA.x);
         expect(keep.x + keep.width).toBeLessThanOrEqual(AREA.x + AREA.width);
-        expect(settlePet(settled, factor, AREA)).toEqual(settled);
+        expect(settlePet(settled, even(factor), AREA)).toEqual(settled);
       }
     }
   });
 
   it('stays on the display it is given', () => {
-    expect(settlePet({ x: 0, y: -900 }, 1, SECOND)).toEqual({ x: SECOND.x - 188, y: -532 });
+    expect(settlePet({ x: 0, y: -900 }, even(1), SECOND)).toEqual({ x: SECOND.x - 188, y: -532 });
   });
 });
 
@@ -158,65 +186,80 @@ describe('placeMenu', () => {
   const LAPTOP = { x: 0, y: 0, width: 1440, height: 800 };
 
   it('opens upward when there is room above', () => {
-    expect(placeMenu({ x: 800, y: 348 }, 1, 9, AREA, 'up')).toEqual({ side: 'up', window: { x: 800, y: 348 } });
+    expect(placeMenu({ x: 800, y: 348 }, even(1), 9, AREA, 'up')).toEqual({ side: 'up', window: { x: 800, y: 348 } });
   });
 
   it('opens downward when the character is near the top', () => {
-    expect(placeMenu({ x: 800, y: -532 }, 1, 9, AREA, 'up')).toEqual({ side: 'down', window: { x: 800, y: -532 } });
+    expect(placeMenu({ x: 800, y: -532 }, even(1), 9, AREA, 'up')).toEqual({ side: 'down', window: { x: 800, y: -532 } });
   });
 
   it('just fits upward with the largest menu where older versions kept the pet', () => {
-    expect(placeMenu({ x: 800, y: 0 }, 1, 10, AREA, 'up')).toEqual({ side: 'up', window: { x: 800, y: 0 } });
+    expect(placeMenu({ x: 800, y: 0 }, even(1), 10, AREA, 'up')).toEqual({ side: 'up', window: { x: 800, y: 0 } });
   });
 
   it('keeps the side it already has while both fit', () => {
-    expect(placeMenu({ x: 800, y: 0 }, 1, 3, AREA, 'down').side).toBe('down');
-    expect(placeMenu({ x: 800, y: 0 }, 1, 3, AREA, 'up').side).toBe('up');
+    expect(placeMenu({ x: 800, y: 0 }, even(1), 3, AREA, 'down').side).toBe('down');
+    expect(placeMenu({ x: 800, y: 0 }, even(1), 3, AREA, 'up').side).toBe('up');
   });
 
   it('moves the pet just enough when neither side fits, toward the side that needs less', () => {
     // 위로는 34px, 아래로는 246px 모자란다.
-    expect(placeMenu({ x: 600, y: -100 }, 1, 9, LAPTOP, 'up')).toEqual({ side: 'up', window: { x: 600, y: -66 } });
+    expect(placeMenu({ x: 600, y: -100 }, even(1), 9, LAPTOP, 'up')).toEqual({ side: 'up', window: { x: 600, y: -66 } });
     // 위로는 234px, 아래로는 46px 모자란다.
-    expect(placeMenu({ x: 600, y: -300 }, 1, 9, LAPTOP, 'up')).toEqual({ side: 'down', window: { x: 600, y: -346 } });
+    expect(placeMenu({ x: 600, y: -300 }, even(1), 9, LAPTOP, 'up')).toEqual({ side: 'down', window: { x: 600, y: -346 } });
   });
 
   it('keeps the preferred side on a tie', () => {
     // 위로도 아래로도 140px 모자란다.
-    expect(placeMenu({ x: 600, y: -206 }, 1, 9, LAPTOP, 'down').side).toBe('down');
-    expect(placeMenu({ x: 600, y: -206 }, 1, 9, LAPTOP, 'up').side).toBe('up');
+    expect(placeMenu({ x: 600, y: -206 }, even(1), 9, LAPTOP, 'down').side).toBe('down');
+    expect(placeMenu({ x: 600, y: -206 }, even(1), 9, LAPTOP, 'up').side).toBe('up');
   });
 
   it('never pushes the character off a screen too short for the menu', () => {
     const short = { x: 0, y: 0, width: 1280, height: 600 };
-    const rest = settlePet({ x: 400, y: 900 }, 1, short);
+    const rest = settlePet({ x: 400, y: 900 }, even(1), short);
 
-    expect(placeMenu(rest, 1, 10, short, 'up')).toEqual({ side: 'up', window: rest });
+    expect(placeMenu(rest, even(1), 10, short, 'up')).toEqual({ side: 'up', window: rest });
   });
 
   it('does not move sideways at the edges: the resting spot already leaves room for the menu', () => {
-    const left = settlePet({ x: -900, y: 348 }, 1, AREA);
-    const right = settlePet({ x: 5000, y: 348 }, 1, AREA);
+    const left = settlePet({ x: -900, y: 348 }, even(1), AREA);
+    const right = settlePet({ x: 5000, y: 348 }, even(1), AREA);
 
-    expect(placeMenu(left, 1, 9, AREA, 'up').window).toEqual(left);
-    expect(placeMenu(right, 1, 9, AREA, 'up').window).toEqual(right);
+    expect(placeMenu(left, even(1), 9, AREA, 'up').window).toEqual(left);
+    expect(placeMenu(right, even(1), 9, AREA, 'up').window).toEqual(right);
   });
 
   it('still slides a pet that was left closer to the edge than it may rest (a spot saved by an older version)', () => {
-    expect(placeMenu({ x: -232, y: 348 }, 1, 9, AREA, 'up').window).toEqual({ x: -188, y: 348 });
-    expect(placeMenu({ x: AREA.width - 328, y: 348 }, 1, 9, AREA, 'up').window).toEqual({ x: AREA.width - 376, y: 348 });
+    expect(placeMenu({ x: -232, y: 348 }, even(1), 9, AREA, 'up').window).toEqual({ x: -188, y: 348 });
+    expect(placeMenu({ x: AREA.width - 328, y: 348 }, even(1), 9, AREA, 'up').window).toEqual({ x: AREA.width - 376, y: 348 });
   });
 
   it('needs less room at a smaller pet size', () => {
-    expect(placeMenu({ x: 600, y: -300 }, 0.5, 9, LAPTOP, 'up')).toEqual({ side: 'up', window: { x: 600, y: -300 } });
+    expect(placeMenu({ x: 600, y: -300 }, even(0.5), 9, LAPTOP, 'up')).toEqual({ side: 'up', window: { x: 600, y: -300 } });
+  });
+
+  it('needs the room of a full-size menu when only the character is smaller', () => {
+    // 위로는 162px, 아래로는 46px 모자란다: 메뉴까지 줄였을 때(바로 위)와 달리 비켜야 한다.
+    expect(placeMenu({ x: 600, y: -300 }, scaleOf(0.5, 1), 9, LAPTOP, 'up')).toEqual({
+      side: 'down',
+      window: { x: 600, y: -346 },
+    });
+  });
+
+  it('needs less room when only the menu is smaller', () => {
+    expect(placeMenu({ x: 600, y: -300 }, scaleOf(1, 0.5), 9, LAPTOP, 'up')).toEqual({
+      side: 'down',
+      window: { x: 600, y: -300 },
+    });
   });
 
   it('treats more chips than the menu can hold as the largest menu', () => {
-    expect(placeMenu({ x: 800, y: 0 }, 1, 40, AREA, 'up')).toEqual(placeMenu({ x: 800, y: 0 }, 1, 10, AREA, 'up'));
+    expect(placeMenu({ x: 800, y: 0 }, even(1), 40, AREA, 'up')).toEqual(placeMenu({ x: 800, y: 0 }, even(1), 10, AREA, 'up'));
   });
 
   it('does nothing for an empty menu', () => {
-    expect(placeMenu({ x: -232, y: -532 }, 1, 0, AREA, 'down')).toEqual({ side: 'down', window: { x: -232, y: -532 } });
+    expect(placeMenu({ x: -232, y: -532 }, even(1), 0, AREA, 'down')).toEqual({ side: 'down', window: { x: -232, y: -532 } });
   });
 });
 
@@ -230,44 +273,46 @@ describe('placement on any display, at any pet size', () => {
     { x: 0, y: 0, width: 1280, height: 600 },
   ];
   const FACTORS = [3 / 6, 4 / 6, 5 / 6, 1];
+  /** 캐릭터와 메뉴의 크기를 따로 고른 모든 경우 */
+  const SCALES: PetScale[] = FACTORS.flatMap((character) => FACTORS.map((menu) => scaleOf(character, menu)));
   const inside = (rect: { x: number; y: number; width: number; height: number }, area: typeof AREA): boolean =>
     rect.x >= area.x &&
     rect.y >= area.y &&
     rect.x + rect.width <= area.x + area.width &&
     rect.y + rect.height <= area.y + area.height;
   const cases = AREAS.flatMap((area) =>
-    FACTORS.flatMap((factor) => {
+    SCALES.flatMap((scale) => {
       const points: { x: number; y: number }[] = [];
       for (let x = area.x - 700; x <= area.x + area.width + 200; x += 173) {
         for (let y = area.y - 900; y <= area.y + area.height + 200; y += 97) points.push({ x, y });
       }
-      return points.map((point) => ({ area, factor, point }));
+      return points.map((point) => ({ area, scale, point }));
     }),
   );
 
   it('always brings the whole character inside, in whole pixels, and settling twice changes nothing', () => {
-    for (const { area, factor, point } of cases) {
-      const settled = settlePet(point, factor, area);
+    for (const { area, scale, point } of cases) {
+      const settled = settlePet(point, scale, area);
 
-      expect(inside(keepRectOf(settled, factor), area)).toBe(true);
+      expect(inside(keepRectOf(settled, scale), area)).toBe(true);
       expect(Number.isInteger(settled.x) && Number.isInteger(settled.y)).toBe(true);
-      expect(settlePet(settled, factor, area)).toEqual(settled);
+      expect(settlePet(settled, scale, area)).toEqual(settled);
     }
   });
 
   it('never moves the character off the display to make room for the menu', () => {
-    for (const { area, factor, point } of cases) {
-      const rest = settlePet(point, factor, area);
+    for (const { area, scale, point } of cases) {
+      const rest = settlePet(point, scale, area);
       for (const chips of [1, 4, 9, 10]) {
         for (const prefer of ['up', 'down'] as const) {
-          const placed = placeMenu(rest, factor, chips, area, prefer);
+          const placed = placeMenu(rest, scale, chips, area, prefer);
 
-          expect(inside(keepRectOf(placed.window, factor), area)).toBe(true);
+          expect(inside(keepRectOf(placed.window, scale), area)).toBe(true);
           expect(Number.isInteger(placed.window.x) && Number.isInteger(placed.window.y)).toBe(true);
           // 메뉴를 열고 닫아도 캐릭터가 옆으로 움직이지 않는다.
           expect(placed.window.x).toBe(rest.x);
           // 한 번 정한 쪽은 그 자리에서 다시 물어도 그대로다(열려 있는 메뉴가 뒤집히지 않는다).
-          expect(placeMenu(rest, factor, chips, area, placed.side).side).toBe(placed.side);
+          expect(placeMenu(rest, scale, chips, area, placed.side).side).toBe(placed.side);
         }
       }
     }
@@ -329,7 +374,7 @@ describe('clipPetWindow', () => {
 
   it('keeps the whole window on the display of the character where three displays meet', () => {
     // 위 오른쪽 디스플레이의 왼쪽 아래 구석에서 쉬는 캐릭터: 온전한 창은 아래 디스플레이에 가장 많이 걸친다.
-    const window = settlePet({ x: 1000, y: -400 }, 1, TOP_RIGHT_DISPLAY);
+    const window = settlePet({ x: 1000, y: -400 }, even(1), TOP_RIGHT_DISPLAY);
     const full = { ...window, ...PET_WINDOW_SIZE };
     expect(overlap(full, BOTTOM_DISPLAY)).toBeGreaterThan(overlap(full, TOP_RIGHT_DISPLAY));
 
@@ -339,7 +384,7 @@ describe('clipPetWindow', () => {
     expect(overlap(bounds, BOTTOM_DISPLAY)).toBe(0);
     expect(overlap(bounds, TOP_LEFT_DISPLAY)).toBe(0);
     // 캐릭터와 메뉴의 폭은 잘리지 않는다.
-    expect(overlap(keepRectOf(window, 1), bounds)).toBe(keepRectOf(window, 1).width * keepRectOf(window, 1).height);
+    expect(overlap(keepRectOf(window, even(1)), bounds)).toBe(keepRectOf(window, even(1)).width * keepRectOf(window, even(1)).height);
   });
 
   it('does not clip when the window is off the display altogether', () => {

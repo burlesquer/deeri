@@ -7,6 +7,7 @@ import {
   panelHeightSchema,
   panelViewerSchema,
   petMenuChipsSchema,
+  petMenuLevelSchema,
   petSeqSchema,
 } from '../../common/payloads';
 import { ok } from '../../common/result';
@@ -90,6 +91,8 @@ export function registerWindowIpc(router: IpcRouter, ctx: IpcContext): void {
   router.query(IPC.petReady, () => pet.ready());
   router.query(IPC.petBubbleSide, () => pet.bubbleSide());
   router.query(IPC.petZoom, () => pet.zoom());
+  router.query(IPC.petPin, () => pet.pins());
+  router.on(IPC.petPinMenuLevel, petMenuLevelSchema, (level) => pet.rememberMenuLevel(level));
   router.query(IPC.petCut, () => pet.cut());
   router.handle(IPC.petMenuOpen, petMenuChipsSchema, (chips) => ok(pet.openMenu(chips)));
   router.on(IPC.petMenuClose, noPayloadSchema, () => pet.closeMenu());

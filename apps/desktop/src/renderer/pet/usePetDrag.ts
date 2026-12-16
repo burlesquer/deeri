@@ -25,9 +25,12 @@ export interface PetDrag {
 /**
  * 캐릭터를 끌어 창을 옮긴다. 끌기가 시작되는 순간 onDragStart를 한 번 부른다(말풍선을 거두는 데 쓴다).
  * 실제 이동은 메인 프로세스가 OS 커서 좌표의 변화량으로 계산하므로, 창이 움직여도 좌표가 흔들리지 않는다.
+ * pinned(자리 고정, common/pet-pin.ts)인 동안에는 누른 채 움직여도 끌기로 치지 않는다: 누른 것으로 남아 메뉴가 열린다.
  */
-export function usePetDrag(onDragStart?: () => void): PetDrag {
+export function usePetDrag(onDragStart?: () => void, pinned = false): PetDrag {
   const gesture = useRef<Gesture | null>(null);
+  const locked = useRef(pinned);
+  locked.current = pinned;
   const dragged = useRef(false);
   const frame = useRef<number | null>(null);
 
@@ -71,6 +74,7 @@ export function usePetDrag(onDragStart?: () => void): PetDrag {
         return;
       }
       if (!current.moved) {
+        if (locked.current) return;
         const distance = Math.abs(event.screenX - current.startX) + Math.abs(event.screenY - current.startY);
         if (distance < DRAG_THRESHOLD_PX) return;
         gesture.current = { ...current, moved: true };

@@ -218,8 +218,13 @@ export const IPC = {
   /** 메인 → 펫 창: 열려 있는 메뉴가 펼쳐질 쪽이 달라졌다(끌어다 놓은 뒤, 크기를 바꾼 뒤) */
   petMenuSideChanged: 'pet:menu-side-changed',
   petZoom: 'pet:zoom',
-  /** 메인 → 펫 창: 크기 단계가 바뀌었다(단축키) */
+  /** 메인 → 펫 창: 캐릭터나 메뉴의 크기 단계가 바뀌었다(단축키). 두 단계를 함께 보낸다. */
   petZoomChanged: 'pet:zoom-changed',
+  petPin: 'pet:pin',
+  /** 메인 → 펫 창: 캐릭터나 메뉴의 고정을 켜거나 껐다(단축키), 모두 풀었다, 또는 고정한 메뉴의 단계가 바뀌었다. 전부 함께 보낸다. */
+  petPinChanged: 'pet:pin-changed',
+  /** 펫 창 → 메인: 고정한 메뉴가 보고 있는 단계. 다시 켰을 때 그 단계로 펼치려고 기억한다. */
+  petPinMenuLevel: 'pet:pin-menu-level',
   petPanelHidden: 'pet:panel-hidden',
   /** 창의 왼쪽·위가 잘려 나간 만큼(common/pet-layout.ts의 clipPetWindow). macOS에서 모니터가 여러 대일 때만 0이 아니다. */
   petCut: 'pet:cut',
