@@ -1,5 +1,10 @@
 [
   {
+    "version": "0.1.21",
+    "date": "2026-12-16",
+    "notes": "- 메뉴 크기를 캐릭터와 따로 조절: Ctrl + Alt(맥은 Cmd + Option) + - / = / 0\n- 고정 추가: Ctrl(맥은 Cmd) + L 은 캐릭터 위치, Alt(Option)를 더하면 메뉴를 펼친 채 고정, Ctrl(Cmd) + U 는 모두 해제\n- 캐릭터 크게는 Shift 없이 Ctrl(맥은 Cmd) + ="
+  },
+  {
     "version": "0.1.20",
     "date": "2026-12-15",
     "notes": "- 캐릭터: 「원래대로」 버튼 추가, 저장 결과를 버튼에 표시"
