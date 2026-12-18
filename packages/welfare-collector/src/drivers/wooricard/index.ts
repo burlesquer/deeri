@@ -3,13 +3,15 @@ import {
   type CollectedItem,
   type CollectorCaptureRequest,
   type CollectorCaptureResult,
+  type CollectorCollectMonthsRequest,
   type CollectorCollectRequest,
   type CollectorCollectResult,
   type CollectorCredentials,
+  type CollectorFailure,
   type CollectorVerifyResult,
 } from '@deeri/shared';
 import { resolveBrowser } from '../../browser.js';
-import type { Driver } from '../driver.js';
+import type { Driver, MonthSink } from '../driver.js';
 import { ALLOWED_ORIGIN, HISTORY_URL, LOGIN_URL } from './constants.js';
 import { kstToday, resolveDateRange, type DateRange } from './dates.js';
 import { BrowserNotFoundError, SiteError, toFailure } from './errors.js';
@@ -194,6 +196,29 @@ export function createWooricardDriver(options: WooricardDriverOptions): Driver {
     }
   }
 
+  /** 달마다 조회 화면을 새로 열므로 앞 달의 결과가 다음 달에 남지 않는다. */
+  async function collectMonths(
+    { credentials, months, today }: CollectorCollectMonthsRequest,
+    sink: MonthSink,
+    signal: AbortSignal,
+  ): Promise<{ ok: true } | CollectorFailure> {
+    try {
+      await withLoggedInSession(credentials, signal, async ({ history }) => {
+        for (const { month, knownApprovalNos } of months) {
+          signal.throwIfAborted();
+          sink.started(month);
+          const range = resolveDateRange(month, today);
+          const items = await collectItems(history, { credentials, month, today, knownApprovalNos }, range);
+          signal.throwIfAborted();
+          if (!(await sink.done(month, items))) return;
+        }
+      });
+      return { ok: true };
+    } catch (error) {
+      return toFailure(error, secretsOf(credentials));
+    }
+  }
+
   async function capture(request: CollectorCaptureRequest, signal: AbortSignal): Promise<CollectorCaptureResult> {
     try {
       const range = resolveDateRange(request.month, request.today);
@@ -211,5 +236,5 @@ export function createWooricardDriver(options: WooricardDriverOptions): Driver {
     }
   }
 
-  return { verify, collect, capture };
+  return { verify, collect, collectMonths, capture };
 }

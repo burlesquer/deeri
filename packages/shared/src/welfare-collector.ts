@@ -53,6 +53,17 @@ export interface CollectorCollectRequest {
   knownApprovalNos: readonly string[];
 }
 
+/** 한 번 로그인해서 여러 달을 차례로 수집한다(인증하기 전의 옛 내역 채우기). */
+export interface CollectorCollectMonthsRequest {
+  credentials: CollectorCredentials;
+  /** 할 순서대로 */
+  months: readonly { month: string; knownApprovalNos: readonly string[] }[];
+  today: string;
+}
+
+/** 한 달을 수집할 때마다 불린다. false를 돌려주면 남은 달은 하지 않고 로그아웃한다. */
+export type CollectorMonthHandler = (month: string, items: CollectedItem[]) => Promise<boolean>;
+
 export interface CollectorCaptureRequest {
   credentials: CollectorCredentials;
   month: string;
@@ -62,4 +73,6 @@ export interface CollectorCaptureRequest {
 /** 로그인되고, 끝 4자리 카드가 실제로 선택되고, 이용내역 조회까지 성공했다. */
 export type CollectorVerifyResult = { ok: true } | CollectorFailure;
 export type CollectorCollectResult = { ok: true; items: CollectedItem[] } | CollectorFailure;
+/** 실패하면 거기서 멈춘다. month는 실패한 달이고, 어느 달도 시작하기 전(로그인 등)이었으면 null. */
+export type CollectorCollectMonthsResult = { ok: true } | (CollectorFailure & { month: string | null });
 export type CollectorCaptureResult = { ok: true; png: Uint8Array } | CollectorFailure;

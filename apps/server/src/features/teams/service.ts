@@ -32,7 +32,7 @@ export interface TeamService {
   create(user: UserRecord, input: TeamCreateRequest): TeamDto;
   /** 팀 관리자가 부서명·팀명을 고친다. 같은 이름의 팀이 있어도 된다(팀을 가리는 것은 팀 코드다). */
   update(user: UserRecord, input: TeamUpdateRequest): TeamDto;
-  /** 복후비·자산·주차 관리자는 바뀌지 않는다. */
+  /** 복후비·자산·주차·주간보고서 관리자는 바뀌지 않는다. */
   transferAdmin(user: UserRecord, targetUserId: string): TeamDto;
   /** 팀 관리자가 복후비 관리자를 지정한다. 같은 팀의 팀원이면 누구나(관리자 자신도) 될 수 있다. */
   assignWelfareManager(user: UserRecord, targetUserId: string): TeamDto;
@@ -40,6 +40,8 @@ export interface TeamService {
   assignAssetManager(user: UserRecord, targetUserId: string): TeamDto;
   /** 팀 관리자가 주차 관리자를 지정한다. 규칙은 복후비 관리자 지정과 같다. */
   assignParkingManager(user: UserRecord, targetUserId: string): TeamDto;
+  /** 팀 관리자가 주간보고서 관리자를 지정한다. 규칙은 복후비 관리자 지정과 같다. */
+  assignWeeklyReportManager(user: UserRecord, targetUserId: string): TeamDto;
   /** 팀원은 그냥 나가고, 관리자는 후임에게 넘기고 나가며, 혼자 남은 관리자가 나가면 팀이 없어진다. */
   leave(user: UserRecord, input: TeamLeaveRequest): UserDto;
   /**
@@ -50,9 +52,9 @@ export interface TeamService {
   detach(user: UserRecord, input: TeamLeaveRequest): PostCommit;
 }
 
-/** 팀이 없어지거나 사람이 팀을 떠날 때 팀에 딸린 기능(복리후생비, 팀 자산, 팀 게시판·일정, 주차) 쪽에서 할 일 */
+/** 팀이 없어지거나 사람이 팀을 떠날 때 팀에 딸린 기능(복리후생비, 팀 자산, 팀 게시판·일정, 주차, 주간보고서) 쪽에서 할 일 */
 export interface TeamFeatureHooks {
-  /** 트랜잭션 안에서 부른다: 그 사람이 그 팀에 남긴 자료를 모두 지운다. */
+  /** 트랜잭션 안에서 부른다: 그 사람이 그 팀에 남긴 자료를 지운다. 지난 취합의 서명처럼 팀에 남길 것은 기능마다 정한다. */
   removeUser(userId: string, teamId: string): PostCommit;
   /** 트랜잭션 안에서 부른다: 팀의 자료를 모두 지운다. 되돌릴 수 없는 일(파일 삭제)은 커밋 뒤에 한다. */
   removeTeam(teamId: string): PostCommit;
@@ -84,12 +86,19 @@ interface Deps {
   /** 팀 게시판·일정 */
   teamSpace: TeamFeatureHooks;
   parking: TeamParkingHooks;
+  weeklyReport: TeamFeatureHooks;
   clock: Clock;
 }
 
 export function createTeamService(deps: Deps): TeamService {
   const { db, teams, users, joinRequests, presenter, clock } = deps;
-  const features: readonly TeamFeatureHooks[] = [deps.welfare, deps.assets, deps.teamSpace, deps.parking];
+  const features: readonly TeamFeatureHooks[] = [
+    deps.welfare,
+    deps.assets,
+    deps.teamSpace,
+    deps.parking,
+    deps.weeklyReport,
+  ];
   const afterAll = (steps: readonly PostCommit[]): PostCommit => () => steps.forEach((step) => step());
 
   const generateUniqueCode = (): string => {
@@ -141,7 +150,15 @@ export function createTeamService(deps: Deps): TeamService {
     deps.parking.managerChanged(teamId);
   };
 
-  /** 떠나는 사람이 복후비·자산·주차 관리자였다면 그 역할은 (새) 팀 관리자에게 간다. */
+  /** 떠나는 사람이 맡고 있던 역할(복후비·자산·주차·주간보고서 관리자)을 heirId에게 넘긴다. 트랜잭션 안에서 부른다. */
+  const handOverRoles = ({ teamId, ...roles }: TeamMembership, heirId: string): void => {
+    if (roles.welfareManager) teams.setWelfareManager(teamId, heirId);
+    if (roles.assetManager) moveAssetManager(teamId, heirId);
+    if (roles.parkingManager) moveParkingManager(teamId, heirId);
+    if (roles.weeklyReportManager) teams.setWeeklyReportManager(teamId, heirId);
+  };
+
+  /** 떠나는 관리자가 맡고 있던 다른 역할도 후임(새 팀 관리자)에게 간다. */
   const leaveAsAdmin = (
     user: UserRecord,
     membership: TeamMembership,
@@ -153,9 +170,7 @@ export function createTeamService(deps: Deps): TeamService {
     if (successorId === undefined) throw new AppError('SUCCESSOR_REQUIRED');
     const successor = otherMemberOf(teamId, user, successorId);
     teams.setAdmin(teamId, successor);
-    if (membership.welfareManager) teams.setWelfareManager(teamId, successor);
-    if (membership.assetManager) moveAssetManager(teamId, successor);
-    if (membership.parkingManager) moveParkingManager(teamId, successor);
+    handOverRoles(membership, successor);
     return leaveTeam(user, teamId);
   };
 
@@ -166,14 +181,9 @@ export function createTeamService(deps: Deps): TeamService {
   };
 
   const leaveAsMember = (user: UserRecord, membership: TeamMembership): PostCommit => {
-    const { teamId } = membership;
-    if (membership.welfareManager || membership.assetManager || membership.parkingManager) {
-      const team = teams.findById(teamId);
-      if (team && membership.welfareManager) teams.setWelfareManager(teamId, team.adminUserId);
-      if (team && membership.assetManager) moveAssetManager(teamId, team.adminUserId);
-      if (team && membership.parkingManager) moveParkingManager(teamId, team.adminUserId);
-    }
-    return leaveTeam(user, teamId);
+    const team = teams.findById(membership.teamId);
+    if (team) handOverRoles(membership, team.adminUserId);
+    return leaveTeam(user, membership.teamId);
   };
 
   const detach = (user: UserRecord, input: TeamLeaveRequest): PostCommit => {
@@ -228,6 +238,7 @@ export function createTeamService(deps: Deps): TeamService {
           welfareManagerUserId: user.id,
           assetManagerUserId: user.id,
           parkingManagerUserId: user.id,
+          weeklyReportManagerUserId: user.id,
           createdAt: now,
         });
         users.joinTeam(user.id, teamId, now);
@@ -265,6 +276,12 @@ export function createTeamService(deps: Deps): TeamService {
       const { teamId } = requireAdmin(user);
       const newManagerId = memberOf(teamId, targetUserId);
       inTransaction(db, () => moveParkingManager(teamId, newManagerId));
+      return presenter.team(teamId, { isAdmin: true });
+    },
+
+    assignWeeklyReportManager(user, targetUserId) {
+      const { teamId } = requireAdmin(user);
+      teams.setWeeklyReportManager(teamId, memberOf(teamId, targetUserId));
       return presenter.team(teamId, { isAdmin: true });
     },
 

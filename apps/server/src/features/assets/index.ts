@@ -4,6 +4,14 @@ import type { Db } from '../../db/connection.js';
 import type { Clock } from '../../lib/clock.js';
 import type { AuthService } from '../auth/service.js';
 import type { UserRepository } from '../auth/userRepository.js';
+import { createAutoRepository } from '../collections/autoRepository.js';
+import { createAutoCollection, type AutoCollection } from '../collections/autoService.js';
+import { createCollectionBook, type CollectionView } from '../collections/book.js';
+import { createLedgerStore } from '../collections/ledgerStore.js';
+import { createCollectionMessages } from '../collections/messages.js';
+import { createCollectionNotifier } from '../collections/notifier.js';
+import { createCollectionRepository } from '../collections/repository.js';
+import { createLedgerSettler, type SettleLedgers } from '../collections/settler.js';
 import type { TeamRepository } from '../teams/repository.js';
 import type { TeamAssetHooks } from '../teams/service.js';
 import { SlackSender, type VerificationSender } from '../verification/sender.js';
@@ -18,13 +26,15 @@ import {
 } from '../welfare/teamMessenger.js';
 import { ASSET_MANAGER_ONLY, createAssetAccess } from './access.js';
 import { createAssetTeamHooks } from './cleanup.js';
-import { createAssetCollectionRepository } from './collectionRepository.js';
 import { createAssetCollectionService } from './collectionService.js';
-import { createCollectionState } from './collectionState.js';
+import { createAssetCollectionState } from './collectionState.js';
 import { createAssetInventory } from './inventory.js';
 import { createAssetItemRepository } from './itemRepository.js';
+import { createAssetLedgerContent, type SavedAssetLedger } from './ledgerContent.js';
+import { toAssetDtos } from './inventory.js';
 import { createAssetListService } from './listService.js';
-import { slackConnectedMessage } from './messages.js';
+import { createAssetManagementService } from './managementService.js';
+import { ASSET_SIGN_GUIDE, collectionRequestMessage, slackConnectedMessage } from './messages.js';
 import { createAssetOptionsRepository } from './optionsRepository.js';
 import { registerAssetRoutes } from './routes.js';
 
@@ -49,6 +59,9 @@ interface Deps {
 export interface AssetModule {
   /** 팀 서비스가 팀 삭제·나가기 때 부른다. */
   hooks: TeamAssetHooks;
+  settleLedgers: SettleLedgers;
+  /** 자동 취합 요청. 타이머는 serve.ts가 건다. */
+  auto: Pick<AutoCollection, 'runDue'>;
   registerRoutes(app: FastifyInstance, auth: AuthService): void;
 }
 
@@ -70,15 +83,55 @@ export function createAssetModule(deps: Deps): AssetModule {
 
   const access = createAssetAccess();
   const items = createAssetItemRepository(db);
-  const collections = createAssetCollectionRepository(db);
+  const collections = createCollectionRepository(db, 'asset');
+  const book = createCollectionBook(collections, clock);
   const slack = createTeamSlackRepository(db, 'asset_team_slack');
-  const state = createCollectionState(collections, clock);
+  const state = createAssetCollectionState(book, collections);
   const inventory = createAssetInventory({ users, items });
   const messenger = createTeamMessenger({
     slack,
     secrets,
     defaultSender: sender,
     senderFor: options.slackSenderFor ?? ((token) => new SlackSender(token)),
+    log,
+    feature: 'asset',
+  });
+
+  const messages = {
+    ...createCollectionMessages({ name: '자산', guide: ASSET_SIGN_GUIDE }),
+    requested: collectionRequestMessage,
+  };
+  const notifier = createCollectionNotifier({ users, messenger, messagesFor: () => messages });
+  const ledgerContent = createAssetLedgerContent({ teams, users, inventory });
+  const ledgers = createLedgerStore<SavedAssetLedger>(collections, secrets, 'main');
+  const contentOf = ({ record: { teamId }, members }: CollectionView): SavedAssetLedger | null => {
+    const content = ledgerContent(teamId);
+    const deemed = members.flatMap(({ userId, status }) => {
+      const user = status === 'deemed' ? users.findById(userId) : null;
+      return user?.membership?.teamId === teamId ? [{ userId, assets: toAssetDtos(inventory.listOf(teamId, user)) }] : [];
+    });
+    return content && { ...content, deemed };
+  };
+  const settle = createLedgerSettler({ db, collections, book, store: ledgers, contentOf, clock, log });
+  const collection = createAssetCollectionService({
+    db,
+    access,
+    users,
+    teams,
+    collections,
+    book,
+    state,
+    inventory,
+    ledgerContent,
+    ledgers,
+    settle,
+    clock,
+  });
+
+  const auto: AutoCollection = createAutoCollection({
+    autos: createAutoRepository(db, 'asset'),
+    fire: (teamId, request) => services.management.fireAuto(teamId, request),
+    clock,
     log,
     feature: 'asset',
   });
@@ -93,15 +146,19 @@ export function createAssetModule(deps: Deps): AssetModule {
       state,
       clock,
     }),
-    collection: createAssetCollectionService({
+    collection,
+    management: createAssetManagementService({
       db,
       access,
       users,
-      teams,
+      book,
       collections,
+      ledgers,
+      settle,
       state,
-      inventory,
-      messenger,
+      notifier,
+      auto,
+      teamOf: collection.teamOf,
       clock,
     }),
     slack: createTeamSlackService({
@@ -118,7 +175,9 @@ export function createAssetModule(deps: Deps): AssetModule {
   };
 
   return {
-    hooks: createAssetTeamHooks(db, state),
+    hooks: createAssetTeamHooks(db, book, state),
+    settleLedgers: settle,
+    auto,
     registerRoutes: (app, auth) => registerAssetRoutes(app, services, auth),
   };
 }

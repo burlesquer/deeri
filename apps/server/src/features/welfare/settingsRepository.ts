@@ -20,8 +20,12 @@ export interface WelfareSettingsRepository {
   /** 행이 없으면 모두 꺼짐 */
   alarms(userId: string): WelfareAlarmsDto;
   saveAlarms(userId: string, teamId: string, alarms: WelfareAlarmsDto): void;
-  prevBalance(userId: string): BalanceAnchor | null;
+  /** 기입한 달마다 하나. 이른 달부터 */
+  prevBalances(userId: string): BalanceAnchor[];
+  /** 전월 잔액을 처음 기입한 달. 나중에 금액을 고쳐도 바뀌지 않는다. 기입한 적이 없으면 null */
+  balanceSince(userId: string): string | null;
   listPrevBalances(): PrevBalanceEntry[];
+  /** 그 달의 값만 적는다. 앞서 다른 달에 기입한 값은 남는다. */
   savePrevBalance(entry: {
     userId: string;
     teamId: string;
@@ -32,8 +36,8 @@ export interface WelfareSettingsRepository {
   }): void;
   /** 인증을 해제했다: 다시 인증하면 전월 잔액을 처음처럼 새로 받는다. */
   deletePrevBalance(userId: string): void;
-  /** 기준 달만 옮긴다(오래된 내역을 폐기하기 전에 잔액을 굴려 둘 때). */
-  moveAnchor(userId: string, anchor: BalanceAnchor): void;
+  /** 오래된 내역을 폐기하기 전에: anchor의 달보다 앞서 기입한 값들을, 그 달까지 굴린 값 하나로 바꾼다. */
+  carryForward(userId: string, anchor: BalanceAnchor): void;
   credits(teamId: string): CreditEntry[];
   saveCredit(teamId: string, effectiveMonth: string, amount: number): void;
   hasRun(job: string, runKey: string): boolean;
@@ -65,11 +69,15 @@ export function createWelfareSettingsRepository(db: Db): WelfareSettingsReposito
       ).run(userId, teamId, flag(alarms.briefing), flag(alarms.newItems), flag(alarms.capture));
     },
 
-    prevBalance: (userId) => {
-      const row = db
-        .prepare('SELECT month, amount FROM welfare_prev_balances WHERE user_id = ?')
-        .get(userId);
-      return row ? { month: text(row, 'month'), amount: integer(row, 'amount') } : null;
+    prevBalances: (userId) =>
+      db
+        .prepare('SELECT month, amount FROM welfare_prev_balances WHERE user_id = ? ORDER BY month')
+        .all(userId)
+        .map((row) => ({ month: text(row, 'month'), amount: integer(row, 'amount') })),
+
+    balanceSince: (userId) => {
+      const row = db.prepare('SELECT since_month FROM welfare_prev_balances WHERE user_id = ? ORDER BY since_month LIMIT 1').get(userId);
+      return row ? text(row, 'since_month') : null;
     },
 
     listPrevBalances: () =>
@@ -85,24 +93,27 @@ export function createWelfareSettingsRepository(db: Db): WelfareSettingsReposito
 
     savePrevBalance: (entry) => {
       db.prepare(
-        `INSERT INTO welfare_prev_balances (user_id, team_id, month, amount, set_by, set_at)
-         VALUES (?, ?, ?, ?, ?, ?)
-         ON CONFLICT (user_id) DO UPDATE SET
-           team_id = excluded.team_id, month = excluded.month, amount = excluded.amount,
+        `INSERT INTO welfare_prev_balances (user_id, team_id, month, since_month, amount, set_by, set_at)
+         VALUES (?, ?, ?, COALESCE((SELECT MIN(since_month) FROM welfare_prev_balances WHERE user_id = ?), ?), ?, ?, ?)
+         ON CONFLICT (user_id, month) DO UPDATE SET
+           team_id = excluded.team_id, amount = excluded.amount,
            set_by = excluded.set_by, set_at = excluded.set_at`,
-      ).run(entry.userId, entry.teamId, entry.month, entry.amount, entry.setBy, entry.setAt);
+      ).run(entry.userId, entry.teamId, entry.month, entry.userId, entry.month, entry.amount, entry.setBy, entry.setAt);
     },
 
     deletePrevBalance: (userId) => {
       db.prepare('DELETE FROM welfare_prev_balances WHERE user_id = ?').run(userId);
     },
 
-    moveAnchor: (userId, anchor) => {
-      db.prepare('UPDATE welfare_prev_balances SET month = ?, amount = ? WHERE user_id = ?').run(
-        anchor.month,
-        anchor.amount,
-        userId,
-      );
+    carryForward: (userId, { month, amount }) => {
+      // 그 달에 직접 기입한 값이 있으면 그 값이 맞다: 앞의 것만 지운다.
+      db.prepare(
+        `INSERT INTO welfare_prev_balances (user_id, team_id, month, since_month, amount, set_by, set_at)
+         SELECT user_id, team_id, ?, since_month, ?, set_by, set_at FROM welfare_prev_balances
+         WHERE user_id = ? AND month < ? ORDER BY month DESC LIMIT 1
+         ON CONFLICT (user_id, month) DO NOTHING`,
+      ).run(month, amount, userId, month);
+      db.prepare('DELETE FROM welfare_prev_balances WHERE user_id = ? AND month < ?').run(userId, month);
     },
 
     credits: (teamId) =>

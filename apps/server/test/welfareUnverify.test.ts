@@ -7,7 +7,7 @@ import type {
   WelfareLedgerStatusDto,
   WelfareOverviewDto,
 } from '@deeri/shared';
-import { call, dataOf, errorCodeOf, item, teamInvariantViolations } from './helpers/testApp.js';
+import { call, dataOf, errorCodeOf, item, seedEndedCollection, teamInvariantViolations } from './helpers/testApp.js';
 import {
   cardNumberOf,
   countRows,
@@ -17,7 +17,7 @@ import {
   reportFailure,
   reportVerified,
   setPrevBalance,
-  settleCaptures,
+  finishMonth,
   upload,
   uploadCapture,
   type WelfareTeam,
@@ -221,8 +221,9 @@ describe('a released member and the manager', () => {
 
   test('they are out of the ledger and never block it', async () => {
     dataOf(await unverify());
-    // 5월이 끝났고, 남아 있는 사람(관리자)만 서명했다.
-    settleCaptures(team.ctx, '2026-05');
+    // 5월이 끝났고 취합도 끝났다.
+    finishMonth(team.ctx, '2026-05');
+    seedEndedCollection(team.ctx.db, team.ctx.clock.now(), team.teamId, 'welfare', '2026-05', [team.manager.user.id, team.member.user.id]);
 
     const status = dataOf(
       await call<WelfareLedgerStatusDto>(team.ctx, 'GET', '/welfare/admin/ledger/status?month=2026-05', {

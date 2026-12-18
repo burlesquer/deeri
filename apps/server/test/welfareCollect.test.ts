@@ -40,13 +40,14 @@ const stored = () =>
     .map((row) => row['approval_no']);
 
 describe('GET /welfare/collect/plan', () => {
-  test('a user who just verified collects this month only; last month predates the card', async () => {
+  test('a user who just verified collects this month and then older ones; last month predates the card, so no capture', async () => {
     expect(await plan()).toEqual({
       blocked: false,
       today: '2026-06-15',
-      collectMonths: ['2026-06'],
+      collectMonths: ['2026-06', '2026-05', '2026-04'],
+      backfillMonths: expect.arrayContaining(['2026-05', '2025-01']),
       captureMonths: [],
-      knownApprovalNos: { '2026-06': [] },
+      knownApprovalNos: expect.objectContaining({ '2026-06': [], '2026-05': [], '2025-01': [] }),
     });
   });
 
@@ -54,7 +55,7 @@ describe('GET /welfare/collect/plan', () => {
     dataOf(await send([item('A1', '2026-06-03', 12_000, '가게', '음식점'), item('A2', '2026-06-04', 5_000)]));
     dataOf(await send([item('M1', '2026-06-04', 5_000, '가게', '카페')], undefined, team.manager.token));
 
-    expect((await plan()).knownApprovalNos).toEqual({ '2026-06': ['A1'] });
+    expect((await plan()).knownApprovalNos).toMatchObject({ '2026-06': ['A1'] });
   });
 
   test('once the month turns, last month is collected once more and captured until its capture exists', async () => {
@@ -65,13 +66,14 @@ describe('GET /welfare/collect/plan', () => {
       blocked: false,
       today: '2026-07-01',
       collectMonths: ['2026-06', '2026-07'],
+      backfillMonths: [],
       captureMonths: ['2026-06'],
       knownApprovalNos: { '2026-06': ['A1'], '2026-07': [] },
     });
 
     dataOf(await uploadCapture(team.ctx, token(), '2026-06'));
 
-    expect(await plan()).toMatchObject({ collectMonths: ['2026-07'], captureMonths: [] });
+    expect(await plan()).toMatchObject({ collectMonths: ['2026-07', '2026-05', '2026-04'], captureMonths: [] });
     // 다른 사람의 캡처는 내 계획과 무관하다.
     expect(await plan(team.manager.token)).toMatchObject({ captureMonths: ['2026-06'] });
   });
@@ -99,7 +101,7 @@ describe('GET /welfare/collect/plan', () => {
     goTo(kst(2026, 7, 2));
     dataOf(await reportVerified(team.ctx, token(), '9999'));
 
-    expect(await plan()).toMatchObject({ collectMonths: ['2026-07'], captureMonths: [] });
+    expect(await plan()).toMatchObject({ collectMonths: ['2026-07', '2026-05', '2026-04'], captureMonths: [] });
   });
 
   test('a blocked account gets an empty plan', async () => {
@@ -109,6 +111,7 @@ describe('GET /welfare/collect/plan', () => {
       blocked: true,
       today: '2026-06-15',
       collectMonths: [],
+      backfillMonths: [],
       captureMonths: [],
       knownApprovalNos: {},
     });

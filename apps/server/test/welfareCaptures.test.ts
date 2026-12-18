@@ -1,10 +1,8 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import type { WelfareCaptureDto, WelfareCaptureImageDto, WelfareOverviewDto } from '@deeri/shared';
-import { PNG } from 'pngjs';
+import type { WelfareCaptureDto, WelfareCaptureImageDto } from '@deeri/shared';
 import { captureMessage } from '../src/features/welfare/messages.js';
-import { drawSignature } from '../src/features/welfare/signature.js';
 import {
   call,
   dataOf,
@@ -20,6 +18,7 @@ import {
   flush,
   HOUR,
   reportFailure,
+  requestCollection,
   uploadCapture,
   type WelfareTeam,
 } from './helpers/welfare.js';
@@ -52,36 +51,27 @@ const image = (month: string, t = token()) =>
 const sign = (month: string, body: object = STROKES, t = token()) =>
   call<WelfareCaptureDto>(team.ctx, 'POST', `/welfare/captures/sign?month=${month}`, { token: t, body });
 const fileOf = (userId: string, month: string) => join(team.ctx.capturesDir, team.teamId, userId, `${month}.png`);
-const pixelsOf = (base64: string) => PNG.sync.read(Buffer.from(base64, 'base64')).data;
 const send = (month = '2026-05', png: Buffer = PNG_120, t = token()) => uploadCapture(team.ctx, t, month, png);
-const captureBadge = async () =>
-  dataOf(await call<WelfareOverviewDto>(team.ctx, 'GET', '/welfare/overview', { token: token() })).badges.capture;
 const captureAlarm = (t = token()) =>
   call(team.ctx, 'PUT', '/welfare/alarms', { token: t, body: { briefing: false, newItems: false, capture: true } });
 const dms = () => team.ctx.sender.notifications;
 
 describe('POST /welfare/collect/capture', () => {
   test('stores last month\'s capture, unsigned, for the uploader only', async () => {
-    expect(await info('2026-05')).toEqual({ month: '2026-05', capture: null, hasPrev: true, hasNext: true });
+    const nothing = { month: '2026-05', capture: null, collection: null, managerNickname: 'manager_1', hasPrev: true, hasNext: true };
+    expect(await info('2026-05')).toEqual(nothing);
 
     const res = await send();
 
     expect(dataOf(res)).toEqual({ ok: true });
+    const createdAt = new Date(team.ctx.clock.now()).toISOString();
     expect(await info('2026-05')).toEqual({
-      month: '2026-05',
-      capture: {
-        createdAt: new Date(team.ctx.clock.now()).toISOString(),
-        signedAt: null,
-        status: 'unsigned',
-        signDeadline: new Date(team.ctx.clock.now() + 60 * HOUR).toISOString(),
-      },
-      hasPrev: true,
-      hasNext: true,
+      ...nothing,
+      capture: { createdAt, signedAt: null, status: 'deemed', signDeadline: createdAt },
     });
     expect(readFileSync(fileOf(team.member.user.id, '2026-05')).equals(PNG_120)).toBe(true);
     expect(existsSync(fileOf(team.manager.user.id, '2026-05'))).toBe(false);
     expect((await info('2026-05', team.manager.token)).capture).toBeNull();
-    expect(await captureBadge()).toBe(true);
   });
 
   test('the image endpoint returns the PNG as base64 with the dimensions read from its header', async () => {
@@ -94,8 +84,9 @@ describe('POST /welfare/collect/capture', () => {
       width: 120,
       height: 80,
       signedAt: null,
-      status: 'unsigned',
-      signDeadline: new Date(team.ctx.clock.now() + 60 * HOUR).toISOString(),
+      status: 'deemed',
+      signDeadline: new Date(team.ctx.clock.now()).toISOString(),
+      strokes: null,
     });
   });
 
@@ -111,6 +102,7 @@ describe('POST /welfare/collect/capture', () => {
 
   test('a signed capture is never overwritten: the upload is accepted and silently dropped', async () => {
     await send();
+    dataOf(await requestCollection(team.ctx, team.manager.token, '2026-05'));
     dataOf(await sign('2026-05'));
     const signed = dataOf(await image('2026-05'));
     team.ctx.clock.advance(HOUR);
@@ -211,71 +203,7 @@ describe('POST /welfare/captures/sign', () => {
   beforeEach(async () => {
     await send();
     await send('2026-05', PNG_120, team.manager.token);
-    team.ctx.clock.advance(HOUR);
-  });
-
-  test('draws the signature into the image, replaces the file and records when', async () => {
-    const before = dataOf(await image('2026-05')).base64;
-
-    const res = await sign('2026-05');
-
-    const signedAt = new Date(team.ctx.clock.now()).toISOString();
-    expect(res.status).toBe(200);
-    expect(dataOf(res).capture).toMatchObject({ signedAt });
-    const after = dataOf(await image('2026-05'));
-    expect(after).toMatchObject({ width: 120, height: 80, signedAt });
-    expect(after.base64).not.toBe(before);
-    const original = pixelsOf(before);
-    const signed = pixelsOf(after.base64);
-    const changed = signed.filter((value, index) => value !== original[index]).length;
-    expect(changed).toBeGreaterThan(100);
-    // 선 한가운데는 잉크, 모서리는 그대로
-    const middle = (40 * 120 + 60) * 4;
-    expect(signed[middle]).toBeLessThan(60);
-    expect(signed[0]).toBe(255);
-  });
-
-  test('the unsigned original no longer exists anywhere on disk', async () => {
-    const original = readFileSync(fileOf(team.member.user.id, '2026-05'));
-
-    dataOf(await sign('2026-05'));
-
-    const dir = join(team.ctx.capturesDir, team.teamId, team.member.user.id);
-    expect(readdirSync(dir)).toEqual(['2026-05.png']);
-    expect(readFileSync(fileOf(team.member.user.id, '2026-05')).equals(original)).toBe(false);
-    // 다른 사람의 캡처는 그대로다.
-    expect(readFileSync(fileOf(team.manager.user.id, '2026-05')).equals(original)).toBe(true);
-  });
-
-  test('signing twice is WELFARE_CAPTURE_SIGNED and leaves the first signature alone', async () => {
-    dataOf(await sign('2026-05'));
-    const first = dataOf(await image('2026-05'));
-    team.ctx.clock.advance(HOUR);
-
-    const again = await sign('2026-05', { strokes: [[{ x: 0.1, y: 0.1 }]] });
-
-    expect(again.status).toBe(409);
-    expect(errorCodeOf(again)).toBe('WELFARE_CAPTURE_SIGNED');
-    expect(dataOf(await image('2026-05'))).toEqual(first);
-    expect(dataOf(await call<WelfareOverviewDto>(team.ctx, 'GET', '/welfare/overview', { token: token() })).badges.capture).toBe(false);
-  });
-
-  test('a scribble too long for the stored image size is refused before the image is decoded', async () => {
-    const zigzag = Array.from({ length: 2000 }, (_, i) => ({ x: i % 2, y: (i % 3) / 2 }));
-    // 파일을 못 푸는 내용으로 바꿔 둔다. 풀어 보기 전에 거절하므로 500이 아니라 VALIDATION이다.
-    writeFileSync(fileOf(team.member.user.id, '2026-05'), 'broken');
-    const res = await sign('2026-05', { strokes: [zigzag] });
-
-    expect(res.status).toBe(400);
-    expect(errorCodeOf(res)).toBe('VALIDATION');
-    expect((await info('2026-05')).capture?.signedAt).toBeNull();
-  });
-
-  test('a stored capture beyond the size limits cannot be signed', async () => {
-    team.ctx.db.prepare('UPDATE welfare_captures SET height = 40001 WHERE user_id = ?').run(team.member.user.id);
-
-    expect(errorCodeOf(await sign('2026-05'))).toBe('VALIDATION');
-    expect((await info('2026-05')).capture?.signedAt).toBeNull();
+    dataOf(await requestCollection(team.ctx, team.manager.token, '2026-05'));
   });
 
   test('a blocked user cannot sign', async () => {
@@ -300,66 +228,6 @@ describe('POST /welfare/captures/sign', () => {
     const padded = { briefing: true, newItems: true, capture: true, pad: 'x'.repeat(40 * 1024) };
     const res = await call(team.ctx, 'PUT', '/welfare/alarms', { token: token(), body: padded });
     expect(res.status).toBe(413);
-  });
-});
-
-describe('signing while the server stays responsive', () => {
-  test('the real renderer draws in a worker thread and gives the same image', async () => {
-    const own = await createWelfareTeam(undefined, { signatureRenderer: 'worker' });
-    try {
-      await uploadCapture(own.ctx, own.member.token, '2026-05', PNG_120);
-
-      const res = await call<WelfareCaptureDto>(own.ctx, 'POST', '/welfare/captures/sign?month=2026-05', {
-        token: own.member.token,
-        body: STROKES,
-      });
-
-      expect(res.status).toBe(200);
-      const stored = readFileSync(join(own.ctx.capturesDir, own.teamId, own.member.user.id, '2026-05.png'));
-      expect(stored.equals(drawSignature(PNG_120, STROKES.strokes))).toBe(true);
-    } finally {
-      await own.ctx.app.close();
-    }
-  }, 30_000);
-
-  test('a capture replaced or signed while the signature was being drawn is not overwritten', async () => {
-    let during: () => Promise<unknown> = async () => undefined;
-    const own = await createWelfareTeam(undefined, {
-      signatureRenderer: async (png, strokes) => {
-        await during();
-        return drawSignature(png, strokes);
-      },
-    });
-    const signOwn = () =>
-      call<WelfareCaptureDto>(own.ctx, 'POST', '/welfare/captures/sign?month=2026-05', {
-        token: own.member.token,
-        body: STROKES,
-      });
-    const file = join(own.ctx.capturesDir, own.teamId, own.member.user.id, '2026-05.png');
-    try {
-      await uploadCapture(own.ctx, own.member.token, '2026-05', PNG_120);
-
-      // 그리는 사이에 PC가 새 캡처를 올렸다.
-      const newer = solidPng(30, 20);
-      during = () => uploadCapture(own.ctx, own.member.token, '2026-05', newer);
-      expect(errorCodeOf(await signOwn())).toBe('VALIDATION');
-      expect(readFileSync(file).equals(newer)).toBe(true);
-
-      // 그리는 사이에 캡처가 없어졌다.
-      during = async () => own.ctx.db.prepare('DELETE FROM welfare_captures').run();
-      expect(errorCodeOf(await signOwn())).toBe('WELFARE_CAPTURE_NOT_FOUND');
-
-      // 그리는 사이에 다른 창에서 먼저 서명했다.
-      await uploadCapture(own.ctx, own.member.token, '2026-05', PNG_120);
-      during = async () => {
-        during = async () => undefined;
-        dataOf(await signOwn());
-      };
-      expect(errorCodeOf(await signOwn())).toBe('WELFARE_CAPTURE_SIGNED');
-      expect(readFileSync(file).equals(drawSignature(PNG_120, STROKES.strokes))).toBe(true);
-    } finally {
-      await own.ctx.app.close();
-    }
   });
 });
 
@@ -435,5 +303,28 @@ describe('daily purge', () => {
       { month: '2026-01', amount: 290_000 },
     );
     expect(await summary()).toBe(before);
+  });
+
+  test('several old balances become one, and a balance entered in the first kept month wins', async () => {
+    const { ctx, member, manager } = team;
+    const rowsOf = (userId: string) =>
+      ctx.db
+        .prepare('SELECT month, since_month, amount FROM welfare_prev_balances WHERE user_id = ? ORDER BY month')
+        .all(userId)
+        .map((row) => ({ ...row }));
+    ctx.db.prepare('DELETE FROM welfare_prev_balances').run();
+    const insert = ctx.db.prepare(`INSERT INTO welfare_prev_balances VALUES (?, ?, ?, '2025-10', ?, 'x', 1)`);
+    for (const { user } of [member, manager]) {
+      insert.run(user.id, team.teamId, '2025-10', 1_000);
+      insert.run(user.id, team.teamId, '2025-12', 20_000);
+    }
+    insert.run(manager.user.id, team.teamId, '2026-01', 3_000);
+    ctx.clock.advance(210 * DAY);
+
+    ctx.welfare.jobs.purge();
+
+    // 12월에 고친 20,000 + 크레딧 300,000
+    expect(rowsOf(member.user.id)).toEqual([{ month: '2026-01', since_month: '2025-10', amount: 320_000 }]);
+    expect(rowsOf(manager.user.id)).toEqual([{ month: '2026-01', since_month: '2025-10', amount: 3_000 }]);
   });
 });

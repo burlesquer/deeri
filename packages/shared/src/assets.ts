@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Character } from './character.js';
+import { COLLECTION_LIMITS, type CollectionDto, type CollectionLedgerKind, type CollectionMemberDto, type CollectionSignStatus } from './collection.js';
 import { WELFARE_LIMITS, type WelfareSlackDto } from './welfare.js';
 
 /**
@@ -16,19 +17,19 @@ import { WELFARE_LIMITS, type WelfareSlackDto } from './welfare.js';
  *   자산 관리자가 바뀌면 공용은 새 자산 관리자의 목록에 나온다. 다른 팀원의 자산은 보기만 한다.
  * - 잠금은 없다. 언제든 고칠 수 있다.
  *
- * 취합: 자산 관리자가 취합 알림을 보내면(슬랙 DM + 메뉴 느낌표) 그때의 팀원 모두가 서명해 확인한다.
- * - 기한은 보낸 때 + ASSET_LIMITS.submitWindowHours.
- * - 진행 중(active) = 기한 전이고 아직 확인하지 않은(pending) 사람이 있다. 그 밖에는 끝난 것이다.
- * - 진행 중에 자산 관리자가 바뀌면 공용이 옮겨 가므로 새 관리자와 이전 관리자 모두 확인이 풀린다.
- * - 진행 중에 확인한 사람이 자기 목록(자산 관리자는 공용 포함)을 추가·수정·삭제하면 그 사람의 확인이 풀리고
- *   (pending, 서명 삭제) 다시 서명해야 한다. 취합이 끝난 뒤에 고치는 것은 아무것도 바꾸지 않는다.
+ * 취합: 자산 관리자가 취합을 요청하면(슬랙 DM + 메뉴 느낌표) 그때의 팀원 모두가 서명해 확인한다.
+ * 요청·기한 변경·회수의 공통 규칙은 collection.ts에 있다(scope는 빈 문자열). 자산에만 있는 규칙:
+ * - 기한을 정하지 않으면 요청한 때 + COLLECTION_LIMITS.defaultWindowHours.
+ * - 기한 전에 자산 관리자가 바뀌면 공용이 옮겨 가므로 새 관리자와 이전 관리자 모두 확인이 풀린다.
+ * - 기한 전에 확인한 사람이 자기 목록(자산 관리자는 공용 포함)을 추가·수정·삭제하면, 모두 서명한 뒤라도 그 사람의 확인이 풀리고
+ *   (pending, 서명 삭제) 다시 서명해야 한다.
+ * - 기한이 지나도 목록은 고칠 수 있다(자산은 하나의 목록을 계속 쓴다). 서명은 그대로 두고 관리자에게 listChanged로 알린다.
  * - 기한이 지나도록 확인하지 않은 사람은 확인한 것으로 본다(deemed, 서명 없음).
- * - 진행 중에는 새 취합을 보낼 수 없다(ASSET_COLLECTION_ACTIVE). 새 취합을 보내면 이전 취합의 서명은 지운다.
- * - 수정 요청·수정 허용·다시 열기는 없다.
+ * - 지난 취합의 서명과 그때의 목록은 남는다. 팀을 나간 사람의 것도 남는다.
  * - 서명은 "자산 확인서"(그때의 내 목록을 종이처럼 그린 것) 위에 직접 그린다. 서버는 서명과 함께 그때의 목록을
  *   그대로 떠서 보관한다(AssetSignatureDto.assets). 취합이 끝난 뒤 자산을 고쳐도 서명한 확인서는 바뀌지 않는다.
  * - 화면과 슬랙 DM에서는 이 일을 "서명"이라고 부른다(복후비 캡처 서명과 같은 말). 기한이 지난 상태(deemed)의
- *   이름은 "서명 기한 지남"이다. API와 타입의 이름(confirm, confirmed)은 그대로 둔다.
+ *   이름은 "자동 서명"이다. API와 타입의 이름(confirm, confirmed)은 그대로 둔다.
  *
  * 엔드포인트 -> 응답 data
  * GET    /assets/overview                 -> AssetOverviewDto
@@ -40,11 +41,20 @@ import { WELFARE_LIMITS, type WelfareSlackDto } from './welfare.js';
  * DELETE /assets/items/:id                -> AssetListDto
  * POST   /assets/confirm                  -> AssetOverviewDto       (서명해 확인; 진행 중이 아니거나 내가 pending이 아니면 ASSET_SUBMIT_CLOSED,
  *                                                                화면에 본 목록이 서버의 목록과 다르면 ASSET_LIST_CHANGED 409)
- * GET    /assets/signature                -> AssetSignatureDto      (가장 최근 취합에서 내가 한 서명; confirmed가 아니면 ASSET_NOT_FOUND)
+ * GET    /assets/signature?collectionId=  -> AssetSignatureDto      (내가 한 서명, 생략하면 가장 최근 취합; 서명하지 않았으면 ASSET_NOT_FOUND)
+ * GET    /assets/collections              -> AssetMyCollectionsDto  (내가 대상이었던 취합)
+ * GET    /assets/collections/:id          -> AssetMySheetDto        (그 취합에 남은 내 목록. 내가 대상이 아니었으면 ASSET_NOT_FOUND)
  * GET    /assets/admin/team               -> AssetTeamDto           (자산 관리자만, 이하 /assets/admin/* 모두)
  * GET    /assets/admin/member?userId=     -> AssetMemberDetailDto   (같은 팀 팀원이 아니면 ASSET_NOT_FOUND)
- * POST   /assets/admin/collection         -> AssetTeamDto           (취합 알림 보내기)
- * GET    /assets/admin/ledger             -> AssetLedgerDto         (pending인 사람이 있으면 ASSET_LEDGER_NOT_READY 409)
+ * GET    /assets/admin/collections        -> CollectionListDto
+ * POST   /assets/admin/collections        -> AssetTeamDto           (취합 요청)
+ * PUT    /assets/admin/collections/:id/deadline -> AssetTeamDto
+ * POST   /assets/admin/collections/:id/recall   -> AssetTeamDto
+ * GET    /assets/admin/collections/:id    -> AssetCollectionDetailDto
+ * GET    /assets/admin/collections/:id/members/:userId -> AssetCollectionMemberDto
+ * GET    /assets/admin/collections/:id/ledger/main -> CollectionLedgerDto (취합이 끝났을 때의 목록)
+ * POST   /assets/admin/collection         -> AssetTeamDto           (0.1.21까지의 앱이 쓰는 요청. 진행 중이면 ASSET_COLLECTION_ACTIVE)
+ * GET    /assets/admin/ledger             -> AssetLedgerDto         (지금 목록. 취합이 끝나지 않았으면 ASSET_LEDGER_NOT_READY 409)
  * GET    /assets/admin/slack              -> WelfareSlackDto 모양   (복후비 토큰과 별개로 저장한다)
  * PUT    /assets/admin/slack              -> AssetSlackDto          (실패하면 WELFARE_SLACK_TOKEN_INVALID)
  * DELETE /assets/admin/slack              -> AssetSlackDto
@@ -60,8 +70,8 @@ export const ASSET_LIMITS = {
   serialMax: 60,
   /** 한 사람(또는 공용)이 적을 수 있는 자산 수 */
   itemsPerOwnerMax: 200,
-  /** 취합 알림을 보낸 뒤 확인(서명)할 수 있는 시간. 지나면 확인한 것으로 본다 */
-  submitWindowHours: 60,
+  /** 기한을 정하지 않고 요청했을 때 확인(서명)할 수 있는 시간 */
+  submitWindowHours: COLLECTION_LIMITS.defaultWindowHours,
 } as const;
 
 /** 팀이 처음 쓸 때의 드롭다운 목록 */
@@ -131,6 +141,8 @@ export type AssetManagerAssignRequest = z.infer<typeof assetManagerAssignSchema>
 export const assetMemberSchema = z.object({ userId: z.string().min(1) });
 export type AssetMemberRequest = z.infer<typeof assetMemberSchema>;
 
+export const assetSignatureQuerySchema = z.object({ collectionId: z.string().min(1).optional() });
+
 // ---------- 응답 ----------
 
 export interface AssetOptionsDto {
@@ -163,25 +175,34 @@ export interface AssetListDto {
 /** 취합에서 한 사람의 상태. pending: 확인 전(기한 안) / confirmed: 서명해 확인함 / deemed: 기한이 지나 확인한 것으로 봄 */
 export type AssetConfirmStatus = 'pending' | 'confirmed' | 'deemed';
 
-export interface AssetCollectionDto {
-  id: string;
-  /** 취합 알림을 보낸 때 / 확인 기한 (ISO) */
-  requestedAt: string;
-  deadline: string;
-  /** 진행 중인지: 기한 전이고 pending인 사람이 있다 */
+export interface AssetCollectionDto extends CollectionDto {
+  /** 진행 중인지: state가 'active' */
   active: boolean;
+}
+
+/** 내가 대상이었던 취합 하나 */
+export interface AssetMyCollectionDto extends CollectionDto {
+  status: CollectionSignStatus;
+  signedAt: string | null;
+}
+
+/** 최근 것부터. 회수된 것은 없다 */
+export interface AssetMyCollectionsDto {
+  collections: AssetMyCollectionDto[];
 }
 
 export interface AssetOverviewDto {
   isManager: boolean;
   /** 자산 관리자의 닉네임 (취합 안내에 쓴다) */
   managerNickname: string;
-  /** 가장 최근 취합. 한 번도 없었으면 null */
+  /** 회수되지 않은 가장 최근 취합. 한 번도 없었으면 null */
   collection: AssetCollectionDto | null;
   /** 그 취합에서 내 상태. 취합이 없거나 내가 대상이 아니면(그 뒤에 들어온 팀원) null */
   myStatus: AssetConfirmStatus | null;
   /** 내가 확인한 때 (confirmed일 때만) */
   confirmedAt: string | null;
+  /** 다시 서명해 달라는 요청을 받고 아직 서명하지 않았다(pending일 때만 참) */
+  askedAgain: boolean;
   /** 메뉴의 느낌표: 취합이 진행 중이고 내가 pending이다 */
   badge: boolean;
 }
@@ -195,6 +216,10 @@ export interface AssetTeamMemberDto {
   /** 가장 최근 취합에서의 상태. 취합이 없거나 대상이 아니면 null */
   status: AssetConfirmStatus | null;
   confirmedAt: string | null;
+  /** 다시 서명해 달라는 요청을 받고 아직 서명하지 않았다(pending일 때만 참) */
+  askedAgain: boolean;
+  /** 서명한 뒤에 목록이 바뀌었다: 엑셀의 내용이 서명한 확인서와 다를 수 있다 */
+  listChanged: boolean;
   /** 이 사람의 자산 수 (자산 관리자는 공용 포함) / 그중 공용 수 (자산 관리자가 아니면 0) */
   assetCount: number;
   sharedCount: number;
@@ -205,9 +230,9 @@ export interface AssetTeamDto {
   collection: AssetCollectionDto | null;
   /** 지금의 팀원 모두 (자산 관리자 먼저, 그다음 가입 순) */
   members: AssetTeamMemberDto[];
-  /** 새 취합 알림을 보낼 수 있는지: 진행 중인 취합이 없다 */
+  /** 진행 중인 취합이 없다. 0.1.21까지의 앱이 「알림 보내기」를 막는 데 쓴다 */
   canSend: boolean;
-  /** 관리대장을 내려받을 수 있는지: 취합이 없거나 pending인 사람이 없다(기한이 지나면 pending은 deemed가 된다) */
+  /** 관리대장을 내려받을 수 있는지. 가장 최근 취합이 끝났다(모두 서명했거나 기한이 지났다) */
   ledgerReady: boolean;
   /** 관리대장에 들어갈 건수: 전체 자산 / 그중 재발급 필요 */
   counts: { assets: number; reissues: number };
@@ -226,11 +251,40 @@ export interface AssetSignatureDto {
   assets: AssetDto[] | null;
 }
 
+/** 끝난 취합에 남은 내 것 */
+export interface AssetMySheetDto {
+  /** 자동 서명이면 null */
+  signature: AssetSignatureDto | null;
+  /** 서명할 때(자동 서명이면 마감 때)의 목록. 저장된 것이 없으면 null. 지금 자산 관리자가 아니면 공용은 빼고 준다 */
+  assets: AssetDto[] | null;
+}
+
 /** 팀원 한 명의 자산과 서명 (자산 관리자가 줄을 눌러 본다). 서명은 confirmed일 때만 있다. */
 export interface AssetMemberDetailDto {
   member: AssetTeamMemberDto;
   assets: AssetDto[];
   signature: AssetSignatureDto | null;
+}
+
+/** 지난 취합의 한 사람. 건수는 서명할 때의 목록에서 센 것이고, 서명하지 않았으면 null */
+export interface AssetCollectionMemberSummaryDto extends CollectionMemberDto {
+  assetCount: number | null;
+  sharedCount: number | null;
+}
+
+export interface AssetCollectionDetailDto {
+  collection: CollectionDto;
+  members: AssetCollectionMemberSummaryDto[];
+  ledgers: CollectionLedgerKind[];
+}
+
+/** 지난 취합에서 한 사람이 서명한 확인서. 서명하지 않았으면 signature가 null */
+export interface AssetCollectionMemberDto {
+  collection: CollectionDto;
+  member: CollectionMemberDto;
+  signature: AssetSignatureDto | null;
+  /** 자동 서명된 사람의, 취합이 끝났을 때의 목록. 자동 서명이 아니거나 남아 있지 않으면 null */
+  deemedAssets: AssetDto[] | null;
 }
 
 /**

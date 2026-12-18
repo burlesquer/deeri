@@ -4,6 +4,7 @@ import type {
   WelfareAccountDto,
   WelfareAdminMembersDto,
   WelfareCollectResultDto,
+  WelfareLedgerStatusDto,
 } from '@deeri/shared';
 import {
   call,
@@ -89,6 +90,11 @@ export async function setPrevBalance(
   );
 }
 
+/** 전월 잔액을 예전부터 기입해 둔 사람으로 만든다: 그 달부터 장부에 들어간다. */
+export function balanceSince(ctx: TestContext, userId: string, month = '2025-01'): void {
+  ctx.db.prepare('UPDATE welfare_prev_balances SET since_month = ? WHERE user_id = ?').run(month, userId);
+}
+
 export interface WelfareTeam {
   ctx: TestContext;
   /** 팀 관리자이자 복후비 관리자. 인증과 전월 잔액 기입까지 마쳤다. 카드 끝 1234 */
@@ -99,10 +105,10 @@ export interface WelfareTeam {
   teamId: string;
 }
 
-/** 관리자와 팀원이 모두 복리후생비를 쓸 수 있는 팀 (인증 완료, 전월 잔액 0원 기입) */
+/** 관리자와 팀원이 모두 복리후생비를 쓸 수 있는 팀 (인증 완료, 전월 잔액 0원을 예전부터 기입) */
 export async function createWelfareTeam(
   start: number = MID_JUNE,
-  options: Pick<TestAppOptions, 'signatureRenderer' | 'rateLimit'> = {},
+  options: Pick<TestAppOptions, 'rateLimit'> = {},
 ): Promise<WelfareTeam> {
   const ctx = await createTestApp({ start, ...options });
   const { admin: manager, code, team } = await createTeamWithAdmin(ctx, 'U0000AAAA', 'manager_1', '픽셀팀');
@@ -111,25 +117,21 @@ export async function createWelfareTeam(
   await verifyCard(ctx, member.token, '5678');
   await setPrevBalance(ctx, manager.token, manager.user.id);
   await setPrevBalance(ctx, manager.token, member.user.id);
+  for (const { user } of [manager, member]) balanceSince(ctx, user.id);
   ctx.sender.notifications.length = 0;
   return { ctx, manager, member, code, teamId: team.id };
 }
 
-/**
- * 장부를 내려받을 수 있게, 그 달이 끝난 뒤이고 인증한 사람 모두에게 그 달의 서명된 캡처가 있는 것으로 만든다.
- */
-export function settleCaptures(ctx: TestContext, month: string): void {
+/** 복후비 관리자가 그 달의 취합을 요청한다. */
+export const requestCollection = (ctx: TestContext, managerToken: string, month: string, body: object = {}) =>
+  call<WelfareLedgerStatusDto>(ctx, 'POST', '/welfare/admin/collections', { token: managerToken, body: { month, ...body } });
+
+/** 장부를 내려받을 수 있게 그 달이 끝난 때로 옮긴다. */
+export function finishMonth(ctx: TestContext, month: string): void {
   // 끝나지 않은 달의 장부는 내려받을 수 없다. 그 달이 막 끝난 때(다음 달 1일 01:00 KST)로 옮긴다.
   const [year, monthNo] = month.split('-').map(Number);
   const monthEnd = kst(year ?? 0, (monthNo ?? 1) + 1, 1, 1);
   if (ctx.clock.now() < monthEnd) ctx.clock.advance(monthEnd - ctx.clock.now());
-  ctx.db
-    .prepare(
-      `INSERT INTO welfare_captures (user_id, team_id, month, file_path, width, height, created_at, signed_at)
-       SELECT user_id, team_id, ?, 'settled.png', 1, 1, 1, 1 FROM welfare_accounts WHERE true
-       ON CONFLICT (user_id, month) DO UPDATE SET signed_at = 1`,
-    )
-    .run(month);
 }
 
 export const countRows = (ctx: TestContext, table: string, where = '1 = 1'): number =>

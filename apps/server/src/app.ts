@@ -4,7 +4,10 @@ import type { Db } from './db/connection.js';
 import { createAsanaMeetingModule } from './features/asana/index.js';
 import { registerCharacterSetHook } from './lib/characterSet.js';
 import { registerAuthRoutes } from './features/auth/routes.js';
+import type { AutoCollection } from './features/collections/autoService.js';
+import { registerLedgerSettling } from './features/collections/settler.js';
 import { createAssetModule } from './features/assets/index.js';
+import { createWeeklyReportModule } from './features/weekly-report/index.js';
 import { createTeamSpaceModule } from './features/teamSpace/index.js';
 import { createHolidayModule, type HolidayModule, type HolidayOptions } from './features/holidays/index.js';
 import { createParkingModule } from './features/parking/index.js';
@@ -53,7 +56,7 @@ export interface BuildAppOptions {
   rateLimit?: boolean;
   /** 리버스 프록시 뒤에서 돌 때 true. X-Forwarded-For의 주소를 접속자 주소로 쓴다. */
   trustProxy?: boolean;
-  /** 복리후생비: 캡처 폴더, 암호화 키. 생략하면 임시 폴더·임시 키로 돈다. 키와 슬랙 연결 방법은 팀 자산도 함께 쓴다. */
+  /** 복리후생비: 캡처 폴더, 암호화 키. 생략하면 임시 폴더·임시 키로 돈다. 키와 슬랙 연결 방법은 팀 자산과 주간보고서도 함께 쓴다. */
   welfare?: WelfareOptions;
   /** 쉬는 날: 공공데이터포털 키. 생략하면 날짜가 고정된 공휴일만 내려 준다. */
   holidays?: HolidayOptions;
@@ -67,6 +70,8 @@ export interface Server {
   welfare: Pick<WelfareModule, 'jobs'>;
   /** 공휴일 다시 받기. 타이머는 serve.ts가 건다. */
   holidays: Pick<HolidayModule, 'refresh'>;
+  /** 자동 취합 요청(복후비·자산·주간보고서). 타이머는 serve.ts가 건다. */
+  autoCollections: readonly Pick<AutoCollection, 'runDue'>[];
 }
 
 /** 빈 본문 + `content-type: application/json` 요청(예: 로그아웃)을 오류로 보지 않는다. */
@@ -126,22 +131,25 @@ export async function buildServer(options: BuildAppOptions): Promise<Server> {
     options: options.welfare ?? {},
   });
   const { secretKey, slackVerifier, slackSenderFor } = options.welfare ?? {};
-  const assets = createAssetModule({
+  const slackOptions = {
+    ...(secretKey ? { secretKey } : {}),
+    ...(slackVerifier ? { slackVerifier } : {}),
+    ...(slackSenderFor ? { slackSenderFor } : {}),
+  };
+  const assets = createAssetModule({ db, users, teams, sender, clock, log: app.log, options: slackOptions });
+  const holidays = createHolidayModule({ db, clock, log: app.log, options: options.holidays ?? {} });
+  const weeklyReport = createWeeklyReportModule({
     db,
     users,
     teams,
     sender,
+    isHoliday: holidays.isHoliday,
     clock,
     log: app.log,
-    options: {
-      ...(secretKey ? { secretKey } : {}),
-      ...(slackVerifier ? { slackVerifier } : {}),
-      ...(slackSenderFor ? { slackSenderFor } : {}),
-    },
+    options: slackOptions,
   });
   const teamSpace = createTeamSpaceModule({ db, clock });
   const parking = createParkingModule({ db, users, teams, clock });
-  const holidays = createHolidayModule({ db, clock, log: app.log, options: options.holidays ?? {} });
   const teamService = createTeamService({
     db,
     teams,
@@ -152,6 +160,7 @@ export async function buildServer(options: BuildAppOptions): Promise<Server> {
     assets: assets.hooks,
     teamSpace: teamSpace.hooks,
     parking: parking.hooks,
+    weeklyReport: weeklyReport.hooks,
     clock,
   });
   const codeGuesses = createCodeGuessLimiter(db, clock);
@@ -180,6 +189,9 @@ export async function buildServer(options: BuildAppOptions): Promise<Server> {
 
   // 옛 앱에는 그 앱이 아는 캐릭터 부품만 내려 준다. 뒤에 등록되는 모든 라우트에 걸리도록 먼저 붙인다.
   registerCharacterSetHook(app);
+  // 끝난 취합의 엑셀은 끝났을 때의 내용이어야 한다: 무엇이든 바뀌기 전에 먼저 남긴다.
+  const settlers = [welfare.settleLedgers, assets.settleLedgers, weeklyReport.settleLedgers];
+  registerLedgerSettling(app, settlers);
   // 프록시와 배포 스크립트가 서버가 떴는지 확인하는 주소. 로그인 없이 답하고 로그는 남기지 않는다.
   app.get('/health', { logLevel: 'silent' }, () => ok({ status: 'ok' }));
   // 앱 버전을 읽는 훅이 뒤에 등록되는 모든 라우트에 걸리도록 가장 먼저 붙인다.
@@ -196,14 +208,16 @@ export async function buildServer(options: BuildAppOptions): Promise<Server> {
     verification,
     loginGuard,
     codeGuesses,
+    settleLedgers: () => settlers.forEach((settle) => settle()),
   });
   registerMeRoutes(app, createMeService({ users, presenter }), account, auth);
   welfare.registerRoutes(app, auth);
   assets.registerRoutes(app, auth);
+  weeklyReport.registerRoutes(app, auth);
   teamSpace.registerRoutes(app, auth);
   parking.registerRoutes(app, auth);
   holidays.registerRoutes(app, auth);
   createAsanaMeetingModule({ db, clock }).registerRoutes(app, auth);
 
-  return { app, welfare, holidays };
+  return { app, welfare, holidays, autoCollections: [welfare.auto, assets.auto, weeklyReport.auto] };
 }

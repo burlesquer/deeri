@@ -1,9 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { createTestApp, solidPng } from './helpers/testApp.js';
+import { createTestApp } from './helpers/testApp.js';
 import { createWelfareCleanup } from '../src/features/welfare/cleanup.js';
 import { startWelfareScheduler } from '../src/features/welfare/scheduler.js';
-import { drawSignature } from '../src/features/welfare/signature.js';
-import { createWorkerSignatureRenderer } from '../src/features/welfare/signatureRenderer.js';
 import { createSlackTokenVerifier } from '../src/features/welfare/slackVerifier.js';
 
 const flush = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
@@ -128,20 +126,6 @@ describe('Slack bot token verifier', () => {
   });
 });
 
-describe('signature renderer (worker thread)', () => {
-  test('a broken image fails that job only; the queue keeps going', async () => {
-    const render = createWorkerSignatureRenderer();
-    const strokes = [[{ x: 0.5, y: 0.5 }]];
-    const png = solidPng();
-
-    const broken = render(Buffer.from('this is not a png'), strokes);
-    const good = render(png, strokes);
-
-    await expect(broken).rejects.toThrow();
-    expect((await good).equals(drawSignature(png, strokes))).toBe(true);
-  }, 30_000);
-});
-
 describe('welfare cleanup when files cannot be removed', () => {
   test('rows are gone, the failure is logged, and nothing is thrown after the commit', async () => {
     const ctx = await createTestApp();
@@ -153,6 +137,9 @@ describe('welfare cleanup when files cannot be removed', () => {
       const cleanup = createWelfareCleanup({
         db: ctx.db,
         store: { removeUser: failing, removeTeam: () => failing() },
+        book: { memberLeft: vi.fn(), removeTeam: vi.fn() },
+        collections: { eraseContent: vi.fn() },
+        forgetCard: vi.fn(),
         log: { warn },
       });
 

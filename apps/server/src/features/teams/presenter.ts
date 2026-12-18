@@ -34,6 +34,7 @@ export function toTeamMember(user: UserRecord): TeamMemberDto | null {
     welfareManager: user.membership.welfareManager,
     assetManager: user.membership.assetManager,
     parkingManager: user.membership.parkingManager,
+    weeklyReportManager: user.membership.weeklyReportManager,
     character: user.character,
     joinedAt: new Date(user.membership.joinedAt).toISOString(),
   };
@@ -58,6 +59,7 @@ export function createPresenter({ users, teams, joinRequests, operator }: Deps):
       welfareManager: user.membership.welfareManager,
       assetManager: user.membership.assetManager,
       parkingManager: user.membership.parkingManager,
+      weeklyReportManager: user.membership.weeklyReportManager,
     };
   };
 

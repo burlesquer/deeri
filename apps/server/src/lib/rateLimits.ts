@@ -69,6 +69,8 @@ export const RATE_LIMITS = {
   teamAssetManager: perPerson(4),
   /** 주차 관리자 지정도 같은 기준이다. */
   teamParkingManager: perPerson(4),
+  /** 주간보고서 관리자 지정도 같은 기준이다. */
+  teamWeeklyReportManager: perPerson(4),
   /** 팀 자산 화면 조회. 한 사람당 1분에 120번. */
   assetRead: perSession(120),
   /** 자산을 한 줄씩 적고 고친다. 여러 줄을 연달아 넣을 수 있게 한 사람당 1분에 60번. */
@@ -81,6 +83,18 @@ export const RATE_LIMITS = {
   assetLedger: { max: 20, timeWindow: MINUTE_MS },
   /** 자산 슬랙 봇 토큰 등록도 매번 슬랙에 확인 요청과 시험 DM을 보낸다. 1분에 10번. */
   assetSlackToken: { max: 10, timeWindow: MINUTE_MS },
+  /** 주간보고서 화면 조회. 주와 쪽을 넘기며 여러 번 나간다. 한 사람당 1분에 120번. */
+  weeklyReportRead: perSession(120),
+  /** 업무 적기와, 관리자가 정리하며 글을 옮겨 갈 때마다 나가는 저장. 한 사람당 1분에 60번. */
+  weeklyReportWrite: perSession(60),
+  /** 서명하기. 고친 뒤 다시 서명하는 것까지 한 사람당 1분에 10번. */
+  weeklyReportSign: perSession(10),
+  /** 취합 요청·기한 변경·회수는 그때마다 팀원에게 DM이 나간다. 한 사람당 1분에 10번. */
+  weeklyReportCollection: perSession(10),
+  /** 엑셀은 만들 때마다 팀 전체를 읽는다. 1분에 20번이면 충분하다. */
+  weeklyReportLedger: { max: 20, timeWindow: MINUTE_MS },
+  /** 슬랙 봇 토큰 등록은 매번 슬랙에 확인 요청과 시험 DM을 보낸다. 1분에 10번. */
+  weeklyReportSlackToken: { max: 10, timeWindow: MINUTE_MS },
   /** 주차 할인권 화면 조회. 현황과 목록을 쪽마다 다시 읽는다. 한 사람당 1분에 120번. */
   parkingRead: perSession(120),
   /** 신청·취소·승인·반려와, 주차 관리자의 앱이 현황을 올리는 요청. 한 사람당 1분에 30번. */
@@ -101,7 +115,9 @@ export const RATE_LIMITS = {
   operatorRead: perSession(120),
   /** 공지 쓰기·고치기·내리기, 의견 확인과 답변. 한 사람당 1분에 30번. */
   operatorWrite: perSession(30),
-  /** 캡처 서명은 달마다 한 번이다. 다시 그려 보내는 것까지 4번. */
+  /** 취합 요청·기한 변경·회수는 그때마다 팀원에게 DM이 나간다. 한 사람당 1분에 10번. */
+  welfareCollection: perSession(10),
+  /** 캡처 서명은 취합마다 한 번이다. 다시 그려 보내는 것까지 4번. */
   welfareSign: perPerson(4),
   /** 복후비 관리자 한 명이 팀원 50명의 전월 잔액을 연달아 기입할 수 있어야 한다. */
   welfareAdminWrite: perPerson(4),

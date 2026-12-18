@@ -124,6 +124,7 @@ describe('welfare access rules', () => {
       isManager: false,
       balanceReady: false,
       badges: { account: true, transactions: false, capture: false, members: false },
+      captureMonth: null,
     });
     expect(await account(member.token)).toEqual({
       status: 'none',
@@ -291,6 +292,7 @@ describe('blocked accounts (3 consecutive login failures)', () => {
       isManager: false,
       balanceReady: true,
       badges: { account: true, transactions: false, capture: false, members: false },
+      captureMonth: null,
     });
     // 계정 조회, 두 가지 알림, 수집 계획은 잠겨 있어도 된다.
     expectAll(await codesFor([...OPEN_ROUTES.slice(0, 2), PLAN], member.token), null);

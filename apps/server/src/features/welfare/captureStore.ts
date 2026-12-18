@@ -23,8 +23,6 @@ export interface CaptureStore {
   write(teamId: string, userId: string, month: string, png: Buffer, size: PngSize): StoredCapture;
   /** 파일이 없으면 null */
   read(filePath: string): Buffer | null;
-  /** 임시 파일에 쓴 뒤 이름을 바꿔 원본을 대신한다. 바꾸고 나면 이전 내용은 남지 않는다. */
-  replace(filePath: string, png: Buffer): void;
   remove(filePath: string): void;
   removeUser(teamId: string, userId: string): void;
   removeTeam(teamId: string): void;
@@ -75,10 +73,6 @@ export function createCaptureStore(rootDir: string): CaptureStore {
         if (isMissingFile(error)) return null;
         throw error;
       }
-    },
-
-    replace(filePath, png) {
-      writeAtomically(absolute(filePath), png);
     },
 
     remove(filePath) {

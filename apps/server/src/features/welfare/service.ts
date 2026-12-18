@@ -12,21 +12,19 @@ import type {
 } from '@deeri/shared';
 import type { Clock } from '../../lib/clock.js';
 import { AppError } from '../../lib/errors.js';
-import type { UserRecord } from '../auth/userRepository.js';
+import type { UserRecord, UserRepository } from '../auth/userRepository.js';
+import { memberOf, type CollectionView } from '../collections/book.js';
+import type { CollectionRepository } from '../collections/repository.js';
+import type { TeamRepository } from '../teams/repository.js';
 import type { WelfareAccess } from './access.js';
 import type { WelfareAccountRepository } from './accountRepository.js';
 import type { WelfareCollectRepository } from './collectRepository.js';
-import { isAcceptableCaptureSize } from './pngHeader.js';
-import type { SignatureRenderer } from './signatureRenderer.js';
 import { summaryOf } from './balance.js';
 import type { BalanceReader } from './balanceReader.js';
 import type { CaptureRecord, WelfareCaptureRepository } from './captureRepository.js';
-import {
-  captureStatusOf,
-  openSignWindowStart,
-  signDeadlineOf,
-} from './captureStatus.js';
+import { captureSigning, usableCapture } from './captureStatus.js';
 import type { CaptureStore } from './captureStore.js';
+import type { WelfareCollectionState } from './collectionState.js';
 import {
   assertMonthAllowed,
   firstDay,
@@ -36,9 +34,8 @@ import {
   startOfDay,
   today,
 } from './dates.js';
-import { iso, toTransactionDto, totalOf } from './presenter.js';
+import { iso, toMyCollectionDto, toTransactionDto, totalOf } from './presenter.js';
 import type { WelfareSettingsRepository } from './settingsRepository.js';
-import { isSignatureTooLong } from './signature.js';
 import type { WelfareTransactionRepository } from './transactionRepository.js';
 
 /** 팀원이 자기 복리후생비를 보는 기능. overview 말고는 인증(잠기지 않음)과 전월 잔액 기입이 끝나야 쓸 수 있다. */
@@ -50,51 +47,53 @@ export interface WelfareService {
   calendar(user: UserRecord, month: string): WelfareCalendarDto;
   capture(user: UserRecord, month: string): WelfareCaptureDto;
   captureImage(user: UserRecord, month: string): WelfareCaptureImageDto;
-  /** 캡처 위에 서명을 그려 넣는다. 서명 전 이미지는 남지 않고, 되돌릴 수 없다. */
-  sign(user: UserRecord, month: string, input: WelfareSignRequest): Promise<WelfareCaptureDto>;
+  /** 그 달의 진행 중인 취합에 서명을 남긴다. 캡처 그림은 그대로 둔다. */
+  sign(user: UserRecord, month: string, input: WelfareSignRequest): WelfareCaptureDto;
   alarms(user: UserRecord): WelfareAlarmsDto;
   updateAlarms(user: UserRecord, alarms: WelfareAlarmsDto): WelfareAlarmsDto;
 }
 
 interface Deps {
   access: WelfareAccess;
+  users: Pick<UserRepository, 'findById'>;
+  teams: Pick<TeamRepository, 'findById'>;
   accounts: WelfareAccountRepository;
   transactions: WelfareTransactionRepository;
-  captures: WelfareCaptureRepository;
+  captures: Pick<WelfareCaptureRepository, 'find'>;
+  collections: Pick<CollectionRepository, 'sign' | 'signature'>;
+  state: WelfareCollectionState;
   settings: WelfareSettingsRepository;
-  store: CaptureStore;
+  store: Pick<CaptureStore, 'read'>;
   balances: BalanceReader;
   collects: Pick<WelfareCollectRepository, 'state'>;
-  renderSignature: SignatureRenderer;
   clock: Clock;
 }
 
+const NOT_REQUESTED_MESSAGE = '복후비 관리자가 취합을 요청하면 서명할 수 있습니다.';
+
 export function createWelfareService(deps: Deps): WelfareService {
-  const { access, accounts, transactions, captures, settings, store, balances, collects, clock } = deps;
+  const { access, users, teams, accounts, transactions, captures, collections, state } = deps;
+  const { settings, store, balances, collects, clock } = deps;
 
-  const signingOf = (
-    record: CaptureRecord,
-  ): Pick<WelfareCaptureImageDto, 'signedAt' | 'status' | 'signDeadline'> => ({
-    signedAt: record.signedAt ? iso(record.signedAt) : null,
-    status: captureStatusOf(record, clock()),
-    signDeadline: iso(signDeadlineOf(record)),
-  });
-
-  /** 서명할 수 있는 캡처인지: 이미 서명했거나 기한이 지났으면 던진다. */
-  const assertSignable = (record: CaptureRecord): void => {
-    const status = captureStatusOf(record, clock());
-    if (status === 'signed') throw new AppError('WELFARE_CAPTURE_SIGNED');
-    if (status === 'deemed') throw new AppError('WELFARE_CAPTURE_SIGN_CLOSED');
+  const managerNicknameOf = (teamId: string): string => {
+    const team = teams.findById(teamId);
+    return (team && users.findById(team.welfareManagerUserId)?.nickname) ?? '';
   };
 
-  const captureDto = (month: string, record: CaptureRecord | null): WelfareCaptureDto => ({
-    month,
-    capture: record ? { createdAt: iso(record.createdAt), ...signingOf(record) } : null,
-    ...monthPaging(clock(), month),
-  });
+  const captureDto = (userId: string, teamId: string, month: string): WelfareCaptureDto => {
+    const view = state.current(teamId, month);
+    const record = usableCapture(captures.find(userId, month), view);
+    return {
+      month,
+      capture: record && { createdAt: iso(record.createdAt), ...captureSigning(record, view) },
+      collection: toMyCollectionDto(view, userId),
+      managerNickname: managerNicknameOf(teamId),
+      ...monthPaging(clock(), month),
+    };
+  };
 
-  const existingCapture = (userId: string, month: string): { record: CaptureRecord; png: Buffer } => {
-    const record = captures.find(userId, month);
+  const existingCapture = (userId: string, month: string, view: CollectionView | null): { record: CaptureRecord; png: Buffer } => {
+    const record = usableCapture(captures.find(userId, month), view);
     const png = record ? store.read(record.filePath) : null;
     if (!record || !png) throw new AppError('WELFARE_CAPTURE_NOT_FOUND');
     return { record, png };
@@ -108,6 +107,7 @@ export function createWelfareService(deps: Deps): WelfareService {
       const balanceReady = access.balanceReady(user.id);
       // 사용내역이 잠겨 있는 동안에는 그 안의 느낌표도 띄우지 않는다.
       const unlocked = access.reachable(user.id);
+      const captureMonth = unlocked ? state.awaitedMonth(teamId, user.id) : null;
       return {
         accountStatus,
         isManager: welfareManager,
@@ -117,10 +117,10 @@ export function createWelfareService(deps: Deps): WelfareService {
           account: !hasAccount || accountStatus === 'blocked',
           // 오늘(KST) 처음 수집된 미확인 내역만 신규다. 날짜가 바뀌면 신규에서 빠진다.
           transactions: unlocked && transactions.hasUnacknowledged(user.id, startOfDay(clock())),
-          // 서명 기한 안의 서명 전 캡처만. 서명하거나 기한이 지나면(서명 간주) 꺼진다.
-          capture: unlocked && captures.hasUnsigned(user.id, openSignWindowStart(clock())),
+          capture: captureMonth !== null,
           members: welfareManager && !access.teamBalancesReady(teamId),
         },
+        captureMonth,
       };
     },
 
@@ -173,51 +173,38 @@ export function createWelfareService(deps: Deps): WelfareService {
     },
 
     capture(user, month) {
-      access.ready(user);
+      const { membership } = access.ready(user);
       assertMonthAllowed(clock(), month);
-      return captureDto(month, captures.find(user.id, month));
+      return captureDto(user.id, membership.teamId, month);
     },
 
     captureImage(user, month) {
-      access.ready(user);
+      const { membership } = access.ready(user);
       assertMonthAllowed(clock(), month);
-      const { record, png } = existingCapture(user.id, month);
+      const view = state.current(membership.teamId, month);
+      const { record, png } = existingCapture(user.id, month, view);
       return {
         month,
         mime: 'image/png',
         base64: png.toString('base64'),
         width: record.width,
         height: record.height,
-        ...signingOf(record),
+        strokes: (view && collections.signature(view.record, user.id)?.strokes) ?? null,
+        ...captureSigning(record, view),
       };
     },
 
-    async sign(user, month, input) {
-      access.ready(user);
+    sign(user, month, input) {
+      const { teamId } = access.ready(user).membership;
       assertMonthAllowed(clock(), month);
-      const { record, png } = existingCapture(user.id, month);
-      assertSignable(record);
-      // 이미지를 풀기 전에, 저장해 둔 크기만으로 걸러 낸다.
-      if (!isAcceptableCaptureSize(record)) {
-        throw new AppError('VALIDATION', '캡처 이미지가 너무 커서 서명할 수 없습니다.');
-      }
-      if (isSignatureTooLong(input.strokes, record)) {
-        throw new AppError('VALIDATION', '서명이 너무 깁니다. 다시 그려 주세요.');
-      }
-      const signed = await deps.renderSignature(png, input.strokes);
-      // 그리는 동안 다른 요청이 끼어들 수 있다. 같은 캡처가 아직 서명 전인지 다시 본다.
-      const current = captures.find(user.id, month);
-      if (!current) throw new AppError('WELFARE_CAPTURE_NOT_FOUND');
-      // 그리는 사이에 기한이 지났을 수도 있다.
-      assertSignable(current);
-      // 시각은 같은 밀리초에 겹칠 수 있다. 서명을 그려 넣은 바로 그 파일인지 내용으로 확인한다.
-      if (!store.read(current.filePath)?.equals(png)) {
-        throw new AppError('VALIDATION', '캡처가 새로 바뀌었습니다. 다시 열어 서명해 주세요.');
-      }
-      // 여기부터 끝까지 동기 코드라 다른 요청이 끼어들지 못한다. 파일을 바꾼 뒤에 서명했다고 적는다.
-      store.replace(current.filePath, signed);
-      captures.markSigned(user.id, month, clock());
-      return captureDto(month, captures.find(user.id, month));
+      const view = state.current(teamId, month);
+      existingCapture(user.id, month, view);
+      const status = memberOf(view, user.id)?.status;
+      if (status === 'signed') throw new AppError('WELFARE_CAPTURE_SIGNED');
+      if (!view || status === undefined) throw new AppError('WELFARE_CAPTURE_SIGN_CLOSED', NOT_REQUESTED_MESSAGE);
+      if (status === 'deemed') throw new AppError('WELFARE_CAPTURE_SIGN_CLOSED');
+      collections.sign(view.record, user.id, { strokes: input.strokes, content: null }, clock());
+      return captureDto(user.id, teamId, month);
     },
 
     alarms(user) {

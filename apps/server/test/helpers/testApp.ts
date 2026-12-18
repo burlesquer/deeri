@@ -38,10 +38,30 @@ export class FakeSender implements VerificationSender {
   }
 }
 
+/** 끝난 취합을 만들어 둔다. 엑셀은 취합이 끝난 뒤에만 받을 수 있다. userIds는 서명한 대상이다. */
+export function seedEndedCollection(
+  db: Db,
+  now: number,
+  teamId: string,
+  feature: 'asset' | 'weekly-report' | 'welfare',
+  scope = '',
+  userIds: readonly string[] = [],
+): void {
+  const id = `ended-${feature}-${scope}-${teamId}`;
+  db.prepare('INSERT INTO collections (id, team_id, feature, scope, requested_at, deadline) VALUES (?, ?, ?, ?, ?, ?)').run(
+    id,
+    teamId,
+    feature,
+    scope,
+    now - 2,
+    now - 1,
+  );
+  const add = db.prepare('INSERT INTO collection_members (collection_id, user_id, signed_at) VALUES (?, ?, ?)');
+  for (const userId of userIds) add.run(id, userId, now - 1);
+}
+
 export * from './welfareFakes.js';
 import { FakeSlack } from './welfareFakes.js';
-import { drawSignature } from '../../src/features/welfare/signature.js';
-import type { SignatureRenderer } from '../../src/features/welfare/signatureRenderer.js';
 
 export interface FakeClock {
   now: () => number;
@@ -68,6 +88,8 @@ export interface TestContext {
   capturesDir: string;
   /** 예약 작업 (브리핑, 정리) */
   welfare: Server['welfare'];
+  /** 자동 취합 요청 (복후비, 자산, 주간보고서 순) */
+  autoCollections: Server['autoCollections'];
 }
 
 /** 테스트 전용 고정 암호화 키 */
@@ -78,8 +100,6 @@ export interface TestAppOptions {
   trustProxy?: boolean;
   rateLimit?: boolean;
   start?: number;
-  /** 'worker'면 실제 작업 스레드로 그린다. 없으면 같은 스레드에서 바로 그린다. */
-  signatureRenderer?: SignatureRenderer | 'worker';
   /** 운영자의 로그인 아이디. 없으면 운영자가 없다. */
   operatorLoginId?: string;
 }
@@ -93,7 +113,7 @@ export async function createTestApp(
   const clock = createFakeClock(options.start);
   const slack = new FakeSlack();
   const capturesDir = mkdtempSync(join(tmpdir(), 'deeri-test-captures-'));
-  const { app, welfare } = await buildServer({
+  const { app, welfare, autoCollections } = await buildServer({
     db,
     sender,
     clock: clock.now,
@@ -106,14 +126,10 @@ export async function createTestApp(
       secretKey: TEST_WELFARE_KEY,
       slackVerifier: slack,
       slackSenderFor: (token) => slack.senderFor(token),
-      // 서명은 보통 같은 스레드에서 바로 그린다. 실제 작업 스레드는 따로 켠 테스트만 쓴다.
-      ...(options.signatureRenderer === 'worker'
-        ? {}
-        : { signatureRenderer: options.signatureRenderer ?? (async (png, strokes) => drawSignature(png, strokes)) }),
     },
   });
   app.addHook('onClose', async () => rmSync(capturesDir, { recursive: true, force: true }));
-  return { app, db, sender, clock, slack, capturesDir, welfare };
+  return { app, db, sender, clock, slack, capturesDir, welfare, autoCollections };
 }
 
 export interface CallResult<T> {
@@ -241,7 +257,7 @@ export async function signupAndJoin(
 
 /**
  * 어떤 경로를 거쳐도 지켜져야 하는 것:
- * 팀에는 그 팀의 멤버인 관리자·복후비 관리자·자산 관리자·주차 관리자가 정확히 한 명씩 있고, 개인 자산과 주차 신청은 그 팀에 있는 사람 것뿐이고, 없는 팀을 가리키는 사용자·요청이 없고,
+ * 팀에는 그 팀의 멤버인 관리자·복후비 관리자·자산 관리자·주차 관리자·주간보고서 관리자가 정확히 한 명씩 있고, 개인 자산과 주차 신청은 그 팀에 있는 사람 것뿐이고, 없는 팀을 가리키는 사용자·요청이 없고,
  * 팀이 있는 사용자는 대기 요청이 없다.
  */
 export function teamInvariantViolations(db: Db): string[] {
@@ -255,12 +271,9 @@ export function teamInvariantViolations(db: Db): string[] {
        WHERE m.id IS NULL OR m.team_id IS NOT t.id`,
     ],
     [
-      'personal asset or submission of someone who is not in that team',
-      `SELECT a.owner_user_id FROM (
-         SELECT owner_user_id, team_id FROM asset_items WHERE owner_user_id IS NOT NULL
-         UNION ALL SELECT user_id, team_id FROM asset_submissions
-       ) a LEFT JOIN users u ON u.id = a.owner_user_id
-       WHERE u.id IS NULL OR u.team_id IS NOT a.team_id`,
+      'personal asset of someone who is not in that team',
+      `SELECT a.owner_user_id FROM asset_items a LEFT JOIN users u ON u.id = a.owner_user_id
+       WHERE a.owner_user_id IS NOT NULL AND (u.id IS NULL OR u.team_id IS NOT a.team_id)`,
     ],
   ];
   // 주차가 생기기 전 버전에 멈춰 둔 DB에서는 주차 쪽 검사를 건너뛴다.
@@ -277,6 +290,16 @@ export function teamInvariantViolations(db: Db): string[] {
        LEFT JOIN users r ON r.id = p.requester_user_id
        LEFT JOIN users d ON d.id = p.decided_by_user_id
        WHERE r.team_id IS NOT p.team_id OR (p.decided_by_user_id IS NOT NULL AND d.team_id IS NOT p.team_id)`,
+    ],
+  ];
+  // 주간보고서 관리자가 생기기 전 버전에 멈춰 둔 DB에서는 건너뛴다.
+  const hasWeeklyReport =
+    rows(`SELECT 1 FROM pragma_table_info('teams') WHERE name = 'weekly_report_manager_user_id'`).length > 0;
+  const weeklyReportProblems: [string, string][] = [
+    [
+      'team whose weekly report manager is not one of its members',
+      `SELECT t.id FROM teams t LEFT JOIN users m ON m.id = t.weekly_report_manager_user_id
+       WHERE m.id IS NULL OR m.team_id IS NOT t.id`,
     ],
   ];
   const problems: [string, string][] = [
@@ -308,6 +331,7 @@ export function teamInvariantViolations(db: Db): string[] {
     ],
     ...(hasAssets ? assetProblems : []),
     ...(hasParking ? parkingProblems : []),
+    ...(hasWeeklyReport ? weeklyReportProblems : []),
     ['foreign key violation', 'PRAGMA foreign_key_check'],
   ];
   return problems.filter(([, sql]) => rows(sql).length > 0).map(([label]) => label);

@@ -18,7 +18,12 @@ export interface ClearCounts {
 }
 
 /** 팀 관리자와 별개로 한 사람을 가리키는 역할 컬럼 */
-const MANAGER_COLUMNS = ['welfare_manager_user_id', 'asset_manager_user_id', 'parking_manager_user_id'] as const;
+const MANAGER_COLUMNS = [
+  'welfare_manager_user_id',
+  'asset_manager_user_id',
+  'parking_manager_user_id',
+  'weekly_report_manager_user_id',
+] as const;
 const SEED_USER_IDS = `SELECT id FROM users WHERE ${SEED_USER_SQL}`;
 const count = (db: Db, sql: string, ...params: string[]): number =>
   Number(db.prepare(sql).get(...params)?.['n'] ?? 0);
@@ -34,7 +39,7 @@ function releaseTeam(db: Db, teamId: string, teamName: string, counts: ClearCoun
     .get(teamId);
   if (heir) {
     db.prepare('UPDATE teams SET admin_user_id = ? WHERE id = ?').run(String(heir['id']), teamId);
-    // 복후비·자산·주차 관리자도 시드 계정이었다면 함께 넘긴다. (지워질 계정을 가리키면 외래 키에 걸린다.)
+    // 복후비·자산·주차·주간보고서 관리자도 시드 계정이었다면 함께 넘긴다. (지워질 계정을 가리키면 외래 키에 걸린다.)
     for (const column of MANAGER_COLUMNS) {
       db.prepare(
         `UPDATE teams SET ${column} = ? WHERE id = ? AND ${column} IN (${SEED_USER_IDS})`,
@@ -72,7 +77,7 @@ export function clearSeed(db: Db): ClearCounts {
       .all();
     for (const team of seedTeams) releaseTeam(db, String(team['id']), String(team['name']), counts);
 
-    // 실제 팀의 복후비·자산·주차 관리자가 시드 계정이면 그 팀의 관리자에게 돌려준다.
+    // 실제 팀의 복후비·자산·주차·주간보고서 관리자가 시드 계정이면 그 팀의 관리자에게 돌려준다.
     for (const column of MANAGER_COLUMNS) {
       db.prepare(
         `UPDATE teams SET ${column} = admin_user_id WHERE ${column} IN (${SEED_USER_IDS})`,

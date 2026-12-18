@@ -24,8 +24,8 @@ export interface TeamSlackRepository {
   setLastError(teamId: string, tokenEnc: string, error: string | null): void;
 }
 
-/** 기능마다 토큰을 따로 저장한다(같은 모양의 표). 복후비 토큰과 자산 토큰은 서로의 행을 읽지 않는다. */
-export type TeamSlackTable = 'welfare_team_slack' | 'asset_team_slack';
+/** 기능마다 토큰을 따로 저장한다(같은 모양의 표). 복후비·자산·주간보고서 토큰은 서로의 행을 읽지 않는다. */
+export type TeamSlackTable = 'welfare_team_slack' | 'asset_team_slack' | 'weekly_report_team_slack';
 
 export function createTeamSlackRepository(
   db: Db,

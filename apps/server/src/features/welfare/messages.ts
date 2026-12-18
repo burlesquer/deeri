@@ -1,4 +1,6 @@
 import type { WelfareSummaryDto } from '@deeri/shared';
+import { deadlineText } from '../assets/messages.js';
+import { createCollectionMessages, type CollectionMessages } from '../collections/messages.js';
 import { dotted, monthNumberOf, yearOf } from './dates.js';
 
 /** 슬랙 DM 문구. 예전 복리후생비 봇이 보내던 형식을 그대로 따른다. */
@@ -63,9 +65,37 @@ export function briefingMessage(nickname: string, summary: WelfareSummaryDto): s
   ].join('\n');
 }
 
-/** 지난달 최종 캡처가 준비됐을 때 */
+const SIGN_GUIDE = 'Deeri 앱 > 복리후생비 > 사용내역 > 캡처에서 확인하고 서명해 주세요.';
+const CAPTURE_GUIDE = 'PC에서 Deeri를 켜 두고, 재인증이 필요하면 복리후생비 > 계정에서 인증해 주세요.';
+
+/** 취합 요청 전에 지난달 최종 캡처가 준비됐을 때 */
 export function captureMessage(month: string): string {
-  return `📸 ${yearOf(month)}년 ${monthNumberOf(month)}월 법인카드 이용내역 최종 캡처가 준비됐습니다. Deeri 앱 > 복리후생비 > 사용내역 > 캡처에서 확인하고 서명해 주세요.`;
+  return `📸 ${yearOf(month)}년 ${monthNumberOf(month)}월 법인카드 이용내역 최종 캡처가 준비됐습니다. 복후비 관리자가 취합을 요청하면 서명할 수 있습니다.`;
+}
+
+/** 취합 요청을 받고도 캡처가 없던 사람의 캡처가 만들어졌을 때 */
+export function captureToSignMessage(month: string, deadline: number): string {
+  return [
+    `📸 복리후생비 ${monthNumberOf(month)}월 캡처가 만들어졌습니다.`,
+    SIGN_GUIDE,
+    `서명 기한: ${deadlineText(deadline)}까지 (지나면 자동 서명)`,
+  ].join('\n');
+}
+
+/** 그 달 취합의 문구. 캡처가 없는 사람에게는 서명하라는 말 대신 캡처를 만드는 방법을 알린다. */
+export function welfareCollectionMessages(month: string, hasCapture: boolean): CollectionMessages {
+  const name = `복리후생비 ${monthNumberOf(month)}월`;
+  if (hasCapture) return createCollectionMessages({ name, guide: SIGN_GUIDE });
+  // 캡처가 없는 사람은 기한이 지나도 자동 서명되지 않는다.
+  const asking = (title: string, guide: string, deadline: number): string =>
+    [title, guide, `서명 기한: ${deadlineText(deadline)}까지`].join('\n');
+  const missing = `지금은 캡처가 없습니다. ${CAPTURE_GUIDE}`;
+  return {
+    ...createCollectionMessages({ name, guide: missing }),
+    requested: (deadline) => asking(`${name} 취합 요청이 왔는데, 아직 캡처가 없습니다.`, CAPTURE_GUIDE, deadline),
+    deadlineChanged: (deadline) => asking(`${name} 서명 기한이 바뀌었습니다.`, missing, deadline),
+    askedAgain: (deadline) => asking(`${name} 취합을 다시 요청했습니다.`, missing, deadline),
+  };
 }
 
 /** 로그인 실패가 쌓여 계정이 잠겼을 때 한 번 보낸다. */

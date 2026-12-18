@@ -3,7 +3,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 import type {
+  CollectionLedgerDto,
+  CollectionDetailDto,
+  AssetTeamDto,
+  CollectionListDto,
   SessionResult,
+  WeeklyReportMineDto,
+  WeeklyReportTeamDto,
+  WelfareAdminMembersDto,
   WelfareCaptureDto,
   WelfareCaptureImageDto,
   WelfareCollectStatusDto,
@@ -14,21 +21,24 @@ import type {
 } from '@deeri/shared';
 import { PNG } from 'pngjs';
 import { createCardVault } from '../src/features/welfare/cardVault.js';
+import { addDays } from '../src/features/weekly-report/week.js';
 import { startOfDay } from '../src/features/welfare/dates.js';
 import { createSecretBox } from '../src/features/welfare/secretBox.js';
 import { hashPassword } from '../src/lib/crypto.js';
-import { loadClockOffset, offsetClock, saveClockOffset, scenarioStart } from '../scripts/mock/clock.js';
+import { FRESH_ACCOUNTS, seededAccounts } from '../scripts/mock/fresh.js';
 import { legacySource, MOCK_DATABASE_PATH, mockConfig, MockRefusedError } from '../scripts/mock/env.js';
 import { latestLegacyMonth, readLegacy, type LegacyPerson } from '../scripts/mock/legacy.js';
 import { MOCK_ACCOUNTS, MOCK_PASSWORD } from '../scripts/mock/plan.js';
 import { accountsReport, readyReport, seedReport } from '../scripts/mock/report.js';
 import { isEmptyDatabase, makeLedgerReady, seedMock, type MockSeedCounts } from '../scripts/mock/seed.js';
+import { seedCollections } from '../scripts/mock/seedCollections.js';
 import { statementPng } from '../scripts/mock/statementPng.js';
 import {
   call,
   createTestApp,
   dataOf,
   errorCodeOf,
+  readWorkbook,
   solidPng,
   teamInvariantViolations,
   TEST_WELFARE_KEY,
@@ -36,10 +46,7 @@ import {
 } from './helpers/testApp.js';
 import { HOUR, kst } from './helpers/welfare.js';
 
-/**
- * 목업 시계가 시작하는 때(그 달 2일 10:00 KST): 이번 달 2026-06, 지난달 2026-05, 지지난달 2026-04.
- * 5월 캡처가 없는 사람이 장부를 막는 기한(6월 3일 12:00)이 아직 지나지 않았다.
- */
+/** 목업을 채우는 때: 이번 달 2026-06, 지난달 2026-05, 지지난달 2026-04 */
 const MID_MONTH = kst(2026, 6, 2, 10, 0);
 const STROKES = { strokes: [[{ x: 0.2, y: 0.5 }, { x: 0.8, y: 0.5 }]] };
 
@@ -60,18 +67,23 @@ interface SeedSetup {
   start?: number;
   legacy?: LegacyPerson[];
   useLegacyCaptures?: boolean;
+  /** npm run mock:fresh: 취합을 하나도 요청하지 않은 상태 */
+  fresh?: boolean;
 }
 
-async function seeded({ start = MID_MONTH, legacy = [], useLegacyCaptures = true }: SeedSetup = {}): Promise<MockSeedCounts> {
+async function seeded({ start = MID_MONTH, legacy = [], useLegacyCaptures = true, fresh = false }: SeedSetup = {}): Promise<MockSeedCounts> {
   ctx = await createTestApp({ start });
-  return seedMock(ctx.db, {
+  const counts = seedMock(ctx.db, {
     now: ctx.clock.now(),
     passwordHash,
     capturesDir: ctx.capturesDir,
     sealCard: createCardVault(createSecretBox(TEST_WELFARE_KEY)).seal,
     legacy,
     useLegacyCaptures,
+    ...(fresh && { accounts: FRESH_ACCOUNTS, withCollections: false }),
   });
+  if (!fresh) await seedCollections(ctx.db, ctx.clock.now(), TEST_WELFARE_KEY);
+  return counts;
 }
 
 const login = async (loginId: string): Promise<string> =>
@@ -88,10 +100,10 @@ describe('mock seed: scenario states', () => {
     const counts = await seeded();
 
     expect(isEmptyDatabase(ctx.db)).toBe(false);
-    expect(counts).toMatchObject({ users: 8, legacyPeople: 0, legacyTransactions: 0, legacyCaptures: 0 });
+    expect(counts).toMatchObject({ users: 11, legacyPeople: 0, legacyTransactions: 0, legacyCaptures: 0 });
     expect(count('SELECT COUNT(*) AS n FROM teams')).toBe(1);
     expect(count('SELECT COUNT(*) AS n FROM team_join_requests')).toBe(1);
-    expect(count('SELECT COUNT(*) AS n FROM users WHERE team_id IS NOT NULL')).toBe(7);
+    expect(count('SELECT COUNT(*) AS n FROM users WHERE team_id IS NOT NULL')).toBe(10);
     expect(count(`SELECT COUNT(*) AS n FROM users WHERE name IS NULL OR name = ''`)).toBe(0);
     expect(ctx.db.prepare('SELECT department, name FROM teams').get()).toMatchObject({ department: '제품본부', name: '목업팀' });
   });
@@ -113,11 +125,14 @@ describe('mock seed: scenario states', () => {
     expect(status.members.map((m) => [m.nickname, m.accountStatus, m.lastMonthCapture, m.lastError?.reason ?? null])).toEqual([
       ['목업관리', 'verified', 'unsigned', null],
       ['서명완료', 'verified', 'signed', null],
-      ['서명간주', 'verified', 'deemed', null],
+      ['서명전', 'verified', 'unsigned', null],
       ['캡처없음', 'verified', 'none', 'SITE_ERROR'],
       ['잔액미기입', 'verified', 'none', null],
       ['재인증필요', 'blocked', 'signed', 'LOGIN_FAILED'],
       ['미인증', 'none', 'none', null],
+      ['다시서명', 'verified', 'unsigned', null],
+      ['연차중', 'verified', 'unsigned', null],
+      ['새로온', 'verified', 'none', null],
     ]);
     expect(dataOf(await call<{ credit: number }>(ctx, 'GET', '/welfare/admin/credit', { token: admin }))).toEqual({
       monthlyCredit: 300_000,
@@ -158,7 +173,7 @@ describe('mock seed: scenario states', () => {
     expect(result.items.length).toBeGreaterThanOrEqual(24);
     expect(overview.badges).toMatchObject({ transactions: true, capture: true });
     expect(status.members.map((m) => m.lastMonthCapture)).toEqual([
-      'unsigned', 'signed', 'deemed', 'none', 'none', 'signed', 'none',
+      'unsigned', 'signed', 'unsigned', 'none', 'none', 'signed', 'none', 'unsigned', 'unsigned', 'none',
     ]);
   });
 
@@ -169,24 +184,31 @@ describe('mock seed: scenario states', () => {
     expect((await get<WelfareCaptureDto>(signedMember, '/welfare/captures?month=2026-05')).capture).toMatchObject({
       status: 'signed',
     });
-    // 지지난달 캡처가 기한 뒤에 늦게 도착했다: 서명할 수 있고 느낌표가 뜬다.
+    // 지지난달은 서명하지 않은 채 기한이 지났다.
     expect((await get<WelfareCaptureDto>(signedMember, '/welfare/captures?month=2026-04')).capture).toMatchObject({
-      status: 'unsigned',
-    });
-    expect((await get<WelfareOverviewDto>(signedMember, '/welfare/overview')).badges).toMatchObject({
-      transactions: false,
-      capture: true,
-    });
-
-    const deemed = await login('mock_member2');
-    expect((await get<WelfareCaptureDto>(deemed, '/welfare/captures?month=2026-05')).capture).toMatchObject({
       status: 'deemed',
       signedAt: null,
     });
-    expect((await get<WelfareOverviewDto>(deemed, '/welfare/overview')).badges.capture).toBe(false);
     expect(
-      errorCodeOf(await call(ctx, 'POST', '/welfare/captures/sign?month=2026-05', { token: deemed, body: STROKES })),
+      errorCodeOf(await call(ctx, 'POST', '/welfare/captures/sign?month=2026-04', { token: signedMember, body: STROKES })),
     ).toBe('WELFARE_CAPTURE_SIGN_CLOSED');
+    expect((await get<WelfareOverviewDto>(signedMember, '/welfare/overview')).badges).toMatchObject({
+      transactions: false,
+      capture: false,
+    });
+
+    const unsigned = await login('mock_member2');
+    expect(await get<WelfareOverviewDto>(unsigned, '/welfare/overview')).toMatchObject({
+      badges: { capture: true },
+      captureMonth: '2026-05',
+    });
+    dataOf(await call(ctx, 'POST', '/welfare/captures/sign?month=2026-05', { token: unsigned, body: STROKES }));
+
+    const noCapture = await login('mock_member3');
+    expect(await get<WelfareCaptureDto>(noCapture, '/welfare/captures?month=2026-05')).toMatchObject({
+      capture: null,
+      collection: null,
+    });
 
     const noBalance = await login('mock_member4');
     expect(await get<WelfareOverviewDto>(noBalance, '/welfare/overview')).toMatchObject({
@@ -251,25 +273,32 @@ describe('mock seed: captures and the ledger gate', () => {
     expect(new Set(decoded.data.subarray(0, decoded.width * 4 * 200)).size).toBeGreaterThan(3);
   });
 
-  test('last month is held up by mock_member3 (no capture, deadline not reached) and mock_admin (unsigned); excluded and unverified members are not counted', async () => {
+  test('last month is being collected: whoever has no capture is left out, one was asked to sign again', async () => {
     await seeded();
     const admin = await login('mock_admin');
 
     const status = await ledgerStatus(admin);
 
-    expect(status).toMatchObject({ ready: false, missingDeadline: new Date(kst(2026, 6, 3, 12, 0)).toISOString() });
+    expect(status).toMatchObject({
+      ready: false,
+      activeMonth: '2026-05',
+      collection: { state: 'active', total: 6, signed: 2, deadline: new Date(kst(2026, 6, 4, 3, 0)).toISOString() },
+    });
     expect(status.members.map((m) => [m.nickname, m.capture, m.blocking])).toEqual([
       ['목업관리', 'unsigned', true],
       ['서명완료', 'signed', false],
-      ['서명간주', 'deemed', false],
-      ['캡처없음', 'none', true],
+      ['서명전', 'unsigned', true],
+      ['캡처없음', 'none', false],
       ['재인증필요', 'signed', false],
+      ['다시서명', 'unsigned', true],
+      ['연차중', 'unsigned', true],
     ]);
-    expect(status.excludedNicknames).toEqual(['잔액미기입']);
+    expect(status.members.filter((m) => m.askedAgain).map((m) => m.nickname)).toEqual(['다시서명']);
+    expect(status.excludedNicknames).toEqual(['잔액미기입', '새로온']);
     expect(errorCodeOf(await ledger(admin))).toBe('WELFARE_LEDGER_NOT_READY');
   });
 
-  test('the month before last is past its missing-capture deadline: a missing and a late capture do not block it', async () => {
+  test('the month before last is past its deadline: a missing capture and a missing signature do not block it', async () => {
     await seeded();
     const admin = await login('mock_admin');
 
@@ -277,10 +306,11 @@ describe('mock seed: captures and the ledger gate', () => {
     expect(status.ready).toBe(true);
     expect(status.members.map((m) => [m.nickname, m.capture, m.blocking])).toEqual([
       ['목업관리', 'signed', false],
-      ['서명완료', 'unsigned', false],
-      ['서명간주', 'signed', false],
+      ['서명완료', 'deemed', false],
+      ['서명전', 'signed', false],
       ['캡처없음', 'none', false],
       ['재인증필요', 'signed', false],
+      ['연차중', 'deemed', false],
     ]);
     const res = await ledger(admin, '2026-04');
 
@@ -288,32 +318,57 @@ describe('mock seed: captures and the ledger gate', () => {
     expect(dataOf(res)).toMatchObject({
       fileName: '2026년_4월_제품본부_목업팀_복리후생비.xlsx',
       includedCount: 5,
-      excludedNicknames: ['잔액미기입'],
+      excludedNicknames: ['잔액미기입', '다시서명', '새로온'],
     });
   });
 
-  test('mock:ready leaves only mock_admin\'s signature missing; after signing the ledger downloads', async () => {
+  test('a balance corrected later leaves the earlier ledger alone, and one is negative', async () => {
+    await seeded();
+    const admin = await login('mock_admin');
+    // 지난달 취합의 기한을 넘긴다: 장부는 취합이 끝난 뒤에 받는다.
+    ctx.clock.advance(100 * HOUR);
+    const balancesIn = async (month: string) => {
+      const workbook = await readWorkbook(Buffer.from(dataOf(await ledger(admin, month)).base64, 'base64'));
+      const sheet = workbook.worksheets[0];
+      const rows = Array.from({ length: 7 }, (_unused, index) => sheet?.getRow(8 + index));
+      return new Map(rows.map((row) => [row?.getCell('F').value, row?.getCell('H').value]));
+    };
+    const usedIn = (loginId: string, month: string) =>
+      count(
+        `SELECT SUM(t.amount) AS n FROM welfare_transactions t JOIN users u ON u.id = t.user_id
+         WHERE u.login_id_lower = ? AND substr(t.date, 1, 7) = ?`,
+        loginId,
+        month,
+      );
+
+    const [april, may] = [await balancesIn('2026-04'), await balancesIn('2026-05')];
+    expect([april.get('유서전'), april.get('연부재')]).toEqual([87_500, 55_000]);
+    expect([may.get('유서전'), may.get('연부재'), may.get('고다시')]).toEqual([
+      87_500 + 300_000 - usedIn('mock_member2', '2026-04'),
+      -20_000,
+      31_000,
+    ]);
+    const { members } = await get<WelfareAdminMembersDto>(admin, '/welfare/admin/members');
+    const now = new Map(members.map(({ nickname, prevBalance }) => [nickname, prevBalance]));
+    expect([now.get('서명전'), now.get('새로온'), now.get('잔액미기입')]).toEqual([40_000, 25_000, null]);
+  });
+
+  test('mock:ready leaves only mock_admin\'s signature missing; after signing the collection is over', async () => {
     await seeded();
     const admin = await login('mock_admin');
 
     const result = makeLedgerReady(ctx.db, { now: ctx.clock.now(), capturesDir: ctx.capturesDir });
 
-    expect(result).toEqual({ blocker: 'created', adminReissued: true, month: '2026-05' });
+    expect(result).toEqual({ signed: 3, adminWaiting: true, month: '2026-05' });
     const waiting = await ledgerStatus(admin);
-    expect(waiting.ready).toBe(false);
-    expect(waiting.members.filter((m) => m.capture !== 'signed' && m.capture !== 'deemed').map((m) => m.nickname)).toEqual([
-      '목업관리',
-    ]);
-    expect(errorCodeOf(await ledger(admin))).toBe('WELFARE_LEDGER_NOT_READY');
-
+    expect(waiting.members.filter((m) => m.signStatus === 'pending').map((m) => m.nickname)).toEqual(['목업관리']);
     dataOf(await call(ctx, 'POST', '/welfare/captures/sign?month=2026-05', { token: admin, body: STROKES }));
 
-    expect(await ledgerStatus(admin)).toMatchObject({ ready: true });
-    expect(dataOf(await ledger(admin))).toMatchObject({ includedCount: 5 });
+    expect(await ledgerStatus(admin)).toMatchObject({ collection: { state: 'ended', signed: 6 } });
     expect((await get<WelfareOverviewDto>(admin, '/welfare/overview')).badges.capture).toBe(false);
   });
 
-  test('mock:ready can be repeated and re-opens the admin capture after its window passed', async () => {
+  test('mock:ready can be repeated and asks again once the deadline has passed', async () => {
     await seeded();
     const admin = await login('mock_admin');
     makeLedgerReady(ctx.db, { now: ctx.clock.now(), capturesDir: ctx.capturesDir });
@@ -322,13 +377,132 @@ describe('mock seed: captures and the ledger gate', () => {
 
     const again = makeLedgerReady(ctx.db, { now: ctx.clock.now(), capturesDir: ctx.capturesDir });
 
-    expect(again).toMatchObject({ blocker: 'aged', adminReissued: true });
+    expect(again).toMatchObject({ adminWaiting: true });
     expect((await get<WelfareCaptureDto>(admin, '/welfare/captures?month=2026-05')).capture).toMatchObject({ status: 'unsigned' });
 
     dataOf(await call(ctx, 'POST', '/welfare/captures/sign?month=2026-05', { token: admin, body: STROKES }));
     expect(makeLedgerReady(ctx.db, { now: ctx.clock.now(), capturesDir: ctx.capturesDir })).toMatchObject({
-      adminReissued: false,
+      signed: 0,
+      adminWaiting: false,
     });
+  });
+});
+
+describe('mock seed: assets and weekly reports', () => {
+  const asset = (token: string) => get<AssetTeamDto>(token, '/assets/admin/team');
+  const weekly = (token: string, week?: string) =>
+    get<WeeklyReportTeamDto>(token, `/weekly-report/admin/team${week ? `?week=${week}` : ''}`);
+  const statesOf = async (token: string, feature: string) =>
+    (await get<CollectionListDto>(token, `/${feature}/admin/collections`)).collections.map(({ scope, state, total, signed }) => [
+      scope,
+      state,
+      `${signed}/${total}`,
+    ]);
+
+  test('the last asset collection is past its deadline: two missed it, one changed the list after signing', async () => {
+    await seeded();
+    const admin = await login('mock_admin');
+
+    expect(await statesOf(admin, 'assets')).toEqual([
+      ['', 'ended', '7/9'],
+      ['', 'recalled', '0/9'],
+      ['', 'ended', '9/9'],
+    ]);
+    const { members } = await asset(admin);
+    expect(members.filter((m) => m.status === 'deemed').map((m) => m.nickname)).toEqual(['서명전', '연차중']);
+    expect(members.filter((m) => m.listChanged).map((m) => m.nickname)).toEqual(['서명완료']);
+    expect(members.filter((m) => m.status === null).map((m) => m.nickname)).toEqual(['새로온']);
+  });
+
+  test.each([
+    ['in the middle of a week', kst(2026, 6, 17, 15), '2026-06-15'],
+    ['on a Friday evening', kst(2026, 6, 19, 20), '2026-06-15'],
+    ['on a Sunday', kst(2026, 6, 21, 12), '2026-06-15'],
+    ['on a Monday just after midnight', kst(2026, 6, 22, 0, 10), '2026-06-22'],
+  ])("this week's and last week's reports are both open when the seed runs %s", async (_label, start, thisWeek) => {
+    await seeded({ start });
+    const admin = await login('mock_admin');
+    const [lastWeek, twoWeeksAgo, threeWeeksAgo] = [7, 14, 21].map((days) => addDays(thisWeek, -days));
+
+    const states = await statesOf(admin, 'weekly-report');
+    // 한 번에 한 주만 취합한다: 진행 중인 것은 이번 주뿐이다.
+    expect(states).toHaveLength(5);
+    expect(states).toEqual(expect.arrayContaining([
+      [thisWeek, 'active', '2/9'],
+      [thisWeek, 'recalled', '0/9'],
+      [lastWeek, 'ended', '4/9'],
+      [twoWeeksAgo, 'ended', '6/9'],
+      [threeWeeksAgo, 'ended', '8/9'],
+    ]));
+    const now = await weekly(admin);
+    expect(now.members.filter((m) => m.askedAgain).map((m) => m.nickname)).toEqual(['다시서명']);
+    expect(now).toMatchObject({ detailReady: false, finalReady: false });
+    expect(await weekly(admin, threeWeeksAgo)).toMatchObject({ finalReady: true });
+    const mine = await get<WeeklyReportMineDto>(admin, '/weekly-report/mine');
+    expect(mine).toMatchObject({ status: 'pending', awaitedWeek: thisWeek });
+    expect(now.activeWeek).toBe(thisWeek);
+    // 이번 주에는 넘겨 봐야 하는 양이 있다: 목록은 한 쪽(6줄)보다 길고, 한 업무는 글이 한 쪽보다 길다.
+    const lineCounts = mine.entries.map((entry) => entry.now.split('\n').length);
+    expect(mine.entries.length).toBeGreaterThan(6);
+    expect(Math.max(...lineCounts)).toBeGreaterThanOrEqual(30);
+    // 정리 화면에서도 넘겨 보도록, 같은 프로젝트에 다른 사람의 긴 글이 하나 더 있다.
+    const longProjects = async (token: string) =>
+      (await get<WeeklyReportMineDto>(token, '/weekly-report/mine')).entries
+        .filter((entry) => entry.now.split('\n').length >= 30)
+        .map((entry) => entry.projectName);
+    expect(await longProjects(admin)).toEqual(['출입 관리']);
+    expect(await longProjects(await login('mock_member2'))).toEqual(['출입 관리']);
+    expect((await get<WeeklyReportMineDto>(admin, `/weekly-report/mine?week=${lastWeek}`)).entries).toHaveLength(2);
+  });
+});
+
+describe('mock:fresh: nothing has been requested yet', () => {
+  const request = <T>(token: string, url: string, body: object = {}) =>
+    call<T>(ctx, 'POST', url, { token, body: { deadline: new Date(ctx.clock.now() + 24 * HOUR).toISOString(), ...body } });
+
+  test('there is no collection, no asset and no report; only welfare has its captures', async () => {
+    await seeded({ fresh: true });
+    const admin = await login('mock_admin');
+
+    for (const table of ['collections', 'asset_items', 'weekly_report_entries']) {
+      expect(count(`SELECT COUNT(*) AS n FROM ${table}`)).toBe(0);
+    }
+    const status = await get<WelfareLedgerStatusDto>(admin, '/welfare/admin/ledger/status?month=2026-05');
+    expect(status.collection).toBeNull();
+    expect(status.members.map((m) => [m.nickname, m.hasCapture])).toEqual([
+      ['목업관리', true],
+      ['도토리', true],
+      ['밤톨', true],
+      ['캡처없음', false],
+      ['재인증필요', true],
+      ['호두', true],
+      ['은행', true],
+    ]);
+    expect(status.excludedNicknames).toEqual(['잔액미기입', '잣송이']);
+  });
+
+  test('each feature can ask for its first collection, and the welfare one can be signed', async () => {
+    await seeded({ fresh: true });
+    const admin = await login('mock_admin');
+
+    const welfare = dataOf(await request<WelfareLedgerStatusDto>(admin, '/welfare/admin/collections', { month: '2026-05' }));
+    expect(welfare.collection).toMatchObject({ state: 'active', total: 6, signed: 0 });
+    const assets = dataOf(await request<AssetTeamDto>(admin, '/assets/admin/collections'));
+    expect(assets.collection).toMatchObject({ state: 'active', total: 10, signed: 0 });
+    const weekly = dataOf(await request<WeeklyReportTeamDto>(admin, '/weekly-report/admin/collections'));
+    expect(weekly.week.collection).toMatchObject({ state: 'active', total: 10, signed: 0 });
+
+    const member = await login('mock_member1');
+    dataOf(await call(ctx, 'POST', '/welfare/captures/sign?month=2026-05', { token: member, body: STROKES }));
+  });
+
+  test('the server recognises which accounts it was filled with', async () => {
+    await seeded({ fresh: true });
+    expect(seededAccounts(ctx.db)).toBe(FRESH_ACCOUNTS);
+    expect(accountsReport(FRESH_ACCOUNTS)).toContain('도토리');
+    await ctx.app.close();
+    await seeded();
+    expect(seededAccounts(ctx.db)).toBe(MOCK_ACCOUNTS);
   });
 });
 
@@ -414,7 +588,7 @@ describe('mock seed: data taken from a legacy project folder', () => {
     expect(result.items.length).toBeGreaterThanOrEqual(24);
     const status = await get<WelfareCollectStatusDto>(admin, '/welfare/admin/collect-status');
     expect(status.members.map((m) => m.lastMonthCapture)).toEqual([
-      'unsigned', 'signed', 'deemed', 'none', 'none', 'signed', 'none',
+      'unsigned', 'signed', 'unsigned', 'none', 'none', 'signed', 'none', 'unsigned', 'unsigned', 'none',
     ]);
     // 관리자의 지난달 캡처는 예전 그림(640x700) 그대로다.
     expect(await get<WelfareCaptureImageDto>(admin, '/welfare/captures/image?month=2026-05')).toMatchObject({
@@ -437,7 +611,7 @@ describe('mock seed: data taken from a legacy project folder', () => {
     for (const leaked of ['LEGACY-PERSON', '55555555', '1234567890', 'LEGACY-ADDRESS', 'LEGACY-TEL', 'LEGACY-SECRET']) {
       expect(dump.includes(leaked)).toBe(false);
     }
-    expect(count(`SELECT COUNT(*) AS n FROM welfare_accounts WHERE card_suffix NOT GLOB '100[1-6]'`)).toBe(0);
+    expect(count(`SELECT COUNT(*) AS n FROM welfare_accounts WHERE card_suffix NOT GLOB '100[1-9]'`)).toBe(0);
   });
 
   test('legacy capture images can be left out', async () => {
@@ -488,39 +662,35 @@ describe('mock environment', () => {
     expect(legacySource({ MOCK_LEGACY_DIR: 'off', MOCK_LEGACY_CAPTURES: '0' }, root)).toEqual({ dir: null, useCaptures: false });
   });
 
+  test('past collections carry an excel the server can read', async () => {
+    await seeded();
+    const admin = await login('mock_admin');
+
+    for (const feature of ['assets', 'weekly-report']) {
+      const root = `/${feature}/admin/collections`;
+      const { collections } = await get<CollectionListDto>(admin, root);
+      const ended = collections.filter(({ state }) => state === 'ended');
+      const details = await Promise.all(ended.map(({ id }) => get<CollectionDetailDto>(admin, `${root}/${id}`)));
+      const saved = details.filter(({ ledgers }) => ledgers.includes('main'));
+      expect([feature, saved.length]).toEqual([feature, ended.length]);
+      expect(saved.length).toBeGreaterThan(0);
+      for (const { collection } of saved) {
+        expect((await get<CollectionLedgerDto>(admin, `${root}/${collection.id}/ledger/main`)).base64).not.toBe('');
+      }
+    }
+  });
+
   test('reports list every account with the shared password and only counts for legacy data', async () => {
     const counts = await seeded();
 
-    const accounts = accountsReport(MID_MONTH);
-    expect(accounts).toContain('2026-06-02 10:00 KST');
+    const accounts = accountsReport();
     expect(accounts).toContain(MOCK_PASSWORD);
     for (const account of MOCK_ACCOUNTS) expect(accounts).toContain(account.loginId);
     expect(seedReport('db', counts)).toContain('synthetic data only');
     expect(seedReport('db', { ...counts, legacyPeople: 3, legacyTransactions: 212, legacyCaptures: 4 })).toContain(
       'imported 212 transactions and 4 capture images for 3 members',
     );
-    expect(readyReport({ blocker: 'created', adminReissued: true, month: '2026-05' })).toContain('2026-05');
-  });
-
-  test('the mock clock starts on the 2nd of the current month at 10:00 KST and keeps its offset across restarts', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'deeri-mock-clock-'));
-    tempDirs.push(dir);
-    for (const realNow of [kst(2026, 12, 9, 15, 30), kst(2026, 12, 1, 0, 0), kst(2026, 12, 31, 23, 59)]) {
-      expect(scenarioStart(realNow)).toBe(kst(2026, 12, 2, 10, 0));
-    }
-    expect(scenarioStart(kst(2027, 1, 20, 9, 0))).toBe(kst(2027, 1, 2, 10, 0));
-
-    expect(loadClockOffset(dir)).toBe(0);
-    saveClockOffset(join(dir, 'nested'), -604_800_000.4);
-    expect(loadClockOffset(join(dir, 'nested'))).toBe(-604_800_000);
-    writeFileSync(join(dir, 'clock-offset'), 'garbage');
-    expect(loadClockOffset(dir)).toBe(0);
-
-    let real = 1_000;
-    const clock = offsetClock(500, () => real);
-    expect(clock()).toBe(1_500);
-    real += 60;
-    expect(clock()).toBe(1_560);
+    expect(readyReport({ signed: 2, adminWaiting: true, month: '2026-05' })).toContain('2026-05');
   });
 
   test('a statement image has one row per item and still draws with none', () => {

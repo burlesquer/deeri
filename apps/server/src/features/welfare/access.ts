@@ -32,6 +32,8 @@ export interface WelfareAccess {
   statusOf(userId: string): AccountStatus;
   /** 전월 잔액이 기입됐는지 (0원도 기입한 것이다) */
   balanceReady(userId: string): boolean;
+  /** 그 달에 전월 잔액이 있었는지: 처음 기입한 달부터 그렇다. */
+  balanceReadyFor(userId: string, month: string): boolean;
   /** 그 팀의 인증된 팀원 모두 전월 잔액이 기입됐는지 */
   teamBalancesReady(teamId: string): boolean;
   /** DM을 받아도 되는 사람인지: 인증됐고, 잠기지 않았고, 전월 잔액이 기입됐다. */
@@ -40,9 +42,9 @@ export interface WelfareAccess {
 
 export function createWelfareAccess(
   accounts: WelfareAccountRepository,
-  settings: Pick<WelfareSettingsRepository, 'prevBalance'>,
+  settings: Pick<WelfareSettingsRepository, 'balanceSince'>,
 ): WelfareAccess {
-  const balanceReady = (userId: string): boolean => settings.prevBalance(userId) !== null;
+  const balanceReady = (userId: string): boolean => settings.balanceSince(userId) !== null;
   const blocked = (userId: string): boolean =>
     accounts.loginFailures(userId) >= WELFARE_LIMITS.loginFailuresBeforeBlock;
 
@@ -72,6 +74,10 @@ export function createWelfareAccess(
     active,
     blocked,
     balanceReady,
+    balanceReadyFor: (userId, month) => {
+      const since = settings.balanceSince(userId);
+      return since !== null && since <= month;
+    },
     statusOf: (userId) => {
       if (blocked(userId)) return 'blocked';
       return accounts.find(userId) ? 'verified' : 'none';

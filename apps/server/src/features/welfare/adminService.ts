@@ -9,23 +9,18 @@ import type {
 import type { Clock } from '../../lib/clock.js';
 import { AppError } from '../../lib/errors.js';
 import type { UserRecord, UserRepository } from '../auth/userRepository.js';
-import type { TeamRepository } from '../teams/repository.js';
+import { memberOf, toCollectionDto } from '../collections/book.js';
 import type { WelfareAccess } from './access.js';
 import type { WelfareAccountRepository } from './accountRepository.js';
-import { monthBalanceOf, prevBalanceOf } from './balance.js';
+import { prevBalanceOf } from './balance.js';
 import type { BalanceReader } from './balanceReader.js';
 import type { WelfareCaptureRepository } from './captureRepository.js';
-import {
-  blocksLedger,
-  captureStatusOf,
-  missingCaptureDeadlineOf,
-  monthEndOf,
-  signDeadlineOf,
-} from './captureStatus.js';
-import type { CardVault } from './cardVault.js';
+import { captureSigning, usableCapture } from './captureStatus.js';
+import type { WelfareCollectionState } from './collectionState.js';
 import type { WelfareCollectRepository } from './collectRepository.js';
 import { addMonths, assertMonthAllowed, currentMonth } from './dates.js';
-import { buildLedger, ledgerFileName } from './ledger.js';
+import { toWelfareLedgerDto, type ReadWelfareLedger } from './ledgerContent.js';
+import type { WelfareLedgerState } from './ledgerState.js';
 import { iso } from './presenter.js';
 import type { WelfareSettingsRepository } from './settingsRepository.js';
 import type { WelfareTransactionRepository } from './transactionRepository.js';
@@ -42,23 +37,24 @@ export interface WelfareAdminService {
   setCredit(manager: UserRecord, monthlyCredit: number): WelfareCreditDto;
   /** 팀원별 수집 상태: 계정 상태, 마지막 수집, 마지막 실패, 지난달 캡처 */
   collectStatus(manager: UserRecord): WelfareCollectStatusDto;
-  /** 장부를 내려받을 수 있는지와, 장부에 들어갈 사람들의 그 달 캡처 상태 */
+  /** 장부를 내려받을 수 있는지와, 장부에 들어갈 사람들의 그 달 서명·캡처 상태 */
   ledgerStatus(manager: UserRecord, month: string): WelfareLedgerStatusDto;
-  /** 그 달이 끝났고 막고 있는 사람이 없어야 한다(ledgerStatus의 ready). 아니면 WELFARE_LEDGER_NOT_READY. */
+  /** 그 달의 취합이 끝났고 들어갈 사람이 있어야 한다(ledgerStatus의 ready). 아니면 WELFARE_LEDGER_NOT_READY. */
   ledger(manager: UserRecord, month: string): Promise<WelfareLedgerDto>;
 }
 
 interface Deps {
   access: WelfareAccess;
   users: UserRepository;
-  teams: TeamRepository;
   accounts: WelfareAccountRepository;
   settings: WelfareSettingsRepository;
   transactions: Pick<WelfareTransactionRepository, 'acknowledgeAll'>;
   balances: BalanceReader;
   captures: Pick<WelfareCaptureRepository, 'find'>;
+  state: WelfareCollectionState;
+  ledgerState: WelfareLedgerState;
   collects: Pick<WelfareCollectRepository, 'state'>;
-  cards: Pick<CardVault, 'open'>;
+  readLedger: ReadWelfareLedger;
   clock: Clock;
 }
 
@@ -72,7 +68,8 @@ const failureReasonOf = (stored: string): WelfareVerifyFailure | null =>
   FAILURE_REASONS.find((reason) => reason === stored) ?? null;
 
 export function createWelfareAdminService(deps: Deps): WelfareAdminService {
-  const { access, users, teams, accounts, settings, transactions, balances, captures, collects, cards, clock } = deps;
+  const { access, users, accounts, settings, transactions, balances } = deps;
+  const { captures, state: collectionState, ledgerState, collects, readLedger, clock } = deps;
 
   const membersOf = (teamId: string): WelfareAdminMembersDto => {
     const month = currentMonth(clock());
@@ -91,48 +88,15 @@ export function createWelfareAdminService(deps: Deps): WelfareAdminService {
           verified: at !== undefined,
           verifiedAt: at === undefined ? null : iso(at),
           // 기입한 달이 지났으면 그동안의 크레딧·사용금액을 반영해 굴려 온 "이번 달의 전월 잔액"이다.
-          prevBalance: sources.anchor ? prevBalanceOf(month, sources) : null,
+          prevBalance: sources.anchors.length > 0 ? prevBalanceOf(month, sources) : null,
         };
       }),
     };
   };
 
-  /** 장부에 들어가는 사람: 인증했고 전월 잔액도 기입된 팀원. 잔액이 없으면 그 줄을 계산할 수 없다. */
-  const ledgerPeople = (teamId: string) => {
-    const accountOf = new Map(accounts.listByTeam(teamId).map((account) => [account.userId, account]));
-    const verifiedMembers = users.listByTeam(teamId).filter((member) => accountOf.has(member.id));
-    return {
-      accountOf,
-      included: verifiedMembers.filter((member) => access.balanceReady(member.id)),
-      excludedNicknames: verifiedMembers
-        .filter((member) => !access.balanceReady(member.id))
-        .map((member) => member.nickname),
-    };
-  };
-
-  const ledgerStatusOf = (teamId: string, month: string): WelfareLedgerStatusDto => {
-    const now = clock();
-    const { included, excludedNicknames } = ledgerPeople(teamId);
-    const members = included.map((member) => {
-      const capture = captures.find(member.id, month);
-      return {
-        userId: member.id,
-        nickname: member.nickname,
-        name: member.name,
-        character: member.character,
-        capture: capture ? captureStatusOf(capture, now) : ('none' as const),
-        signDeadline: capture ? iso(signDeadlineOf(capture)) : null,
-        blocking: blocksLedger(capture, month, now),
-      };
-    });
-    // 끝나지 않은 달의 장부는 아직 없다. 끝난 달은 막는 사람이 없어지는 순간 열린다.
-    const ready = now >= monthEndOf(month) && members.length > 0 && !members.some((member) => member.blocking);
-    return { month, ready, missingDeadline: iso(missingCaptureDeadlineOf(month)), members, excludedNicknames };
-  };
-
   const writePrevBalance = (manager: UserRecord, teamId: string, userId: string, amount: number): void => {
     // 처음 기입하는 순간 사용내역이 열린다. 그동안 쌓인 내역이 한꺼번에 "신규"로 보이지 않게 한다.
-    if (!settings.prevBalance(userId)) transactions.acknowledgeAll(userId, clock());
+    if (settings.balanceSince(userId) === null) transactions.acknowledgeAll(userId, clock());
     settings.savePrevBalance({ userId, teamId, month: currentMonth(clock()), amount, setBy: manager.id, setAt: clock() });
   };
 
@@ -175,11 +139,13 @@ export function createWelfareAdminService(deps: Deps): WelfareAdminService {
     collectStatus(manager) {
       const { teamId } = access.manager(manager).membership;
       const captureMonth = addMonths(currentMonth(clock()), -1);
+      const view = collectionState.current(teamId, captureMonth);
       return {
         captureMonth,
+        collection: view && toCollectionDto(view),
         members: users.listByTeam(teamId).map((member) => {
           const state = collects.state(member.id);
-          const capture = captures.find(member.id, captureMonth);
+          const capture = usableCapture(captures.find(member.id, captureMonth), view);
           const reason = state.lastError ? failureReasonOf(state.lastError.reason) : null;
           return {
             userId: member.id,
@@ -188,7 +154,8 @@ export function createWelfareAdminService(deps: Deps): WelfareAdminService {
             accountStatus: access.statusOf(member.id),
             lastCollectedAt: state.lastCollectedAt === null ? null : iso(state.lastCollectedAt),
             lastError: state.lastError && reason ? { reason, at: iso(state.lastError.at) } : null,
-            lastMonthCapture: capture ? captureStatusOf(capture, clock()) : 'none',
+            lastMonthCapture: capture ? captureSigning(capture, view).status : 'none',
+            signStatus: memberOf(view, member.id)?.status ?? null,
           };
         }),
         checkedAt: iso(clock()),
@@ -198,46 +165,16 @@ export function createWelfareAdminService(deps: Deps): WelfareAdminService {
     ledgerStatus(manager, month) {
       const { teamId } = access.manager(manager).membership;
       assertMonthAllowed(clock(), month);
-      return ledgerStatusOf(teamId, month);
+      return ledgerState.statusOf(teamId, month);
     },
 
     async ledger(manager, month) {
       const { teamId } = access.manager(manager).membership;
       assertMonthAllowed(clock(), month);
-      const team = teams.findById(teamId);
-      if (!team) throw new AppError('NOT_IN_TEAM');
-      if (!ledgerStatusOf(teamId, month).ready) throw new AppError('WELFARE_LEDGER_NOT_READY');
-      const { accountOf, included, excludedNicknames } = ledgerPeople(teamId);
-      const rows = included.flatMap((member) => {
-        const account = accountOf.get(member.id);
-        if (account === undefined) return [];
-        const balance = monthBalanceOf(month, balances.sourcesFor(member.id, teamId));
-        return [
-          {
-            // 장부에는 실명을 찍는다. 아직 입력하지 않은 사람은 닉네임으로 대신한다.
-            name: member.name ?? member.nickname,
-            cardNumber: cards.open(account),
-            cardSuffix: account.cardSuffix,
-            credit: balance.monthlyCredit,
-            prevBalance: balance.prevBalance,
-            used: balance.usedAmount,
-          },
-        ];
-      });
-      const welfareManager = users.findById(team.welfareManagerUserId);
-      const workbook = await buildLedger({
-        month,
-        department: team.department,
-        teamName: team.name,
-        managerName: welfareManager ? (welfareManager.name ?? welfareManager.nickname) : '',
-        rows,
-      });
-      return {
-        fileName: ledgerFileName(month, team.department, team.name),
-        base64: workbook.toString('base64'),
-        includedCount: rows.length,
-        excludedNicknames,
-      };
+      if (!ledgerState.statusOf(teamId, month).ready) throw new AppError('WELFARE_LEDGER_NOT_READY');
+      const content = readLedger(teamId, month);
+      if (!content) throw new AppError('NOT_IN_TEAM');
+      return toWelfareLedgerDto(content);
     },
   };
 }

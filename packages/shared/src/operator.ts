@@ -65,12 +65,13 @@ import type { TeamMemberDto } from './api.js';
 export const OPERATOR_LIMITS = {
   /** 공지 제목: 한 줄. 목록에는 제목만 보인다 */
   noticeTitleMax: 40,
-  noticeBodyMax: 200,
+  /** 가장 넓은 글자(한글)로 noticeBodyLinesMax줄을 꽉 채운 길이(한 줄 25자) */
+  noticeBodyMax: 450,
   /**
-   * 공지 내용의 줄 수(줄바꿈 기준). 가장 긴 공지도 보기·쓰기 화면에 스크롤 없이 들어가는 값이어야 한다:
-   * 늘릴 때는 데스크톱의 notice-layout.test.ts가 통과하는지 본다
+   * 공지 내용의 줄 수: 공지 보기 화면에 보이는 줄(저절로 접힌 줄 포함). 스크롤 없이 들어가는 가장 큰 값이다.
+   * 접힌 줄은 쓰기 화면이 지키고 서버는 줄바꿈으로만 검사한다. 늘릴 때는 데스크톱의 notice-layout.test.ts가 통과하는지 본다
    */
-  noticeBodyLinesMax: 10,
+  noticeBodyLinesMax: 18,
   /** 사용자에게 한 번에 내려 주는 게시 중인 공지 수 */
   noticesActiveMax: 10,
   /** 운영 화면 공지 목록 한 쪽 */

@@ -2,13 +2,14 @@ import type {
   CollectedItem,
   CollectorCaptureRequest,
   CollectorCaptureResult,
+  CollectorCollectMonthsRequest,
   CollectorCollectRequest,
   CollectorCollectResult,
   CollectorCredentials,
   CollectorFailure,
   CollectorVerifyResult,
 } from '@deeri/shared';
-import type { Driver } from './driver.js';
+import type { Driver, MonthSink } from './driver.js';
 import { encodeSolidPng } from './png.js';
 
 /** 이 값들을 넣으면 정해진 실패가 난다. 개발·테스트에서 실패 화면을 확인할 때 쓴다. */
@@ -122,6 +123,19 @@ export function createFakeDriver(): Driver {
     return { ok: true, items };
   }
 
+  async function collectMonths(
+    { credentials, months, today }: CollectorCollectMonthsRequest,
+    sink: MonthSink,
+  ): Promise<{ ok: true } | CollectorFailure> {
+    for (const { month, knownApprovalNos } of months) {
+      const collected = await collect({ credentials, month, today, knownApprovalNos });
+      if (!collected.ok) return collected;
+      sink.started(month);
+      if (!(await sink.done(month, collected.items))) break;
+    }
+    return { ok: true };
+  }
+
   async function capture(request: CollectorCaptureRequest): Promise<CollectorCaptureResult> {
     const failure = failureFor(request.credentials);
     if (failure) return failure;
@@ -131,5 +145,5 @@ export function createFakeDriver(): Driver {
     return { ok: true, png: new Uint8Array(encodeSolidPng(CAPTURE_SIZE, CAPTURE_SIZE, color)) };
   }
 
-  return { verify, collect, capture };
+  return { verify, collect, collectMonths, capture };
 }

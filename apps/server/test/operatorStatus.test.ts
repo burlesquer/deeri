@@ -121,7 +121,7 @@ describe('operator status', () => {
       ['joiner_1', 'Name joiner', 'U0000BBBB', 'member'],
     ]);
     expect(Object.keys(members.items[0] ?? {}).sort()).toEqual(
-      ['assetManager', 'character', 'clients', 'joinedAt', 'name', 'nickname', 'outdated', 'parkingManager', 'role', 'slackId', 'welfareManager'],
+      ['assetManager', 'character', 'clients', 'joinedAt', 'name', 'nickname', 'outdated', 'parkingManager', 'role', 'slackId', 'weeklyReportManager', 'welfareManager'],
     );
     const serialized = JSON.stringify(members);
     for (const secret of [admin.user.id, joiner.user.id, 'loginId', 'reported']) {

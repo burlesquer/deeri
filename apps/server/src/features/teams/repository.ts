@@ -17,6 +17,8 @@ export interface TeamRecord {
   assetManagerUserId: string;
   /** 주차 관리자. 규칙은 복후비 관리자와 같다 (NOT NULL). */
   parkingManagerUserId: string;
+  /** 주간보고서 관리자. 규칙은 복후비 관리자와 같다 (NOT NULL). */
+  weeklyReportManagerUserId: string;
   createdAt: number;
 }
 
@@ -30,6 +32,7 @@ function toTeam(row: Row): TeamRecord {
     welfareManagerUserId: text(row, 'welfare_manager_user_id'),
     assetManagerUserId: text(row, 'asset_manager_user_id'),
     parkingManagerUserId: text(row, 'parking_manager_user_id'),
+    weeklyReportManagerUserId: text(row, 'weekly_report_manager_user_id'),
     createdAt: integer(row, 'created_at'),
   };
 }
@@ -45,6 +48,7 @@ export interface TeamRepository {
   setWelfareManager(id: string, userId: string): void;
   setAssetManager(id: string, userId: string): void;
   setParkingManager(id: string, userId: string): void;
+  setWeeklyReportManager(id: string, userId: string): void;
   listIds(): string[];
   /** 이 팀을 가리키는 사용자·가입 요청이 남아 있으면 외래 키 때문에 실패한다. */
   delete(id: string): void;
@@ -75,8 +79,8 @@ export function createTeamRepository(db: Db): TeamRepository {
     insert: (team) => {
       db.prepare(
         `INSERT INTO teams (id, department, name, code, admin_user_id, welfare_manager_user_id,
-                            asset_manager_user_id, parking_manager_user_id, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                            asset_manager_user_id, parking_manager_user_id, weekly_report_manager_user_id, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         team.id,
         team.department,
@@ -86,6 +90,7 @@ export function createTeamRepository(db: Db): TeamRepository {
         team.welfareManagerUserId,
         team.assetManagerUserId,
         team.parkingManagerUserId,
+        team.weeklyReportManagerUserId,
         team.createdAt,
       );
     },
@@ -108,6 +113,10 @@ export function createTeamRepository(db: Db): TeamRepository {
 
     setParkingManager: (id, userId) => {
       db.prepare('UPDATE teams SET parking_manager_user_id = ? WHERE id = ?').run(userId, id);
+    },
+
+    setWeeklyReportManager: (id, userId) => {
+      db.prepare('UPDATE teams SET weekly_report_manager_user_id = ? WHERE id = ?').run(userId, id);
     },
 
     listIds: () =>

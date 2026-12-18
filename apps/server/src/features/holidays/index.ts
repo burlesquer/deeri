@@ -25,6 +25,7 @@ interface Deps {
 export interface HolidayModule {
   /** 올해·내년을 다시 받아 온다. 타이머는 serve.ts가 건다. */
   refresh: HolidayService['refresh'];
+  isHoliday: HolidayService['isHoliday'];
   registerRoutes(app: FastifyInstance, auth: AuthService): void;
 }
 
@@ -38,6 +39,7 @@ export function createHolidayModule(deps: Deps): HolidayModule {
   });
   return {
     refresh: () => service.refresh(),
+    isHoliday: service.isHoliday,
     registerRoutes: (app, auth) => registerHolidayRoutes(app, service, auth),
   };
 }

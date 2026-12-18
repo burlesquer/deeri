@@ -68,11 +68,11 @@ export const ERROR_SPECS: Readonly<Record<ErrorCode, ErrorSpec>> = {
   WELFARE_CAPTURE_SIGNED: { status: 409, message: '이미 서명한 캡처입니다.' },
   WELFARE_CAPTURE_SIGN_CLOSED: {
     status: 409,
-    message: '서명 기한이 지났습니다. 이 캡처는 서명 기한 지남으로 처리됩니다.',
+    message: '서명 기한이 지났습니다. 복후비 관리자가 새로 요청하면 서명할 수 있습니다.',
   },
   WELFARE_LEDGER_NOT_READY: {
     status: 409,
-    message: '아직 장부를 내려받을 수 없습니다. 팀원의 캡처 서명이 끝나거나 기한이 지나야 합니다.',
+    message: '아직 장부를 내려받을 수 없습니다. 그 달의 취합이 끝나고, 장부에 들어갈 팀원이 있어야 합니다.',
   },
   ASSET_NOT_FOUND: { status: 404, message: '자산을 찾을 수 없습니다.' },
   ASSET_SUBMIT_CLOSED: { status: 409, message: '지금은 서명할 것이 없습니다.' },
@@ -83,10 +83,6 @@ export const ERROR_SPECS: Readonly<Record<ErrorCode, ErrorSpec>> = {
   ASSET_COLLECTION_ACTIVE: {
     status: 409,
     message: '진행 중인 취합이 있습니다. 모두 서명하거나 기한이 지난 뒤에 다시 보낼 수 있습니다.',
-  },
-  ASSET_LEDGER_NOT_READY: {
-    status: 409,
-    message: '아직 관리대장을 내려받을 수 없습니다. 팀원이 모두 서명하거나 기한이 지나야 합니다.',
   },
   BOARD_POST_NOT_FOUND: { status: 404, message: '글을 찾을 수 없습니다.' },
   BOARD_COMMENT_NOT_FOUND: { status: 404, message: '댓글을 찾을 수 없습니다.' },
@@ -109,6 +105,34 @@ export const ERROR_SPECS: Readonly<Record<ErrorCode, ErrorSpec>> = {
     status: 409,
     message: '대기 중인 신청이 너무 많습니다. 처리된 뒤에 다시 신청해 주세요.',
   },
+  WEEKLY_REPORT_NOT_FOUND: { status: 404, message: '주간보고서를 찾을 수 없습니다.' },
+  WEEKLY_REPORT_CLOSED: {
+    status: 409,
+    message: '지금은 서명을 받고 있지 않습니다. 취합 상태를 확인해 주세요.',
+  },
+  WEEKLY_REPORT_CHANGED: {
+    status: 409,
+    message: '업무가 바뀌었습니다. 보고서를 다시 확인한 뒤 서명해 주세요.',
+  },
+  WEEKLY_REPORT_LOCKED: {
+    status: 409,
+    message: '마감된 주의 업무는 고칠 수 없습니다. 보고 관리자가 취합을 다시 열어야 합니다.',
+  },
+  ASSET_LEDGER_NOT_READY: {
+    status: 409,
+    message: '아직 관리대장을 내려받을 수 없습니다. 취합을 요청하고, 모두 서명하거나 기한이 지나야 합니다.',
+  },
+  WEEKLY_REPORT_LEDGER_NOT_READY: {
+    status: 409,
+    message: '아직 엑셀을 내려받을 수 없습니다. 취합이 끝났는지, 적은 업무와 정리가 있는지 확인해 주세요.',
+  },
+  COLLECTION_ACTIVE: {
+    status: 409,
+    message: '진행 중인 취합이 있습니다. 화면을 새로 확인한 뒤 다시 요청해 주세요.',
+  },
+  COLLECTION_NOT_FOUND: { status: 404, message: '취합을 찾을 수 없습니다.' },
+  COLLECTION_CLOSED: { status: 409, message: '이미 끝났거나 회수된 취합입니다. 화면을 새로 확인해 주세요.' },
+  COLLECTION_LEDGER_MISSING: { status: 404, message: '그때의 엑셀이 남아 있지 않습니다.' },
   INTERNAL: { status: 500, message: '서버 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.' },
 };
 

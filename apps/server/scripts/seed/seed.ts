@@ -155,9 +155,20 @@ export function seedDatabase(db: Db, { now, passwordHash }: SeedOptions): SeedCo
     const teamId = randomUUID();
     db.prepare(
       `INSERT INTO teams (id, department, name, code, admin_user_id, welfare_manager_user_id,
-                          asset_manager_user_id, parking_manager_user_id, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).run(teamId, team.department, team.name, newTeamCode(db, team.name), admin.id, admin.id, admin.id, admin.id, createdAt);
+                          asset_manager_user_id, parking_manager_user_id, weekly_report_manager_user_id, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      teamId,
+      team.department,
+      team.name,
+      newTeamCode(db, team.name),
+      admin.id,
+      admin.id,
+      admin.id,
+      admin.id,
+      admin.id,
+      createdAt,
+    );
     joinTeam(admin.id, teamId, createdAt);
     add(counts.teams, true);
     return teamId;

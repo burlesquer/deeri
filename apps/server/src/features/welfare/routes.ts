@@ -1,8 +1,11 @@
 import {
+  autoCollectionSchema,
+  collectionDeadlineSchema,
   WELFARE_LIMITS,
   welfareAlarmsSchema,
   welfareCaptureUploadSchema,
   welfareCollectFailureSchema,
+  welfareCollectionRequestSchema,
   welfareCollectUploadSchema,
   welfareCreditSchema,
   welfareMonthQuerySchema,
@@ -18,9 +21,12 @@ import { ok } from '../../lib/envelope.js';
 import { limited, RATE_LIMITS } from '../../lib/rateLimits.js';
 import { parseInput } from '../../lib/validate.js';
 import type { AuthService } from '../auth/service.js';
+import { collectionLedgerParamsSchema } from '../collections/params.js';
+import type { UserRecord } from '../auth/userRepository.js';
 import type { WelfareAccountService } from './accountService.js';
 import type { WelfareAdminService } from './adminService.js';
 import type { WelfareCollectService } from './collectService.js';
+import type { WelfareManagementService } from './managementService.js';
 import type { WelfareService } from './service.js';
 import type { WelfareSlackService } from './slackService.js';
 
@@ -31,13 +37,59 @@ const COLLECT_BODY_LIMIT_BYTES = 1024 * 1024;
 /** 캡처는 base64 한도에 JSON 껍데기만큼 여유를 둔다. */
 const CAPTURE_BODY_LIMIT_BYTES = WELFARE_LIMITS.captureBase64Max + 64 * 1024;
 const userIdParamsSchema = z.object({ userId: z.string().min(1) });
+const collectionParamsSchema = z.object({ id: z.string().min(1).max(200) });
+const collectionMemberParamsSchema = collectionParamsSchema.extend({ userId: z.string().min(1).max(200) });
 
 export interface WelfareRouteServices {
   welfare: WelfareService;
   account: WelfareAccountService;
   collect: WelfareCollectService;
   admin: WelfareAdminService;
+  management: WelfareManagementService;
   slack: WelfareSlackService;
+}
+
+function registerCollectionRoutes(
+  app: FastifyInstance,
+  management: WelfareManagementService,
+  userOf: (authorization: string | undefined) => UserRecord,
+): void {
+  const base = '/welfare/admin/collections';
+  const read = limited(RATE_LIMITS.welfareRead);
+  const change = limited(RATE_LIMITS.welfareCollection);
+  const idOf = (params: unknown): string => parseInput(collectionParamsSchema, params).id;
+
+  app.get(base, read, async (request) => ok(management.list(userOf(request.headers.authorization))));
+  app.get('/welfare/admin/auto-collection', read, async (request) => ok(management.autoOf(userOf(request.headers.authorization))));
+  app.put('/welfare/admin/auto-collection', change, async (request) => {
+    const manager = userOf(request.headers.authorization);
+    return ok(management.saveAuto(manager, parseInput(autoCollectionSchema, request.body)));
+  });
+  app.get(`${base}/:id`, read, async (request) =>
+    ok(management.detail(userOf(request.headers.authorization), idOf(request.params))),
+  );
+  app.get(`${base}/:id/members/:userId`, read, async (request) => {
+    const manager = userOf(request.headers.authorization);
+    const { id, userId } = parseInput(collectionMemberParamsSchema, request.params);
+    return ok(management.member(manager, id, userId));
+  });
+  app.get(`${base}/:id/ledger/:kind`, limited(RATE_LIMITS.welfareLedger), async (request) => {
+    const manager = userOf(request.headers.authorization);
+    const { id, kind } = parseInput(collectionLedgerParamsSchema, request.params);
+    return ok(await management.ledger(manager, id, kind));
+  });
+  app.post(base, change, async (request) => {
+    const manager = userOf(request.headers.authorization);
+    return ok(management.request(manager, parseInput(welfareCollectionRequestSchema, request.body)));
+  });
+  app.put(`${base}/:id/deadline`, change, async (request) => {
+    const manager = userOf(request.headers.authorization);
+    const { deadline } = parseInput(collectionDeadlineSchema, request.body);
+    return ok(management.changeDeadline(manager, idOf(request.params), deadline));
+  });
+  app.post(`${base}/:id/recall`, change, async (request) =>
+    ok(management.recall(userOf(request.headers.authorization), idOf(request.params))),
+  );
 }
 
 export function registerWelfareRoutes(
@@ -45,7 +97,7 @@ export function registerWelfareRoutes(
   services: WelfareRouteServices,
   auth: AuthService,
 ): void {
-  const { welfare, account, collect, admin, slack } = services;
+  const { welfare, account, collect, admin, management, slack } = services;
   const userOf = (authorization: string | undefined) => auth.authenticate(authorization).user;
   const monthOf = (query: unknown): string => parseInput(welfareMonthQuerySchema, query).month;
   const read = limited(RATE_LIMITS.welfareRead);
@@ -138,7 +190,7 @@ export function registerWelfareRoutes(
     async (request) => {
       const user = userOf(request.headers.authorization);
       const month = monthOf(request.query);
-      return ok(await welfare.sign(user, month, parseInput(welfareSignSchema, request.body)));
+      return ok(welfare.sign(user, month, parseInput(welfareSignSchema, request.body)));
     },
   );
 
@@ -185,6 +237,8 @@ export function registerWelfareRoutes(
   app.get('/welfare/admin/collect-status', read, async (request) =>
     ok(admin.collectStatus(userOf(request.headers.authorization))),
   );
+
+  registerCollectionRoutes(app, management, userOf);
 
   app.get('/welfare/admin/ledger/status', read, async (request) =>
     ok(admin.ledgerStatus(userOf(request.headers.authorization), monthOf(request.query))),

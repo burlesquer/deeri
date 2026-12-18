@@ -59,6 +59,7 @@ describe('before any collection', () => {
       collection: null,
       myStatus: null,
       confirmedAt: null,
+      askedAgain: false,
       badge: false,
     });
     expect((await overview(team.ctx, mgr())).isManager).toBe(true);
@@ -82,6 +83,8 @@ describe('before any collection', () => {
           character: team.manager.user.character,
           status: null,
           confirmedAt: null,
+          askedAgain: false,
+          listChanged: false,
           assetCount: 3,
           sharedCount: 2,
         },
@@ -92,12 +95,14 @@ describe('before any collection', () => {
           character: team.member.user.character,
           status: null,
           confirmedAt: null,
+          askedAgain: false,
+          listChanged: false,
           assetCount: 2,
           sharedCount: 0,
         },
       ],
       canSend: true,
-      ledgerReady: true,
+      ledgerReady: false,
       counts: { assets: 5, reissues: 2 },
     });
   });
@@ -133,6 +138,11 @@ describe('sending a collection', () => {
       requestedAt: iso(START),
       deadline: iso(kst(2026, 6, 17, 22)),
       active: true,
+      scope: '',
+      state: 'active',
+      open: true,
+      total: 2,
+      signed: 0,
     });
     expect(view.members.map((m) => [m.nickname, m.status, m.confirmedAt])).toEqual([
       ['manager_1', 'pending', null],
@@ -157,9 +167,15 @@ describe('sending a collection', () => {
         requestedAt: iso(START),
         deadline: iso(kst(2026, 6, 17, 22)),
         active: true,
+        scope: '',
+        state: 'active',
+        open: true,
+        total: 2,
+        signed: 0,
       },
       myStatus: 'pending',
       confirmedAt: null,
+      askedAgain: false,
       badge: true,
     });
   });
@@ -170,7 +186,7 @@ describe('sending a collection', () => {
     expect(errorCodeOf(await memberDetail(team.ctx, mem(), team.member.user.id))).toBe('FORBIDDEN');
     expect(errorCodeOf(await call(team.ctx, 'GET', '/assets/admin/ledger', { token: mem() }))).toBe('FORBIDDEN');
     expect((await call(team.ctx, 'GET', '/assets/admin/team')).status).toBe(401);
-    expect(countRows(team.ctx, 'asset_collections')).toBe(0);
+    expect(countRows(team.ctx, 'collections')).toBe(0);
   });
 
   test('a DM failure does not fail the request', async () => {
@@ -196,23 +212,24 @@ describe('sending a collection', () => {
     expect(ended.canSend).toBe(true);
     team.ctx.clock.advance(HOUR);
     const again = dataOf(await sendCollection(team.ctx, mgr()));
-    expect(again.collection).toMatchObject({ requestedAt: iso(START + HOUR), active: true });
+    expect(again.collection).toMatchObject({ id: ended.collection?.id, deadline: iso(START + 61 * HOUR), active: true });
     expect(await statusesOf()).toEqual({ manager_1: 'pending', member_1: 'pending' });
   });
 
-  test('a new collection removes the previous collection and its signatures', async () => {
+  test('after the deadline a new collection starts with no signatures; the previous one keeps its own', async () => {
     dataOf(await sendCollection(team.ctx, mgr()));
     dataOf(await confirm(team.ctx, mem()));
     dataOf(await confirm(team.ctx, mgr()));
     expect(await signatureOf(team.member.user.id)).not.toBeNull();
+    team.ctx.clock.advance(61 * HOUR);
 
     dataOf(await sendCollection(team.ctx, mgr()));
 
     expect(await overview(team.ctx, mem())).toMatchObject({ myStatus: 'pending', confirmedAt: null, badge: true });
     expect(await signatureOf(team.member.user.id)).toBeNull();
-    expect(countRows(team.ctx, 'asset_collections')).toBe(1);
-    expect(countRows(team.ctx, 'asset_submissions')).toBe(2);
-    expect(countRows(team.ctx, 'asset_submissions', 'strokes IS NOT NULL')).toBe(0);
+    expect(countRows(team.ctx, 'collections')).toBe(2);
+    expect(countRows(team.ctx, 'collection_members')).toBe(4);
+    expect(countRows(team.ctx, 'collection_members', 'strokes IS NOT NULL')).toBe(2);
   });
 
   test('someone who joins later is listed but is not a target; someone who leaves drops out', async () => {
@@ -335,9 +352,10 @@ describe('confirming', () => {
       ]);
     });
 
-    test('editing after the collection ended does not change what was signed', async () => {
+    test('editing after the deadline does not change what was signed, and the manager is told', async () => {
       dataOf(await confirm(team.ctx, mem()));
       dataOf(await confirm(team.ctx, mgr()));
+      team.ctx.clock.advance(SUBMIT_WINDOW);
       const signed = dataOf(await mySignature(team.ctx, mem()));
 
       dataOf(await addItem(team.ctx, mem(), { assetCode: 'NEW-1' }));
@@ -351,6 +369,10 @@ describe('confirming', () => {
       const detail = dataOf(await memberDetail(team.ctx, mgr(), team.member.user.id));
       expect(detail.signature).toEqual(signed);
       expect(detail.assets.map((asset) => asset.assetCode)).toEqual(['NEW-1']);
+      expect((await teamView(team.ctx, mgr())).members.map((m) => [m.nickname, m.status, m.listChanged])).toEqual([
+        ['manager_1', 'confirmed', false],
+        ['member_1', 'confirmed', true],
+      ]);
     });
 
     test('an empty list can be signed and comes back as an empty array', async () => {
@@ -361,7 +383,7 @@ describe('confirming', () => {
 
     test('a signature stored before lists were kept comes back with null, not an empty list', async () => {
       dataOf(await confirm(team.ctx, mem()));
-      team.ctx.db.prepare('UPDATE asset_submissions SET assets = NULL').run();
+      team.ctx.db.prepare('UPDATE collection_members SET content = NULL').run();
 
       expect(dataOf(await mySignature(team.ctx, mem()))).toMatchObject({ strokes: STROKES.strokes, assets: null });
       expect(await signatureOf(team.member.user.id)).toMatchObject({ assets: null });
@@ -386,7 +408,7 @@ describe('confirming', () => {
         expect(res.status).toBe(409);
         expect(errorCodeOf(res)).toBe('ASSET_LIST_CHANGED');
         expect((await overview(team.ctx, mem())).myStatus).toBe('pending');
-        expect(countRows(team.ctx, 'asset_submissions', 'confirmed_at IS NOT NULL OR strokes IS NOT NULL OR assets IS NOT NULL')).toBe(0);
+        expect(countRows(team.ctx, 'collection_members', 'signed_at IS NOT NULL OR strokes IS NOT NULL OR content IS NOT NULL')).toBe(0);
       });
 
       test('a list that changed between drawing the sheet and signing is refused; the fresh one is accepted', async () => {
@@ -419,7 +441,7 @@ describe('confirming', () => {
 
       dataOf(await addItem(team.ctx, mem(), { assetCode: 'NEW-1' }));
 
-      expect(countRows(team.ctx, 'asset_submissions', 'strokes IS NOT NULL OR assets IS NOT NULL')).toBe(0);
+      expect(countRows(team.ctx, 'collection_members', 'strokes IS NOT NULL OR content IS NOT NULL')).toBe(0);
       expect(errorCodeOf(await mySignature(team.ctx, mem()))).toBe('ASSET_NOT_FOUND');
       dataOf(await confirm(team.ctx, mem()));
       expect(dataOf(await mySignature(team.ctx, mem())).assets?.map((asset) => asset.assetCode)).toEqual([
@@ -460,7 +482,7 @@ describe('confirming', () => {
       expect(errorCodeOf(await mySignature(team.ctx, other.admin.token))).toBe('NOT_IN_TEAM');
     });
 
-    test('a new collection removes it', async () => {
+    test('is about the latest collection unless another is named', async () => {
       dataOf(await confirm(team.ctx, mem()));
       dataOf(await confirm(team.ctx, mgr()));
       expect((await mySignature(team.ctx, mem())).status).toBe(200);
@@ -468,7 +490,6 @@ describe('confirming', () => {
       dataOf(await sendCollection(team.ctx, mgr()));
 
       expect(errorCodeOf(await mySignature(team.ctx, mem()))).toBe('ASSET_NOT_FOUND');
-      expect(countRows(team.ctx, 'asset_submissions', 'assets IS NOT NULL')).toBe(0);
     });
   });
 
@@ -482,7 +503,7 @@ describe('confirming', () => {
       expect(await overview(team.ctx, mem())).toMatchObject({ myStatus: 'pending', confirmedAt: null, badge: true });
       expect(await signatureOf(team.member.user.id)).toBeNull();
       expect(
-        countRows(team.ctx, 'asset_submissions', 'strokes IS NOT NULL OR assets IS NOT NULL OR confirmed_at IS NOT NULL'),
+        countRows(team.ctx, 'collection_members', 'strokes IS NOT NULL OR content IS NOT NULL OR signed_at IS NOT NULL'),
       ).toBe(0);
       // 다시 서명하면 다시 확인된다.
       team.ctx.clock.advance(MINUTE);
@@ -533,30 +554,28 @@ describe('confirming', () => {
     },
   );
 
-  test('once everyone confirmed the collection has ended: editing changes nothing', async () => {
+  test('before the deadline an edit asks for that signature again, even when everyone had confirmed', async () => {
     dataOf(await confirm(team.ctx, mem()));
     dataOf(await confirm(team.ctx, mgr()));
     expect((await overview(team.ctx, mem())).collection?.active).toBe(false);
 
-    for (const write of Object.values(writes(mem()))) expect((await write()).status).toBe(200);
-    expect((await addItem(team.ctx, mgr(), { scope: 'shared' })).status).toBe(200);
+    expect((await addItem(team.ctx, mem())).status).toBe(200);
 
-    expect(await statusesOf()).toEqual({ manager_1: 'confirmed', member_1: 'confirmed' });
+    expect(await statusesOf()).toEqual({ manager_1: 'confirmed', member_1: 'pending' });
     expect(await overview(team.ctx, mem())).toMatchObject({
-      myStatus: 'confirmed',
-      confirmedAt: iso(START + HOUR),
-      badge: false,
+      collection: { active: true },
+      myStatus: 'pending',
+      confirmedAt: null,
+      askedAgain: false,
+      badge: true,
     });
-    expect(await signatureOf(team.member.user.id)).not.toBeNull();
+    expect(await signatureOf(team.member.user.id)).toBeNull();
     expect(await signatureOf(team.manager.user.id)).not.toBeNull();
-    const view = await teamView(team.ctx, mgr());
-    expect([view.canSend, view.ledgerReady]).toEqual([true, true]);
   });
 
   test('past the deadline an unconfirmed member is deemed confirmed, without any job running', async () => {
     team.ctx.clock.advance(SUBMIT_WINDOW - HOUR - MINUTE);
     expect(await overview(team.ctx, mem())).toMatchObject({ myStatus: 'pending', badge: true });
-    expect((await teamView(team.ctx, mgr())).ledgerReady).toBe(false);
 
     team.ctx.clock.advance(MINUTE);
 
@@ -575,7 +594,7 @@ describe('confirming', () => {
     expect([view.collection?.active, view.canSend, view.ledgerReady]).toEqual([false, true, true]);
     expect(await signatureOf(team.member.user.id)).toBeNull();
     // 저장된 것은 그대로다. 시각만으로 정해진다.
-    expect(countRows(team.ctx, 'asset_submissions', 'confirmed_at IS NOT NULL')).toBe(0);
+    expect(countRows(team.ctx, 'collection_members', 'signed_at IS NOT NULL')).toBe(0);
   });
 
   test('after the deadline editing changes nothing: confirmed stays confirmed, deemed stays deemed', async () => {
@@ -592,7 +611,7 @@ describe('confirming', () => {
 
   describe('when the role moves', () => {
     let third: SessionResult;
-    /** 세 사람 모두가 대상인 새 취합. member_1만 확인해 둔다. */
+    /** 세 사람 모두가 대상인 취합. member_1만 확인해 둔다. */
     beforeEach(async () => {
       third = await signupAndJoin(team.ctx, 'U0000CCCC', 'member_2', team.code, mgr());
       dataOf(await addItem(team.ctx, mgr(), { scope: 'shared', assetCode: 'S-1' }));
@@ -622,7 +641,7 @@ describe('confirming', () => {
       });
       expect(await statusesOf(mem())).toEqual({ member_1: 'pending', manager_1: 'pending', member_2: 'pending' });
       expect(errorCodeOf(await mySignature(team.ctx, mgr()))).toBe('ASSET_NOT_FOUND');
-      expect(countRows(team.ctx, 'asset_submissions', 'strokes IS NOT NULL OR assets IS NOT NULL')).toBe(0);
+      expect(countRows(team.ctx, 'collection_members', 'strokes IS NOT NULL OR content IS NOT NULL')).toBe(0);
     });
 
     test('only the two whose lists changed are unconfirmed', async () => {
@@ -640,7 +659,8 @@ describe('confirming', () => {
       const signed = dataOf(await mySignature(team.ctx, mgr()));
       expect(signed.assets?.map((asset) => asset.ownerLabel)).toEqual(['공용']);
 
-      // 취합이 끝난 뒤라 역할이 옮겨 가도 서명은 남는다.
+      // 기한이 지난 뒤라 역할이 옮겨 가도 서명은 남는다.
+      team.ctx.clock.advance(SUBMIT_WINDOW);
       await assignAssetManager(team.member.user.id);
 
       expect(dataOf(await mySignature(team.ctx, mgr()))).toEqual({ ...signed, assets: [] });
@@ -667,15 +687,14 @@ describe('confirming', () => {
       expect(await signatureOf(team.member.user.id, third.token)).not.toBeNull();
     });
 
-    test('after everyone confirmed the collection has ended: a role move changes nothing', async () => {
+    test('before the deadline a role move undoes both signatures, even when everyone had confirmed', async () => {
       dataOf(await confirm(team.ctx, mgr()));
       dataOf(await confirm(team.ctx, third.token));
-      const before = await signatureOf(team.member.user.id);
 
       await assignAssetManager(team.member.user.id);
 
-      expect(await statusesOf(mem())).toEqual({ member_1: 'confirmed', manager_1: 'confirmed', member_2: 'confirmed' });
-      expect(await signatureOf(team.member.user.id, mem())).toEqual(before);
+      expect(await statusesOf(mem())).toEqual({ member_1: 'pending', manager_1: 'pending', member_2: 'confirmed' });
+      expect(await signatureOf(team.member.user.id, mem())).toBeNull();
     });
 
     test('after the deadline a role move changes nothing', async () => {
@@ -743,6 +762,8 @@ describe('GET /assets/admin/member', () => {
         character: team.member.user.character,
         status: null,
         confirmedAt: null,
+        askedAgain: false,
+        listChanged: false,
         assetCount: 2,
         sharedCount: 0,
       },
@@ -799,23 +820,23 @@ describe('leaving, deleting and dissolving', () => {
     dataOf(await confirm(team.ctx, mem()));
   });
 
-  test('a leaving member takes their assets and confirmation with them; shared assets stay', async () => {
+  test('a leaving member takes their assets with them but the signature stays; shared assets stay', async () => {
     dataOf(await call(team.ctx, 'POST', '/teams/mine/leave', { token: mem() }));
 
     expect(countRows(team.ctx, 'asset_items', `owner_user_id = '${team.member.user.id}'`)).toBe(0);
-    expect(countRows(team.ctx, 'asset_submissions', `user_id = '${team.member.user.id}'`)).toBe(0);
+    expect(countRows(team.ctx, 'collection_members', `user_id = '${team.member.user.id}'`)).toBe(1);
     expect(countRows(team.ctx, 'asset_items')).toBe(2);
     expect(countRows(team.ctx, 'asset_items', 'owner_user_id IS NULL')).toBe(1);
     expect(await statusesOf()).toEqual({ manager_1: 'pending', member_2: 'pending' });
     expect(errorCodeOf(await memberDetail(team.ctx, mgr(), team.member.user.id))).toBe('ASSET_NOT_FOUND');
   });
 
-  test('deleting an account does the same', async () => {
+  test('deleting an account takes the signature as well', async () => {
     const res = await call(team.ctx, 'POST', '/me/delete', { token: mem(), body: { currentPassword: PASSWORD } });
 
     expect(res.status).toBe(200);
     expect(countRows(team.ctx, 'asset_items')).toBe(2);
-    expect(countRows(team.ctx, 'asset_submissions')).toBe(2);
+    expect(countRows(team.ctx, 'collection_members')).toBe(2);
   });
 
   test('when the asset manager leaves, the collection and shared assets carry on under the successor', async () => {
@@ -842,11 +863,12 @@ describe('leaving, deleting and dissolving', () => {
 
     expect(res.status).toBe(200);
     const ours = `team_id = '${team.teamId}'`;
-    for (const table of ['asset_items', 'asset_collections', 'asset_submissions', 'asset_options', 'asset_team_slack']) {
+    for (const table of ['asset_items', 'collections', 'asset_options', 'asset_team_slack']) {
       expect([table, countRows(team.ctx, table, ours)]).toEqual([table, 0]);
     }
     expect(countRows(team.ctx, 'asset_items', `team_id = '${lone.teamId}'`)).toBe(1);
-    expect(countRows(team.ctx, 'asset_submissions', `team_id = '${lone.teamId}'`)).toBe(1);
+    expect(countRows(team.ctx, 'collections', `team_id = '${lone.teamId}'`)).toBe(1);
+    expect(countRows(team.ctx, 'collection_members')).toBe(1);
   });
 
   /** 다른 팀: 자산 하나와 진행 중인 취합 하나 */

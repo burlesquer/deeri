@@ -24,7 +24,7 @@ export function createBalanceReader({ settings, transactions }: Deps): BalanceRe
     sourcesFor(userId, teamId) {
       const used = transactions.usedByMonth(userId);
       return {
-        anchor: settings.prevBalance(userId),
+        anchors: settings.prevBalances(userId),
         creditOf: creditLookup(teamId),
         usedOf: (month) => used.get(month) ?? 0,
       };

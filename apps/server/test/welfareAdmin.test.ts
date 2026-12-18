@@ -16,6 +16,7 @@ import {
   errorCodeOf,
   item,
   readWorkbook,
+  seedEndedCollection,
   signupAndJoin,
   teamInvariantViolations,
   TEST_WELFARE_KEY,
@@ -28,8 +29,10 @@ import {
   HOUR,
   reportFailure,
   reportVerified,
+  balanceSince,
   setPrevBalance,
-  settleCaptures,
+  finishMonth,
+  requestCollection,
   upload,
   uploadCapture,
   verifyCard,
@@ -40,6 +43,14 @@ import { createSecretBox } from '../src/features/welfare/secretBox.js';
 const BOT_TOKEN = 'xoxb-1111-2222-secretTAIL9f3a';
 
 let team: WelfareTeam;
+/** 그 달이 끝나고, 전월 잔액이 있는 사람 모두의 취합도 끝났다: 장부를 받을 수 있다. */
+const closeMonth = (month: string): void => {
+  finishMonth(team.ctx, month);
+  const done = team.ctx.db.prepare(`SELECT 1 FROM collections WHERE feature = 'welfare' AND scope = ?`).get(month);
+  if (done) return;
+  const rows = team.ctx.db.prepare('SELECT DISTINCT user_id AS id FROM welfare_prev_balances').all() as { id: string }[];
+  seedEndedCollection(team.ctx.db, team.ctx.clock.now(), team.teamId, 'welfare', month, rows.map(({ id }) => id));
+};
 beforeEach(async () => {
   team = await createWelfareTeam();
 });
@@ -219,6 +230,7 @@ describe('welfare admin: credit and collect status', () => {
     for (let i = 0; i < 3; i += 1) dataOf(await reportFailure(team.ctx, newcomer.token));
     await uploadCapture(team.ctx, team.member.token, '2026-05');
     await uploadCapture(team.ctx, mgr(), '2026-05');
+    const { collection } = dataOf(await requestCollection(team.ctx, mgr(), '2026-05'));
     dataOf(
       await call(team.ctx, 'POST', '/welfare/captures/sign?month=2026-05', {
         token: mgr(),
@@ -231,6 +243,7 @@ describe('welfare admin: credit and collect status', () => {
 
     expect(status).toEqual({
       captureMonth: '2026-05',
+      collection: { ...collection, signed: 1 },
       checkedAt: new Date(team.ctx.clock.now()).toISOString(),
       members: [
         {
@@ -241,6 +254,7 @@ describe('welfare admin: credit and collect status', () => {
           lastCollectedAt: collectedAt,
           lastError: null,
           lastMonthCapture: 'signed',
+          signStatus: 'signed',
         },
         {
           userId: team.member.user.id,
@@ -250,6 +264,7 @@ describe('welfare admin: credit and collect status', () => {
           lastCollectedAt: collectedAt,
           lastError: { reason: 'SITE_ERROR', at: failedAt },
           lastMonthCapture: 'unsigned',
+          signStatus: 'pending',
         },
         {
           userId: newcomer.user.id,
@@ -259,6 +274,7 @@ describe('welfare admin: credit and collect status', () => {
           lastCollectedAt: null,
           lastError: { reason: 'LOGIN_FAILED', at: failedAt },
           lastMonthCapture: 'none',
+          signStatus: null,
         },
       ],
     });
@@ -281,7 +297,7 @@ describe('welfare admin: credit and collect status', () => {
 
 describe('GET /welfare/admin/ledger', () => {
   const ledger = (month = '2026-06') => {
-    settleCaptures(team.ctx, month);
+    closeMonth(month);
     return get<WelfareLedgerDto>(`/welfare/admin/ledger?month=${month}`);
   };
   const sheetOf = async (dto: WelfareLedgerDto, name = '2026년 6월') => {
@@ -339,7 +355,15 @@ describe('GET /welfare/admin/ledger', () => {
     expect(dto).toMatchObject({ includedCount: 2, excludedNicknames: ['pending_1'] });
     expect(namesIn(await sheetOf(dto))).toEqual(['Name manager', 'Name member']);
 
+    // 그 달이 지난 뒤에 처음 기입했으면 여전히 빠진다.
     await setPrevBalance(team.ctx, mgr(), pending.user.id, 0);
+    expect(await ledger()).toMatchObject({ includedCount: 2, excludedNicknames: ['pending_1'] });
+
+    // 잔액이 있어도 취합하지 않은 사람은 들어가지 않는다. 더는 잔액이 없어 빠진 사람이 아니므로 이름도 적지 않는다.
+    balanceSince(team.ctx, pending.user.id, '2026-06');
+    expect(await ledger()).toMatchObject({ includedCount: 2, excludedNicknames: [] });
+
+    team.ctx.db.prepare('INSERT INTO collection_members (collection_id, user_id, signed_at) SELECT id, ?, 1 FROM collections').run(pending.user.id);
     const after = await ledger();
     expect(after).toMatchObject({ includedCount: 3, excludedNicknames: [] });
     expect(namesIn(await sheetOf(after))).toEqual(['Name manager', 'Name member', 'Name pending']);
@@ -372,11 +396,29 @@ describe('GET /welfare/admin/ledger', () => {
     expect(['G', 'H', 'J'].map((c) => sheet.getCell(`${c}9`).value)).toEqual([300_000, 250_000, 40_000]);
     expect(sheet.getCell('K9').value).toEqual({ formula: 'I9-J9', result: 510_000 });
   });
+
+  test('after the balance is corrected later, a past month keeps the balance it had; the corrected one counts from its own month', async () => {
+    const { ctx, member } = team;
+    // 세션은 30일이면 끝난다. 석 달 뒤에도 같은 토큰을 쓰게 늘려 둔다.
+    ctx.db.prepare('UPDATE sessions SET expires_at = ?').run(ctx.clock.now() + 200 * 24 * 60 * 60 * 1000);
+    await setPrevBalance(ctx, mgr(), member.user.id, 100_000);
+    const balanceIn = async (month: string) => (await sheetOf(await ledger(month), `2026년 ${Number(month.slice(5))}월`)).getCell('H9').value;
+    finishMonth(ctx, '2026-07');
+    expect([await balanceIn('2026-06'), await balanceIn('2026-07')]).toEqual([100_000, 400_000]);
+
+    await setPrevBalance(ctx, mgr(), member.user.id, 5_000);
+    expect([await balanceIn('2026-06'), await balanceIn('2026-07')]).toEqual([100_000, 400_000]);
+    // 같은 달에 다시 고치면 그 달의 값만 바뀐다.
+    await setPrevBalance(ctx, mgr(), member.user.id, 7_000);
+    expect(countRows(ctx, 'welfare_prev_balances', `user_id = '${member.user.id}'`)).toBe(2);
+    finishMonth(ctx, '2026-08');
+    expect([await balanceIn('2026-06'), await balanceIn('2026-07'), await balanceIn('2026-08')]).toEqual([100_000, 400_000, 7_000]);
+  });
 });
 
 describe('ledger: names, department and card numbers from before this was collected', () => {
   const ledgerSheet = async () => {
-    settleCaptures(team.ctx, '2026-06');
+    closeMonth('2026-06');
     const dto = await get<WelfareLedgerDto>('/welfare/admin/ledger?month=2026-06');
     const sheet = (await readWorkbook(Buffer.from(dto.base64, 'base64'))).getWorksheet('2026년 6월');
     if (!sheet) throw new Error('sheet missing');
@@ -404,7 +446,7 @@ describe('ledger: names, department and card numbers from before this was collec
     dataOf(await call(team.ctx, 'PUT', '/me/profile', { token: team.member.token, body: { nickname: '멤버', name: '이몽룡' } }));
     dataOf(await call(team.ctx, 'PUT', '/teams/mine', { token: mgr(), body: { department: '보안연구소', name: '분석1팀' } }));
 
-    settleCaptures(team.ctx, '2026-01');
+    closeMonth('2026-01');
     const dto = await get<WelfareLedgerDto>('/welfare/admin/ledger?month=2026-01', team.member.token);
     const sheet = (await readWorkbook(Buffer.from(dto.base64, 'base64'))).getWorksheet('2026년 1월');
 

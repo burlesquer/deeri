@@ -1,5 +1,5 @@
 import type { Db } from '../../db/connection.js';
-import { integer, nullableInteger, nullableText, type Row } from '../../db/row.js';
+import { integer, nullableInteger, nullableText, text, type Row } from '../../db/row.js';
 
 export interface CollectState {
   lastCollectedAt: number | null;
@@ -26,6 +26,11 @@ function toState(row: Row): CollectState {
   };
 }
 
+const toMonth = (row: Row): MonthState => ({
+  collectedAt: nullableInteger(row, 'collected_at'),
+  emptyPending: integer(row, 'empty_pending') === 1,
+});
+
 /** 사람별 수집 상태(마지막 수집·마지막 실패)와 달별 수집 표시 */
 export interface WelfareCollectRepository {
   state(userId: string): CollectState;
@@ -33,6 +38,8 @@ export interface WelfareCollectRepository {
   markFailed(userId: string, teamId: string, reason: string, at: number): void;
   clearError(userId: string): void;
   month(userId: string, month: string): MonthState;
+  /** 표시가 남아 있는 달들. collectedAt이 null이면 옛 달을 채우다 한 번 실패한 달이다. */
+  months(userId: string): Map<string, MonthState>;
   saveMonth(userId: string, teamId: string, month: string, state: MonthState): void;
   /** 카드가 바뀌었을 때: 그 사람의 수집 상태를 모두 지운다. */
   deleteUser(userId: string): void;
@@ -75,12 +82,16 @@ export function createWelfareCollectRepository(db: Db): WelfareCollectRepository
       const row = db
         .prepare('SELECT * FROM welfare_month_state WHERE user_id = ? AND month = ?')
         .get(userId, month);
-      if (!row) return NO_MONTH;
-      return {
-        collectedAt: nullableInteger(row, 'collected_at'),
-        emptyPending: integer(row, 'empty_pending') === 1,
-      };
+      return row ? toMonth(row) : NO_MONTH;
     },
+
+    months: (userId) =>
+      new Map(
+        db
+          .prepare('SELECT * FROM welfare_month_state WHERE user_id = ?')
+          .all(userId)
+          .map((row) => [text(row, 'month'), toMonth(row)]),
+      ),
 
     saveMonth: (userId, teamId, month, state) => {
       db.prepare(

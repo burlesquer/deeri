@@ -2,10 +2,13 @@ import {
   collectorCredentialsSchema,
   type CollectorCaptureRequest,
   type CollectorCaptureResult,
+  type CollectorCollectMonthsRequest,
+  type CollectorCollectMonthsResult,
   type CollectorCollectRequest,
   type CollectorCollectResult,
   type CollectorCredentials,
   type CollectorFailure,
+  type CollectorMonthHandler,
   type CollectorVerifyResult,
 } from '@deeri/shared';
 import type { Driver } from './drivers/driver.js';
@@ -26,7 +29,7 @@ export interface CollectorOptions {
   browserPath?: string;
   /** 이 아래에 작업마다 새 프로필 폴더를 만들고, 작업이 끝나면 지운다. */
   userDataRoot: string;
-  /** 작업 하나(로그인~로그아웃)에 허용하는 시간. 기본 240초. 넘기면 브라우저를 끝내고 SITE_ERROR. */
+  /** 작업 하나(로그인~로그아웃)에 허용하는 시간. 기본 240초. 넘기면 브라우저를 끝내고 SITE_ERROR. collectMonths는 한 달마다 다시 센다. */
   jobTimeoutMs?: number;
   /** 단계 이름만 받는다. 아이디·비밀번호·카드번호·내역 같은 값은 절대 넘어가지 않는다. */
   onNote?: (note: string) => void;
@@ -35,6 +38,11 @@ export interface CollectorOptions {
 export interface Collector {
   verify(credentials: CollectorCredentials): Promise<CollectorVerifyResult>;
   collect(request: CollectorCollectRequest): Promise<CollectorCollectResult>;
+  /** 한 번 로그인해서 여러 달을 차례로 수집한다. 한 달을 마칠 때마다 onMonth로 넘긴다. */
+  collectMonths(
+    request: CollectorCollectMonthsRequest,
+    onMonth: CollectorMonthHandler,
+  ): Promise<CollectorCollectMonthsResult>;
   capture(request: CollectorCaptureRequest): Promise<CollectorCaptureResult>;
   /** 돌고 있거나 기다리는 작업이 있는지 */
   readonly busy: boolean;
@@ -53,7 +61,7 @@ export interface CollectorInternals {
   maxQueued?: number;
 }
 
-type JobKind = 'verify' | 'collect' | 'capture';
+type JobKind = 'verify' | 'collect' | 'collect-months' | 'capture';
 
 function secretsOf(credentials: CollectorCredentials): readonly string[] {
   return [credentials.loginId, credentials.password, credentials.cardSuffix];
@@ -104,7 +112,7 @@ export function createCollectorWithInternals(options: CollectorOptions, internal
   async function run<R extends { ok: true }>(
     kind: JobKind,
     credentials: CollectorCredentials,
-    work: (signal: AbortSignal) => Promise<R | CollectorFailure>,
+    work: (signal: AbortSignal, keepAlive: () => void) => Promise<R | CollectorFailure>,
   ): Promise<R | CollectorFailure> {
     const parsed = collectorCredentialsSchema.safeParse(credentials);
     if (!parsed.success) return siteError('invalid credentials format', secretsFromUnknown(credentials));
@@ -113,9 +121,9 @@ export function createCollectorWithInternals(options: CollectorOptions, internal
     note(`${kind}:queued`);
     let result: R | CollectorFailure;
     try {
-      const raw = await queue.run((signal) => {
+      const raw = await queue.run((signal, keepAlive) => {
         note(`${kind}:start`);
-        return work(signal);
+        return work(signal, keepAlive);
       });
       // 드라이버가 만든 상세도 내보내기 직전에 한 번 더 가린다.
       result = raw.ok ? raw : { ...raw, detail: redactSecrets(raw.detail, secrets).slice(0, MAX_DETAIL_LENGTH) };
@@ -129,7 +137,34 @@ export function createCollectorWithInternals(options: CollectorOptions, internal
     return result;
   }
 
+  async function collectMonths(
+    request: CollectorCollectMonthsRequest,
+    onMonth: CollectorMonthHandler,
+  ): Promise<CollectorCollectMonthsResult> {
+    // 시간 초과처럼 드라이버 밖에서 끝난 실패도 어느 달이었는지 알 수 있게 여기서 적어 둔다.
+    let month: string | null = null;
+    const result = await run<{ ok: true }>('collect-months', request.credentials, (signal, keepAlive) =>
+      driver.collectMonths(
+        request,
+        {
+          started: (next) => {
+            month = next;
+          },
+          done: async (finished, items) => {
+            const goOn = await onMonth(finished, items);
+            month = null;
+            keepAlive();
+            return goOn;
+          },
+        },
+        signal,
+      ),
+    );
+    return result.ok ? result : { ...result, month };
+  }
+
   return {
+    collectMonths,
     verify: (credentials) =>
       run<{ ok: true }>('verify', credentials, (signal) => driver.verify(credentials, signal)),
     collect: (request) =>

@@ -38,10 +38,17 @@ import {
   ledgerSheetName,
   maskedCard,
 } from '../src/features/welfare/ledger.js';
-import { blockedMessage, briefingMessage, captureMessage, newItemsMessage, won } from '../src/features/welfare/messages.js';
+import {
+  blockedMessage,
+  briefingMessage,
+  captureMessage,
+  captureToSignMessage,
+  newItemsMessage,
+  welfareCollectionMessages,
+  won,
+} from '../src/features/welfare/messages.js';
 import { dueJobs, type JobName } from '../src/features/welfare/schedule.js';
 import { createSecretBox } from '../src/features/welfare/secretBox.js';
-import { drawSignature, isSignatureTooLong, thicknessFor } from '../src/features/welfare/signature.js';
 import { capturesDirFor, resolveWelfareKey } from '../src/features/welfare/welfareKey.js';
 import { pngHeaderOnly, readWorkbook, solidPng } from './helpers/testApp.js';
 import {
@@ -120,7 +127,7 @@ describe('welfare dates (KST)', () => {
 
 describe('welfare balance math', () => {
   const sources = (overrides: Partial<BalanceSources> & { used?: Record<string, number> }): BalanceSources => ({
-    anchor: null,
+    anchors: [],
     creditOf: () => 300_000,
     usedOf: (month) => overrides.used?.[month] ?? 0,
     ...overrides,
@@ -131,13 +138,13 @@ describe('welfare balance math', () => {
   });
 
   test('the entered amount is the previous balance of the month it was entered in', () => {
-    const s = sources({ anchor: { month: '2026-04', amount: 50_000 } });
+    const s = sources({ anchors: [{ month: '2026-04', amount: 50_000 }] });
     expect(prevBalanceOf('2026-04', s)).toBe(50_000);
     expect(prevBalanceOf('2026-03', s)).toBe(0);
   });
 
   test('a negative entered amount is kept and rolls forward like any other', () => {
-    const s = sources({ anchor: { month: '2026-04', amount: -12_300 }, used: { '2026-04': 100_000 } });
+    const s = sources({ anchors: [{ month: '2026-04', amount: -12_300 }], used: { '2026-04': 100_000 } });
     expect(prevBalanceOf('2026-04', s)).toBe(-12_300);
     expect(prevBalanceOf('2026-05', s)).toBe(187_700);
     expect(monthBalanceOf('2026-04', s)).toMatchObject({ availableAmount: 287_700, remainingAmount: 187_700, usedPercent: 35 });
@@ -145,7 +152,7 @@ describe('welfare balance math', () => {
 
   test('later months roll forward: previous + credit - used, month by month', () => {
     const s = sources({
-      anchor: { month: '2026-04', amount: 50_000 },
+      anchors: [{ month: '2026-04', amount: 50_000 }],
       used: { '2026-04': 120_000, '2026-05': 400_000 },
     });
     expect(prevBalanceOf('2026-05', s)).toBe(230_000);
@@ -154,7 +161,7 @@ describe('welfare balance math', () => {
 
   test('each month uses the credit that applied in that month', () => {
     const s = sources({
-      anchor: { month: '2026-04', amount: 0 },
+      anchors: [{ month: '2026-04', amount: 0 }],
       creditOf: (month) => (month >= '2026-05' ? 500_000 : 300_000),
     });
     expect(prevBalanceOf('2026-06', s)).toBe(800_000);
@@ -164,7 +171,7 @@ describe('welfare balance math', () => {
   test('month balance: available, remaining and rounded percent', () => {
     const balance = monthBalanceOf(
       '2026-06',
-      sources({ anchor: { month: '2026-06', amount: 100_000 }, used: { '2026-06': 133_333 } }),
+      sources({ anchors: [{ month: '2026-06', amount: 100_000 }], used: { '2026-06': 133_333 } }),
     );
     expect(balance).toEqual({
       month: '2026-06',
@@ -466,59 +473,28 @@ describe('welfare 슬랙 messages', () => {
 
   test('capture notice names the year and month', () => {
     expect(captureMessage('2026-05')).toBe(
-      '📸 2026년 5월 법인카드 이용내역 최종 캡처가 준비됐습니다. Deeri 앱 > 복리후생비 > 사용내역 > 캡처에서 확인하고 서명해 주세요.',
+      '📸 2026년 5월 법인카드 이용내역 최종 캡처가 준비됐습니다. 복후비 관리자가 취합을 요청하면 서명할 수 있습니다.',
     );
   });
-});
 
-describe('welfare signature drawing', () => {
-  const pixel = (png: Buffer, x: number, y: number) => {
-    const image = PNG.sync.read(png);
-    const offset = (y * image.width + x) * 4;
-    return [...image.data.subarray(offset, offset + 4)];
-  };
-  const WHITE = [255, 255, 255, 255];
+  test('a collection asks to sign, or to get a capture made first', () => {
+    // 2026-12-04 22:00 KST
+    const deadline = Date.UTC(2026, 11, 4, 13, 0);
+    const date = '서명 기한: 2026년 12월 4일 22:00까지';
+    const until = `${date} (지나면 자동 서명)`;
+    const sign = 'Deeri 앱 > 복리후생비 > 사용내역 > 캡처에서 확인하고 서명해 주세요.';
+    const prepare = 'PC에서 Deeri를 켜 두고, 재인증이 필요하면 복리후생비 > 계정에서 인증해 주세요.';
 
-  test('thickness scales with the image width and is at least 3px', () => {
-    expect(thicknessFor(600)).toBe(3);
-    expect(thicknessFor(1500)).toBe(5);
-    expect(thicknessFor(3000)).toBe(10);
-  });
-
-  test('connects consecutive points with dark ink and leaves the rest untouched', () => {
-    const signed = drawSignature(solidPng(101, 51), [
-      [
-        { x: 0.1, y: 0.5 },
-        { x: 0.9, y: 0.5 },
-      ],
-    ]);
-
-    expect(pixel(signed, 50, 25)).not.toEqual(WHITE);
-    expect(pixel(signed, 50, 25)[0]).toBeLessThan(60);
-    expect(pixel(signed, 50, 26)).not.toEqual(WHITE);
-    expect(pixel(signed, 50, 5)).toEqual(WHITE);
-    expect(pixel(signed, 2, 25)).toEqual(WHITE);
-    expect(PNG.sync.read(signed)).toMatchObject({ width: 101, height: 51 });
-  });
-
-  test('a single-point stroke is a dot, even in a corner', () => {
-    const signed = drawSignature(solidPng(101, 51), [[{ x: 0.5, y: 0.5 }], [{ x: 1, y: 1 }]]);
-
-    expect(pixel(signed, 50, 25)).not.toEqual(WHITE);
-    expect(pixel(signed, 100, 50)).not.toEqual(WHITE);
-    expect(pixel(signed, 60, 25)).toEqual(WHITE);
-  });
-
-  test('an absurdly long scribble is detected from the image size alone, without decoding', () => {
-    const zigzag = Array.from({ length: 2000 }, (_, i) => ({ x: i % 2, y: (i % 3) / 2 }));
-    const line = [
-      { x: 0.1, y: 0.5 },
-      { x: 0.9, y: 0.5 },
-    ];
-
-    expect(isSignatureTooLong([zigzag], { width: 60, height: 40 })).toBe(true);
-    expect(isSignatureTooLong([line, line], { width: 60, height: 40 })).toBe(false);
-    expect(isSignatureTooLong([[{ x: 0.5, y: 0.5 }]], { width: 1920, height: 40_000 })).toBe(false);
+    expect(welfareCollectionMessages('2026-11', true).requested(deadline)).toBe(
+      ['복리후생비 11월 취합 요청이 왔습니다.', sign, until].join('\n'),
+    );
+    expect(welfareCollectionMessages('2026-11', false).requested(deadline)).toBe(
+      ['복리후생비 11월 취합 요청이 왔는데, 아직 캡처가 없습니다.', prepare, date].join('\n'),
+    );
+    expect(welfareCollectionMessages('2026-11', false).deadlineChanged(deadline)).toBe(
+      ['복리후생비 11월 서명 기한이 바뀌었습니다.', `지금은 캡처가 없습니다. ${prepare}`, date].join('\n'),
+    );
+    expect(captureToSignMessage('2026-11', deadline)).toBe(['📸 복리후생비 11월 캡처가 만들어졌습니다.', sign, until].join('\n'));
   });
 });
 
@@ -586,17 +562,16 @@ describe('welfare capture store', () => {
     expect(() => store.write('team-1', 'a/b', '2026-05', png, SIZE)).toThrow(/Unsafe/);
     expect(() => store.write('team-1', 'user-1', '../2026-05', png, SIZE)).toThrow(/Unsafe/);
     expect(() => store.read('../outside.png')).toThrow(/escapes/);
-    expect(() => store.replace('../../outside.png', png)).toThrow(/escapes/);
     expect(() => store.removeTeam('../x')).toThrow(/Unsafe/);
   });
 
-  test('replace swaps the content; removing a user or a team removes their files', () => {
+  test('writing again swaps the content; removing a user or a team removes their files', () => {
     const store = createCaptureStore(dir);
     const a = store.write('team-1', 'user-1', '2026-05', solidPng(), SIZE);
     const b = store.write('team-1', 'user-2', '2026-05', solidPng(), SIZE);
     const c = store.write('team-2', 'user-3', '2026-05', solidPng(), SIZE);
 
-    store.replace(a.filePath, solidPng(10, 10));
+    store.write('team-1', 'user-1', '2026-05', solidPng(10, 10), { width: 10, height: 10 });
     expect(store.read(a.filePath)?.equals(solidPng(10, 10))).toBe(true);
 
     store.removeUser('team-1', 'user-1');

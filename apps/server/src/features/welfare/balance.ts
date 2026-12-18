@@ -8,7 +8,8 @@ export interface BalanceAnchor {
 }
 
 export interface BalanceSources {
-  anchor: BalanceAnchor | null;
+  /** 기입한 달마다 하나. 순서는 상관없다. */
+  anchors: readonly BalanceAnchor[];
   /** 그 달의 팀 크레딧 */
   creditOf(month: string): number;
   /** 그 달에 그 사람이 쓴 금액 합계 */
@@ -17,12 +18,15 @@ export interface BalanceSources {
 
 /**
  * 어떤 달의 전월 잔액.
- * 기입한 달이면 기입한 값, 그 뒤의 달이면 한 달씩 "전월잔액 + 크레딧 - 사용금액"을 굴려 온 값,
- * 기입하지 않았거나 기입한 달보다 앞이면 0.
+ * 기입한 달이면 기입한 값, 그 뒤의 달이면 한 달씩 "전월잔액 + 크레딧 - 사용금액"을 굴려 온 값.
+ * 여러 번 기입했으면 그 달까지의 마지막 것에서 굴린다: 나중에 고쳐도 앞 달의 값은 바뀌지 않는다.
+ * 기입하지 않았거나 처음 기입한 달보다 앞이면 0.
  */
 export function prevBalanceOf(month: string, sources: BalanceSources): number {
-  const { anchor } = sources;
-  if (!anchor || month < anchor.month) return 0;
+  const anchor = sources.anchors
+    .filter((entry) => entry.month <= month)
+    .reduce<BalanceAnchor | null>((latest, entry) => (latest && latest.month > entry.month ? latest : entry), null);
+  if (!anchor) return 0;
   return monthsBetween(anchor.month, addMonths(month, -1)).reduce(
     (balance, past) => balance + sources.creditOf(past) - sources.usedOf(past),
     anchor.amount,

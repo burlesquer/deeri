@@ -7,7 +7,7 @@ import { buildApp } from '../src/app.js';
 import { openDatabase, type Db } from '../src/db/connection.js';
 import { LATEST_SCHEMA_VERSION, migrate } from '../src/db/migrate.js';
 import { hashPassword, sha256 } from '../src/lib/crypto.js';
-import { FakeSender, teamInvariantViolations } from './helpers/testApp.js';
+import { FakeSender, seedEndedCollection, teamInvariantViolations } from './helpers/testApp.js';
 
 /** account_type 컬럼이 있던 마지막 스키마 버전 */
 const VERSION_WITH_ACCOUNT_TYPE = 2;
@@ -229,10 +229,10 @@ describe('migrate', () => {
       db
         .prepare(
           `INSERT INTO teams (id, name, code, admin_user_id, welfare_manager_user_id, asset_manager_user_id,
-                              parking_manager_user_id, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+                              parking_manager_user_id, weekly_report_manager_user_id, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .run(id, '새팀', code, adminUserId, adminUserId, adminUserId, adminUserId, NOW);
+        .run(id, '새팀', code, adminUserId, adminUserId, adminUserId, adminUserId, adminUserId, NOW);
 
     expect(() => insertTeam('t2', 'UVWXYZ', null)).toThrow(/NOT NULL/);
     expect(() => insertTeam('t3', 'UVWXYZ', 'nobody')).toThrow(/FOREIGN KEY/);
@@ -305,7 +305,7 @@ describe('migrate', () => {
       name: null,
       slackId: 'U0000AAAA',
       character: JSON.parse(CHARACTER),
-      team: { id: 'team-1', department: '', name: '디자인팀', code: 'ABCDEF', role: 'admin', welfareManager: true, assetManager: true, parkingManager: true },
+      team: { id: 'team-1', department: '', name: '디자인팀', code: 'ABCDEF', role: 'admin', welfareManager: true, assetManager: true, parkingManager: true, weeklyReportManager: true },
       pendingJoin: null,
       operator: false,
     });
@@ -403,7 +403,7 @@ describe('migrate', () => {
     migrate(db);
 
     expect(versionOf(db)).toBe(LATEST_SCHEMA_VERSION);
-    expect(LATEST_SCHEMA_VERSION).toBe(26);
+    expect(LATEST_SCHEMA_VERSION).toBe(37);
     expect(
       db.prepare('SELECT id, admin_user_id, welfare_manager_user_id FROM teams ORDER BY id').all(),
     ).toEqual([
@@ -642,6 +642,7 @@ describe('migrate', () => {
         welfare_manager_user_id: 'user-member',
         asset_manager_user_id: 'user-admin',
         parking_manager_user_id: 'user-admin',
+        weekly_report_manager_user_id: 'user-admin',
         created_at: expect.any(Number),
         department: '연구소',
       },
@@ -776,6 +777,7 @@ describe('migrate', () => {
     const { app, as } = await appOn(db);
     const mine = await app.inject({ method: 'GET', url: '/assets/mine', headers: as('user-member-token') });
     const view = await app.inject({ method: 'GET', url: '/assets/admin/team', headers: as('user-admin-token') });
+    seedEndedCollection(db, NOW + DAY, 'team-2', 'asset');
     const soloLedger = await app.inject({ method: 'GET', url: '/assets/admin/ledger', headers: as('user-loner-token') });
     // 다시 만든 표가 취합과 사용자를 제대로 가리킨다.
     db.prepare(`DELETE FROM asset_collections WHERE id = 'col-2'`).run();
@@ -790,7 +792,7 @@ describe('migrate', () => {
       ['user-member', 'pending', null, 2, 0],
     ]);
     expect(team.counts).toEqual({ assets: 4, reissues: 2 });
-    expect(soloLedger.json()).toMatchObject({ error: { code: 'ASSET_LEDGER_NOT_READY' } });
+    expect(soloLedger.json()).toMatchObject({ success: true });
     expect(count(db, 'asset_submissions')).toBe(2);
     expect(() =>
       db.prepare(`INSERT INTO asset_submissions (collection_id, user_id, team_id) VALUES ('col-1', 'nobody', 'team-1')`).run(),
@@ -875,6 +877,36 @@ describe('migrate', () => {
       { id: 'n1', title: '서버 점검이 있습니다.', body: '서버 점검이 있습니다.' },
       { id: 'n2', title: '점검 안내', body: '점검 안내 \n내일 9시부터입니다.' },
       { id: 'n3', title: '가'.repeat(40), body: '가'.repeat(50) },
+    ]);
+  });
+
+  test('dropping the weekly report settings works with saved ones in place', async () => {
+    const VERSION_WITH_SETTINGS = 33;
+    await seedVersion4();
+    const db = open();
+    migrate(db, VERSION_WITH_SETTINGS);
+    db.prepare(`INSERT INTO weekly_report_settings VALUES ('team-1', '2026-12-14', 3, '15:30', 1, 2, '10:00', 5)`).run();
+
+    migrate(db);
+
+    expect(versionOf(db)).toBe(LATEST_SCHEMA_VERSION);
+    expect(db.prepare(`SELECT name FROM sqlite_master WHERE name = 'weekly_report_settings'`).all()).toEqual([]);
+  });
+
+  test('dropping where a typed-in project goes keeps the kind chosen for the week', async () => {
+    const VERSION_WITH_PLACEMENT = 36;
+    await seedVersion4();
+    const db = open();
+    migrate(db, VERSION_WITH_PLACEMENT);
+    db.prepare(
+      `INSERT INTO weekly_report_arrangements VALUES ('team-1', '2026-12-14', 'direct:a', 'kind-1', 'merge', 'project:b')`,
+    ).run();
+
+    migrate(db);
+
+    expect(columnsOf(db, 'weekly_report_arrangements')).toEqual(['team_id', 'week_start', 'project_key', 'kind_id']);
+    expect(db.prepare('SELECT project_key, kind_id FROM weekly_report_arrangements').all()).toEqual([
+      { project_key: 'direct:a', kind_id: 'kind-1' },
     ]);
   });
 

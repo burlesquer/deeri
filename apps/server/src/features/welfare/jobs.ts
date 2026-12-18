@@ -1,5 +1,6 @@
 import { DAY_MS, type Clock } from '../../lib/clock.js';
 import type { UserRepository } from '../auth/userRepository.js';
+import type { CollectionRepository } from '../collections/repository.js';
 import type { WelfareAccess } from './access.js';
 import type { WelfareAccountRepository } from './accountRepository.js';
 import { prevBalanceOf, summaryOf } from './balance.js';
@@ -20,7 +21,7 @@ const JOB_MARKER_RETENTION_MS = 60 * DAY_MS;
 export interface WelfareJobs {
   /** 올라와 있는 내역으로 아침 브리핑을 보낸다. 서버가 수집하지는 않는다. */
   briefing(): void;
-  /** 작년 1월 1일 이전 내역과 캡처, 오래된 표시를 지운다. */
+  /** 작년 1월 1일 이전 내역·캡처·취합과 오래된 표시를 지운다. */
   purge(): void;
   /** 지금 돌려야 하는 작업을 모두 돌린다. */
   runDue(): Promise<void>;
@@ -36,6 +37,7 @@ interface Deps {
   accounts: WelfareAccountRepository;
   transactions: WelfareTransactionRepository;
   captures: WelfareCaptureRepository;
+  collections: Pick<CollectionRepository, 'deleteScopesBefore'>;
   collects: Pick<WelfareCollectRepository, 'deleteMonthsBefore'>;
   settings: WelfareSettingsRepository;
   store: CaptureStore;
@@ -46,7 +48,8 @@ interface Deps {
 }
 
 export function createWelfareJobs(deps: Deps): WelfareJobs {
-  const { users, access, accounts, transactions, captures, collects, settings, store, balances, messenger, clock, log } = deps;
+  const { users, access, accounts, transactions, captures, collections, collects, settings, store, balances, messenger, clock, log } =
+    deps;
 
   /** 받는 사람: 인증됐고, 잠기지 않았고, 전월 잔액이 기입됐고, 브리핑 알림을 켰다. 각자 자기 숫자만 받는다. */
   const briefing = (): void => {
@@ -61,10 +64,10 @@ export function createWelfareJobs(deps: Deps): WelfareJobs {
 
   /** 내역을 지우기 전에, 지워질 달에 기입된 전월 잔액을 보관 범위의 첫 달로 굴려 둔다. */
   const carryAnchorsForward = (minMonth: string): void => {
-    for (const entry of settings.listPrevBalances()) {
-      if (entry.month >= minMonth) continue;
+    const old = settings.listPrevBalances().filter(({ month }) => month < minMonth);
+    for (const entry of new Map(old.map((item) => [item.userId, item])).values()) {
       const sources = balances.sourcesFor(entry.userId, entry.teamId);
-      settings.moveAnchor(entry.userId, { month: minMonth, amount: prevBalanceOf(minMonth, sources) });
+      settings.carryForward(entry.userId, { month: minMonth, amount: prevBalanceOf(minMonth, sources) });
     }
   };
 
@@ -75,6 +78,7 @@ export function createWelfareJobs(deps: Deps): WelfareJobs {
     transactions.deleteBefore(minAllowedDate(now));
     for (const capture of captures.listBefore(minMonth)) store.remove(capture.filePath);
     captures.deleteBefore(minMonth);
+    collections.deleteScopesBefore(minMonth);
     collects.deleteMonthsBefore(minMonth);
     settings.deleteRunsBefore(now - JOB_MARKER_RETENTION_MS);
   };

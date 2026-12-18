@@ -149,6 +149,24 @@ describe.skipIf(browser === null)('wooricard collector against the mock site', (
     expect(site.authAttempts).toHaveLength(1);
   }, 60_000);
 
+  it('collects several months with a single login, keeping their rows apart', async () => {
+    const months = ['2026-11', '2026-10', '2026-12'].map((month) => ({ month, knownApprovalNos: [] }));
+    const seen: [string, number][] = [];
+    const result = await makeCollector().collectMonths({ credentials, months, today: '2026-12-09' }, async (month, items) => {
+      expect(items.every((item) => item.date.startsWith(month))).toBe(true);
+      seen.push([month, items.length]);
+      return true;
+    });
+
+    expect(result).toEqual({ ok: true });
+    // 10월은 내역이 없는 달이다.
+    expect(seen).toEqual([['2026-11', 59], ['2026-10', 0], ['2026-12', 2]]);
+    expect(site.historyQueries.every((query) => query.card === 'C2')).toBe(true);
+    expect(site.authAttempts).toHaveLength(1);
+    expect(site.logouts).toBe(1);
+    expect(await readdir(root)).toEqual([]);
+  }, 60_000);
+
   it('captures the history page as PNG bytes', async () => {
     const result = await makeCollector().capture(novemberRequest);
     if (!result.ok) throw new Error(`expected ok, got ${result.reason}: ${result.detail}`);

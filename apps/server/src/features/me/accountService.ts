@@ -2,6 +2,7 @@ import type { AccountDeleteRequest, PasswordChangeRequest } from '@deeri/shared'
 import { inTransaction, type Db } from '../../db/connection.js';
 import { hashPassword, verifyPassword } from '../../lib/crypto.js';
 import { AppError } from '../../lib/errors.js';
+import type { SettleLedgers } from '../collections/settler.js';
 import type { LoginGuard } from '../auth/loginGuard.js';
 import type { AuthContext } from '../auth/service.js';
 import type { SessionRepository } from '../auth/sessionRepository.js';
@@ -28,6 +29,8 @@ interface Deps {
   verification: Pick<VerificationService, 'forget'>;
   loginGuard: LoginGuard;
   codeGuesses: Pick<CodeGuessLimiter, 'forget'>;
+  /** 막 끝난 취합의 내용을 남긴다 */
+  settleLedgers: SettleLedgers;
 }
 
 export function createAccountService(deps: Deps): AccountService {
@@ -62,6 +65,8 @@ export function createAccountService(deps: Deps): AccountService {
 
     async deleteAccount({ user }, input) {
       const current = await confirmPassword(user, input.currentPassword);
+      // 비밀번호를 대조하는 사이 기한이 지난 취합에도 이 사람의 것이 남아야 한다.
+      deps.settleLedgers();
       const afterCommit = inTransaction(db, () => {
         const detached = current.membership
           ? teams.detach(current, input.successorId ? { successorId: input.successorId } : {})

@@ -10,8 +10,11 @@ export interface CaptureRecord {
   width: number;
   height: number;
   createdAt: number;
+  /** 서명을 그림에 그려 넣던 때(0.1.21까지)에 서명한 시각. 그 캡처는 원본이 없어, 새로 서명받을 때 PC가 다시 받아 온다. 그 뒤의 서명은 취합에 남는다. */
   signedAt: number | null;
 }
+
+export type NewCapture = Omit<CaptureRecord, 'signedAt'>;
 
 function toCapture(row: Row): CaptureRecord {
   return {
@@ -28,12 +31,8 @@ function toCapture(row: Row): CaptureRecord {
 
 export interface WelfareCaptureRepository {
   find(userId: string, month: string): CaptureRecord | null;
-  /** issuedAfter보다 뒤에 발급됐고 아직 서명하지 않은 캡처가 있는지 (서명 기한 안의 캡처) */
-  hasUnsigned(userId: string, issuedAfter: number): boolean;
-  /** 서명하지 않은 캡처는 새 것으로 바뀐다. 서명한 캡처가 있으면 호출하지 않는다. */
-  save(capture: CaptureRecord): void;
-  /** 서명하지 않은 행에만 적용된다. 바뀐 행이 있으면 참. */
-  markSigned(userId: string, month: string, at: number): boolean;
+  /** 있던 캡처는 새 것으로 바뀌고, 그림에 새긴 예전 서명도 함께 없어진다. 바꾸면 안 되는 캡처는 부르는 쪽이 거른다. */
+  save(capture: NewCapture): void;
   listBefore(month: string): CaptureRecord[];
   deleteBefore(month: string): void;
   /** 카드가 바뀌었을 때: 그 사람의 캡처 행을 모두 지운다(파일은 호출한 쪽이 지운다). */
@@ -49,22 +48,13 @@ export function createWelfareCaptureRepository(db: Db): WelfareCaptureRepository
       return row ? toCapture(row) : null;
     },
 
-    hasUnsigned: (userId, issuedAfter) =>
-      db
-        .prepare(
-          `SELECT 1 AS found FROM welfare_captures
-           WHERE user_id = ? AND signed_at IS NULL AND created_at > ? LIMIT 1`,
-        )
-        .get(userId, issuedAfter) !== undefined,
-
     save: (capture) => {
       db.prepare(
         `INSERT INTO welfare_captures (user_id, team_id, month, file_path, width, height, created_at, signed_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, NULL)
          ON CONFLICT (user_id, month) DO UPDATE SET
            team_id = excluded.team_id, file_path = excluded.file_path, width = excluded.width,
-           height = excluded.height, created_at = excluded.created_at
-         WHERE welfare_captures.signed_at IS NULL`,
+           height = excluded.height, created_at = excluded.created_at, signed_at = NULL`,
       ).run(
         capture.userId,
         capture.teamId,
@@ -75,16 +65,6 @@ export function createWelfareCaptureRepository(db: Db): WelfareCaptureRepository
         capture.createdAt,
       );
     },
-
-    markSigned: (userId, month, at) =>
-      Number(
-        db
-          .prepare(
-            `UPDATE welfare_captures SET signed_at = ?
-             WHERE user_id = ? AND month = ? AND signed_at IS NULL`,
-          )
-          .run(at, userId, month).changes,
-      ) > 0,
 
     listBefore: (month) =>
       db.prepare('SELECT * FROM welfare_captures WHERE month < ?').all(month).map(toCapture),

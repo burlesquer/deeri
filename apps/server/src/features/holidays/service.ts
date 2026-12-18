@@ -1,4 +1,4 @@
-import type { HolidaysDto } from '@deeri/shared';
+import type { HolidayDto, HolidaysDto } from '@deeri/shared';
 import type { Clock } from '../../lib/clock.js';
 import { fixedHolidaysOf, mergeHolidays } from './baseline.js';
 import type { HolidayFetcher } from './fetcher.js';
@@ -14,6 +14,8 @@ export interface HolidayLogger {
 export interface HolidayService {
   /** 그 해의 쉬는 날: 날짜가 고정된 공휴일 + 받아 둔 자료 (날짜순) */
   year(year: number): HolidaysDto;
+  /** 그 날('YYYY-MM-DD')이 공휴일인지. 주말은 치지 않는다. */
+  isHoliday(date: string): boolean;
   /**
    * 올해와 내년(한국 시간)을 다시 받아 온다. 받아 오는 방법(API 키)이 없으면 아무것도 하지 않는다.
    * 실패해도 던지지 않는다: 기록만 남기고 저장된 것을 그대로 둔다.
@@ -49,8 +51,11 @@ export function createHolidayService(deps: Deps): HolidayService {
     }
   };
 
+  const daysOf = (year: number): HolidayDto[] => mergeHolidays(fixedHolidaysOf(year), holidays.listByYear(year));
+
   return {
-    year: (year) => ({ year, days: mergeHolidays(fixedHolidaysOf(year), holidays.listByYear(year)) }),
+    year: (year) => ({ year, days: daysOf(year) }),
+    isHoliday: (date) => daysOf(Number(date.slice(0, 4))).some((day) => day.date === date),
 
     async refresh() {
       if (!fetcher) return;

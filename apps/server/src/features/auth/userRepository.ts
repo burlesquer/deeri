@@ -12,6 +12,8 @@ export interface TeamMembership {
   assetManager: boolean;
   /** 저장하지 않는다. teams.parking_manager_user_id가 이 사용자면 주차 관리자다. */
   parkingManager: boolean;
+  /** 저장하지 않는다. teams.weekly_report_manager_user_id가 이 사용자면 주간보고서 관리자다. */
+  weeklyReportManager: boolean;
   joinedAt: number;
 }
 
@@ -36,7 +38,8 @@ const SELECT_USER = `
   SELECT u.*, (t.admin_user_id = u.id) AS is_admin,
          (t.welfare_manager_user_id = u.id) AS is_welfare_manager,
          (t.asset_manager_user_id = u.id) AS is_asset_manager,
-         (t.parking_manager_user_id = u.id) AS is_parking_manager
+         (t.parking_manager_user_id = u.id) AS is_parking_manager,
+         (t.weekly_report_manager_user_id = u.id) AS is_weekly_report_manager
   FROM users u LEFT JOIN teams t ON t.id = u.team_id`;
 
 function toMembership(row: Row): TeamMembership | null {
@@ -49,6 +52,7 @@ function toMembership(row: Row): TeamMembership | null {
     welfareManager: integer(row, 'is_welfare_manager') === 1,
     assetManager: integer(row, 'is_asset_manager') === 1,
     parkingManager: integer(row, 'is_parking_manager') === 1,
+    weeklyReportManager: integer(row, 'is_weekly_report_manager') === 1,
     joinedAt,
   };
 }

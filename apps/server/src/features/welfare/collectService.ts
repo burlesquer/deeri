@@ -8,15 +8,18 @@ import { inTransaction, type Db } from '../../db/connection.js';
 import type { Clock } from '../../lib/clock.js';
 import { AppError } from '../../lib/errors.js';
 import type { UserRecord } from '../auth/userRepository.js';
+import { memberOf } from '../collections/book.js';
 import type { VerifiedMember, WelfareAccess } from './access.js';
 import { summaryOf } from './balance.js';
+import { LEGACY_MONTHS_PER_RUN, type WelfareBackfill } from './backfill.js';
 import type { BalanceReader } from './balanceReader.js';
 import type { WelfareCaptureRepository } from './captureRepository.js';
-import { captureStatusOf } from './captureStatus.js';
+import { needsOriginal } from './captureStatus.js';
 import type { CaptureStore } from './captureStore.js';
+import type { WelfareCollectionState } from './collectionState.js';
 import type { WelfareCollectRepository } from './collectRepository.js';
 import { addMonths, currentMonth, firstDay, lastDay, minAllowedMonth, monthOf, today } from './dates.js';
-import { captureMessage, newItemsMessage } from './messages.js';
+import { captureMessage, captureToSignMessage, newItemsMessage } from './messages.js';
 import { endsLikePng, isAcceptableCaptureSize, readPngSizeFromBase64 } from './pngHeader.js';
 import type { WelfareSettingsRepository } from './settingsRepository.js';
 import type { TeamMessenger } from './teamMessenger.js';
@@ -28,15 +31,17 @@ export interface WelfareCollectService {
   plan(user: UserRecord): WelfareCollectPlanDto;
   /** 한 달 치 내역. 그 달의 내역을 통째로 바꾼다. */
   upload(user: UserRecord, input: WelfareCollectUpload): WelfareCollectResultDto;
-  /** 지난달 최종 캡처. 서명했거나 서명 기한이 지난 캡처는 덮어쓰지 않는다. */
+  /** 지난달 최종 캡처. 한 번이라도 서명한 캡처는 덮어쓰지 않는다. 서명이 그림에 새겨진 예전 캡처만, 새 서명을 기다리는 동안 원본으로 바뀐다. */
   uploadCapture(user: UserRecord, input: WelfareCaptureUpload): void;
 }
 
 interface Deps {
   db: Db;
   access: WelfareAccess;
+  backfill: Pick<WelfareBackfill, 'captureMonth' | 'pendingMonths' | 'runStarted'>;
   transactions: WelfareTransactionRepository;
-  captures: WelfareCaptureRepository;
+  captures: Pick<WelfareCaptureRepository, 'find' | 'save'>;
+  state: WelfareCollectionState;
   collects: WelfareCollectRepository;
   settings: Pick<WelfareSettingsRepository, 'alarms'>;
   store: Pick<CaptureStore, 'write'>;
@@ -55,16 +60,8 @@ interface Stored {
 const rejected = (message: string): AppError => new AppError('WELFARE_UPLOAD_REJECTED', message);
 
 export function createWelfareCollectService(deps: Deps): WelfareCollectService {
-  const { db, access, transactions, captures, collects, settings, store, balances, messenger, clock } = deps;
-
-  /** 캡처를 받을 지난달. 이미 있거나, 그 카드를 인증하기 전의 달이면 null */
-  const captureMonthFor = ({ account }: VerifiedMember): string | null => {
-    const now = clock();
-    const previous = addMonths(currentMonth(now), -1);
-    if (previous < minAllowedMonth(now)) return null;
-    if (previous < monthOf(today(account.firstVerifiedAt))) return null;
-    return captures.find(account.userId, previous) ? null : previous;
-  };
+  const { db, access, backfill, transactions, captures, state: signing, collects, settings, store, balances, messenger, clock } =
+    deps;
 
   const assertItems = (month: string, items: WelfareCollectUpload['items']): void => {
     const now = clock();
@@ -95,7 +92,9 @@ export function createWelfareCollectService(deps: Deps): WelfareCollectService {
     }
     // (재)인증한 달과 그 전의 달은, 인증 뒤 처음 올릴 때 신규로 치지 않는다(이미 쓴 내역이 한꺼번에 뜬다).
     const firstSinceVerified = state.collectedAt === null || state.collectedAt < verifiedAt;
-    const silent = firstSinceVerified && month <= monthOf(today(verifiedAt));
+    // 지지난달 이전을 처음 올리는 것은 옛 내역을 채우는 것이다. 역시 신규가 아니다.
+    const fillsOldMonth = state.collectedAt === null && month < addMonths(currentMonth(now), -1);
+    const silent = fillsOldMonth || (firstSinceVerified && month <= monthOf(today(verifiedAt)));
     const added = transactions.replaceMonth({ userId, teamId, month, items, now, silent });
     collects.saveMonth(userId, teamId, month, { collectedAt: now, emptyPending: false });
     const newItems = silent ? [] : added;
@@ -127,22 +126,48 @@ export function createWelfareCollectService(deps: Deps): WelfareCollectService {
     );
   };
 
+  /** 서명을 기다리던 사람의 캡처가 왔으면 알림 설정과 무관하게 알린다. */
+  const announceCapture = (user: UserRecord, teamId: string, month: string): void => {
+    if (!access.reachable(user.id)) return;
+    const view = signing.current(teamId, month);
+    if (view && memberOf(view, user.id)?.status === 'pending') {
+      messenger.send(teamId, user.slackId, captureToSignMessage(month, view.record.deadline));
+    } else if (settings.alarms(user.id).capture) {
+      messenger.send(teamId, user.slackId, captureMessage(month));
+    }
+  };
+
+  /** 서명이 그림에 새겨져 있어, 새 서명을 받으려면 원본을 다시 받아야 하는 달 */
+  const originalMonths = (userId: string, teamId: string): string[] =>
+    signing.awaitedMonths(teamId, userId).filter((month) => {
+      const capture = captures.find(userId, month);
+      return capture !== null && needsOriginal(capture, signing.current(teamId, month));
+    });
+
   return {
     plan(user) {
-      const member = access.verified(user);
+      const { account } = access.verified(user);
       const now = clock();
-      const base = { today: today(now), collectMonths: [], captureMonths: [], knownApprovalNos: {} };
+      const base = { today: today(now), collectMonths: [], backfillMonths: [], captureMonths: [], knownApprovalNos: {} };
       if (access.blocked(user.id)) return { blocked: true, ...base };
-      const captureMonth = captureMonthFor(member);
+      backfill.runStarted(user.id);
+      const captureMonth = backfill.captureMonth(account);
+      const backfillMonths = backfill.pendingMonths(account);
       // 캡처할 달은 먼저 내역을 한 번 더 맞춘다(말일 늦은 결제·취소).
-      const collectMonths = [...(captureMonth ? [captureMonth] : []), currentMonth(now)];
+      // 옛 달은 이번 달 뒤에 둔다. PC는 순서대로 하다가 실패하면 멈추므로 이번 달이 밀리지 않는다.
+      const collectMonths = [
+        ...(captureMonth ? [captureMonth] : []),
+        currentMonth(now),
+        ...backfillMonths.slice(0, LEGACY_MONTHS_PER_RUN),
+      ];
       return {
         ...base,
         blocked: false,
         collectMonths,
-        captureMonths: captureMonth ? [captureMonth] : [],
+        backfillMonths,
+        captureMonths: [...(captureMonth ? [captureMonth] : []), ...originalMonths(user.id, account.teamId)],
         knownApprovalNos: Object.fromEntries(
-          collectMonths.map((month) => [month, transactions.knownApprovalNos(user.id, month)]),
+          [...new Set([...collectMonths, ...backfillMonths])].map((month) => [month, transactions.knownApprovalNos(user.id, month)]),
         ),
       };
     },
@@ -166,8 +191,9 @@ export function createWelfareCollectService(deps: Deps): WelfareCollectService {
       if (!size) throw rejected('PNG 이미지가 아닙니다.');
       if (!isAcceptableCaptureSize(size)) throw rejected('캡처 이미지가 너무 큽니다.');
       const existing = captures.find(user.id, month);
-      // 서명했거나 기한이 지나 서명한 것으로 보는 캡처는 그대로 둔다. PC에게는 끝난 일이다.
-      if (existing && captureStatusOf(existing, now) !== 'unsigned') return;
+      // 서명한 그림이 바뀌면 안 된다. PC에게는 끝난 일이다.
+      const replacesBaked = existing !== null && needsOriginal(existing, signing.current(account.teamId, month));
+      if (existing && !replacesBaked && signing.everSigned(existing)) return;
       const png = Buffer.from(pngBase64, 'base64');
       if (!endsLikePng(png)) throw rejected('PNG 이미지가 온전하지 않습니다.');
       const file = store.write(account.teamId, user.id, month, png, size);
@@ -176,14 +202,9 @@ export function createWelfareCollectService(deps: Deps): WelfareCollectService {
         teamId: account.teamId,
         month,
         ...file,
-        // 다시 올려도 발급 시각은 처음 그대로다(서명 기한이 늘어나지 않는다).
-        createdAt: existing?.createdAt ?? now,
-        signedAt: null,
+        createdAt: existing && !replacesBaked ? existing.createdAt : now,
       });
-      if (existing) return;
-      if (access.reachable(user.id) && settings.alarms(user.id).capture) {
-        messenger.send(account.teamId, user.slackId, captureMessage(month));
-      }
+      if (!existing || replacesBaked) announceCapture(user, account.teamId, month);
     },
   };
 }

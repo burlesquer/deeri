@@ -12,7 +12,7 @@ import type { Clock } from '../../lib/clock.js';
 import { AppError } from '../../lib/errors.js';
 import type { UserRecord } from '../auth/userRepository.js';
 import type { AssetAccess } from './access.js';
-import type { CollectionState } from './collectionState.js';
+import type { AssetCollectionState } from './collectionState.js';
 import { toAssetDtos, type AssetInventory } from './inventory.js';
 import type { AssetFields, AssetItemRepository, AssetRecord } from './itemRepository.js';
 import type { AssetOptionsRepository } from './optionsRepository.js';
@@ -34,7 +34,7 @@ interface Deps {
   options: AssetOptionsRepository;
   items: AssetItemRepository;
   inventory: AssetInventory;
-  state: CollectionState;
+  state: Pick<AssetCollectionState, 'listChanged'>;
   clock: Clock;
 }
 

@@ -24,6 +24,7 @@ import {
   errorCodeOf,
   readWorkbook,
   signupAndJoin,
+  seedEndedCollection,
   signupPersonal,
   teamInvariantViolations,
 } from './helpers/testApp.js';
@@ -153,6 +154,7 @@ describe('GET /assets/admin/ledger', () => {
 
   const mgr = () => team.manager.token;
   const mem = () => team.member.token;
+  const endCollection = () => seedEndedCollection(team.ctx.db, team.ctx.clock.now(), team.teamId, 'asset');
   const ledger = (token = mgr()) => call<AssetLedgerDto>(team.ctx, 'GET', '/assets/admin/ledger', { token });
   const sheets = async (dto: AssetLedgerDto) => {
     const workbook = await readWorkbook(Buffer.from(dto.base64, 'base64'));
@@ -173,6 +175,7 @@ describe('GET /assets/admin/ledger', () => {
     dataOf(await addReissue(team.ctx, mgr(), { scope: 'shared', serial: 'S-R' }));
     dataOf(await addReissue(team.ctx, mem(), { assetCode: 'OLD-1', serial: 'B-R', note: '교체 예정' }));
 
+    endCollection();
     const res = await ledger();
 
     expect(res.status).toBe(200);
@@ -204,6 +207,7 @@ describe('GET /assets/admin/ledger', () => {
     team.ctx.db.prepare(`UPDATE teams SET department = '' WHERE id = ?`).run(team.teamId);
     dataOf(await call(team.ctx, 'POST', '/teams/mine/asset-manager', { token: mgr(), body: { userId: third.user.id } }));
 
+    endCollection();
     expect(errorCodeOf(await ledger(mgr()))).toBe('FORBIDDEN');
     const dto = dataOf(await ledger(third.token));
 
@@ -212,29 +216,16 @@ describe('GET /assets/admin/ledger', () => {
     expect(dataRows(assets, 7)).toEqual([['노트북', 'B-1', '픽셀팀', team.member.user.name, '별명만', '사무용', '']]);
   });
 
-  test('is refused while someone is still pending, and opens when everyone confirmed', async () => {
+  test('opens only after a collection has ended, and holds the lists as they are now', async () => {
+    expect(errorCodeOf(await ledger())).toBe('ASSET_LEDGER_NOT_READY');
     dataOf(await sendCollection(team.ctx, mgr()));
-    dataOf(await confirm(team.ctx, mgr()));
-    dataOf(await confirm(team.ctx, mem()));
-
-    const blocked = await ledger();
-    expect(blocked.status).toBe(409);
-    expect(errorCodeOf(blocked)).toBe('ASSET_LEDGER_NOT_READY');
-
-    dataOf(await confirm(team.ctx, third.token));
-    expect((await ledger()).status).toBe(200);
-  });
-
-  test('is refused again when a confirmed member edits while the collection is active', async () => {
-    dataOf(await sendCollection(team.ctx, mgr()));
-    dataOf(await confirm(team.ctx, mgr()));
     dataOf(await confirm(team.ctx, mem()));
     dataOf(await addItem(team.ctx, mem(), { assetCode: 'B-9' }));
-    dataOf(await confirm(team.ctx, third.token));
 
     expect(errorCodeOf(await ledger())).toBe('ASSET_LEDGER_NOT_READY');
-    dataOf(await confirm(team.ctx, mem()));
-    expect((await ledger()).status).toBe(200);
+    team.ctx.clock.advance(SUBMIT_WINDOW);
+    const [assets] = await sheets(dataOf(await ledger()));
+    expect(dataRows(assets, 7).map((row) => row[1])).toEqual(['B-9']);
   });
 
   test('another team\'s assets never appear', async () => {
@@ -243,20 +234,11 @@ describe('GET /assets/admin/ledger', () => {
     dataOf(await addReissue(team.ctx, other.admin.token, { scope: 'shared', serial: 'X-R' }));
     dataOf(await addItem(team.ctx, mem(), { assetCode: 'B-1' }));
 
+    endCollection();
     const [assets, reissues] = await sheets(dataOf(await ledger()));
 
     expect(dataRows(assets, 7).map((row) => row[1])).toEqual(['B-1']);
     expect(dataRows(reissues, 6)).toEqual([]);
-  });
-
-  test('opens by the clock alone once the deadline passes', async () => {
-    dataOf(await sendCollection(team.ctx, mgr()));
-    team.ctx.clock.advance(SUBMIT_WINDOW - 1);
-    expect(errorCodeOf(await ledger())).toBe('ASSET_LEDGER_NOT_READY');
-
-    team.ctx.clock.advance(1);
-
-    expect((await ledger()).status).toBe(200);
   });
 
   test('a late joiner is in the ledger even though they are not a collection target', async () => {

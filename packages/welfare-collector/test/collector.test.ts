@@ -52,7 +52,7 @@ describe('collector', () => {
     expect(Object.keys(publicApi).sort()).toEqual(['browserCandidates', 'createCollector', 'findBrowser', 'firstExisting']);
     const collector = publicApi.createCollector({ userDataRoot: root, driver: 'fake' });
     collectors.push(collector);
-    expect(Object.keys(collector).sort()).toEqual(['busy', 'capture', 'collect', 'dispose', 'verify']);
+    expect(Object.keys(collector).sort()).toEqual(['busy', 'capture', 'collect', 'collectMonths', 'dispose', 'verify']);
     expect(collector.busy).toBe(false);
   });
 
@@ -139,6 +139,56 @@ describe('collector', () => {
     expect(await collector.collect(collectRequest)).toMatchObject({ ok: false, reason: 'SITE_ERROR' });
     expect(aborted).toBe(true);
     expect(await collector.verify(credentials)).toEqual({ ok: true });
+  });
+
+  it('collects several months in one job: hands over each month, and stops when told to', async () => {
+    const collector = make();
+    const months = ['2026-11', '2026-10', '2026-09'].map((month) => ({ month, knownApprovalNos: [] }));
+    const seen: string[] = [];
+    const result = await collector.collectMonths({ credentials, months, today: '2026-12-09' }, async (month, items) => {
+      expect(items.length).toBeGreaterThan(0);
+      expect(items.every((item) => item.date.startsWith(month))).toBe(true);
+      seen.push(month);
+      return month !== '2026-10';
+    });
+    expect(result).toEqual({ ok: true });
+    expect(seen).toEqual(['2026-11', '2026-10']);
+  });
+
+  it('gives every month the full time limit, and names the month that ran out of it', async () => {
+    const months = ['2026-11', '2026-10', '2026-09', '2026-08'].map((month) => ({ month, knownApprovalNos: [] }));
+    const collector = make(
+      {
+        timeoutGraceMs: 10,
+        driverOverride: stubDriver({
+          collectMonths: async (request, sink) => {
+            for (const { month } of request.months) {
+              sink.started(month);
+              // 세 달을 합치면 제한 시간을 넘지만 한 달씩은 넘지 않는다. 마지막 달은 멈춘다.
+              await new Promise((resolve) => setTimeout(resolve, month === '2026-08' ? 5_000 : 120));
+              await sink.done(month, []);
+            }
+            return { ok: true };
+          },
+        }),
+      },
+      { jobTimeoutMs: 250 },
+    );
+    const seen: string[] = [];
+    const result = await collector.collectMonths({ credentials, months, today: '2026-12-09' }, async (month) => {
+      seen.push(month);
+      return true;
+    });
+    expect(seen).toEqual(['2026-11', '2026-10', '2026-09']);
+    expect(result).toMatchObject({ ok: false, reason: 'SITE_ERROR', month: '2026-08' });
+  });
+
+  it('names no month when the login itself failed', async () => {
+    const result = await make().collectMonths(
+      { credentials: { ...credentials, password: 'wrong' }, months: [{ month: '2026-11', knownApprovalNos: [] }], today: '2026-12-09' },
+      async () => true,
+    );
+    expect(result).toMatchObject({ ok: false, reason: 'LOGIN_FAILED', month: null });
   });
 
   it('never throws and never leaks credentials when the driver throws', async () => {

@@ -55,6 +55,15 @@ export const ERROR_CODES = [
   'PARKING_REQUEST_CLOSED',
   'PARKING_REQUEST_APPLYING',
   'PARKING_REQUEST_LIMIT',
+  'WEEKLY_REPORT_NOT_FOUND',
+  'WEEKLY_REPORT_CLOSED',
+  'WEEKLY_REPORT_CHANGED',
+  'WEEKLY_REPORT_LOCKED',
+  'WEEKLY_REPORT_LEDGER_NOT_READY',
+  'COLLECTION_ACTIVE',
+  'COLLECTION_NOT_FOUND',
+  'COLLECTION_CLOSED',
+  'COLLECTION_LEDGER_MISSING',
   'INTERNAL',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -71,7 +80,8 @@ export interface UserDto {
   slackId: string;
   character: Character;
   /**
-   * welfareManager: 복후비 관리자인지 / assetManager: 자산 관리자인지 / parkingManager: 주차 관리자인지. 팀 관리자(role)와 별개이며 한 사람이 여럿을 맡을 수 있다.
+   * welfareManager: 복후비 관리자인지 / assetManager: 자산 관리자인지 / parkingManager: 주차 관리자인지 /
+   * weeklyReportManager: 주간보고서 관리자인지(이 값이 생기기 전의 서버는 내려 주지 않는다: 앱은 없으면 false로 읽는다). 팀 관리자(role)와 별개이며 한 사람이 여럿을 맡을 수 있다.
    * department: 부서명(예전 팀은 빈 문자열)
    */
   team: {
@@ -83,6 +93,7 @@ export interface UserDto {
     welfareManager: boolean;
     assetManager: boolean;
     parkingManager: boolean;
+    weeklyReportManager: boolean;
   } | null;
   /** 승인을 기다리는 가입 요청. 팀이 있으면 항상 null */
   pendingJoin: { teamId: string; teamDepartment: string; teamName: string; requestedAt: string } | null;
@@ -116,6 +127,8 @@ export interface TeamMemberDto {
   assetManager: boolean;
   /** 주차 관리자인지. 팀마다 정확히 한 명 */
   parkingManager: boolean;
+  /** 주간보고서 관리자인지. 팀마다 정확히 한 명 */
+  weeklyReportManager: boolean;
   character: Character;
   joinedAt: string;
 }
@@ -169,6 +182,7 @@ export interface TeamSummaryDto {
  * POST /teams/mine/welfare-manager -> TeamDto                 (Bearer, 관리자만; 복후비 관리자 지정)
  * POST /teams/mine/asset-manager   -> TeamDto                 (Bearer, 관리자만; 자산 관리자 지정)
  * POST /teams/mine/parking-manager -> TeamDto                 (Bearer, 관리자만; 주차 관리자 지정)
+ * POST /teams/mine/weekly-report-manager -> TeamDto           (Bearer, 관리자만; 주간보고서 관리자 지정)
  * 복리후생비(/welfare/*)는 welfare.ts, 팀 자산(/assets/*)은 assets.ts, 팀 게시판·일정(/board/*, /schedule/*)은 team-space.ts, 주차 할인권(/parking/*)은 parking.ts 참고
  * 공지(/notices), 의견 보내기(/feedback), 운영 화면(/operator/*)은 operator.ts 참고
  */

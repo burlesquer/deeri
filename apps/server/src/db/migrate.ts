@@ -792,6 +792,291 @@ const MIGRATIONS: readonly string[] = [
     PRIMARY KEY (user_id, gid)
   );
   `,
+  // 27: 주간보고서 관리자. 복후비·자산·주차 관리자와 같은 규칙의 역할이다.
+  `
+  -- 팀마다 정확히 한 명(NOT NULL)이고, 기존 팀은 관리자가 맡는다.
+  -- NOT NULL + REFERENCES 컬럼은 ADD COLUMN으로 넣을 수 없어 테이블을 다시 만든다. (migrate가 이 동안 foreign_keys를 끈다.)
+  CREATE TABLE teams_new (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    code TEXT NOT NULL UNIQUE,
+    admin_user_id TEXT NOT NULL UNIQUE REFERENCES users (id),
+    welfare_manager_user_id TEXT NOT NULL REFERENCES users (id),
+    asset_manager_user_id TEXT NOT NULL REFERENCES users (id),
+    parking_manager_user_id TEXT NOT NULL REFERENCES users (id),
+    weekly_report_manager_user_id TEXT NOT NULL REFERENCES users (id),
+    created_at INTEGER NOT NULL,
+    department TEXT NOT NULL DEFAULT ''
+  );
+  INSERT INTO teams_new (id, name, code, admin_user_id, welfare_manager_user_id, asset_manager_user_id,
+                         parking_manager_user_id, weekly_report_manager_user_id, created_at, department)
+    SELECT id, name, code, admin_user_id, welfare_manager_user_id, asset_manager_user_id,
+           parking_manager_user_id, admin_user_id, created_at, department
+    FROM teams;
+  DROP TABLE teams;
+  ALTER TABLE teams_new RENAME TO teams;
+  `,
+  // 28: 주간보고서. 주는 그 주 월요일의 날짜(KST, 'YYYY-MM-DD')로 가리킨다.
+  `
+  -- 설정과 목록(프로젝트·업무 구분)은 "그 주부터" 쓰는 판으로 남긴다: 어떤 주의 값은 from_week가 그 주 이하인 것 중 가장 뒤의 것이다.
+  -- 그래서 나중에 설정이나 목록을 고쳐도 지난 주의 기한과 엑셀은 달라지지 않는다.
+  CREATE TABLE weekly_report_settings (
+    team_id TEXT NOT NULL REFERENCES teams (id) ON DELETE CASCADE,
+    from_week TEXT NOT NULL,
+    deadline_day INTEGER NOT NULL,
+    deadline_time TEXT NOT NULL,
+    auto_enabled INTEGER NOT NULL,
+    auto_day INTEGER NOT NULL,
+    auto_time TEXT NOT NULL,
+    -- 자동 보내기를 켜거나 때를 바꾼 시각. 이보다 앞선 때의 것은 소급해 보내지 않는다.
+    auto_since INTEGER NOT NULL,
+    PRIMARY KEY (team_id, from_week)
+  );
+  -- projects: [{id, name, kindId}], kinds: [{id, name}] (JSON, 보이는 순서대로)
+  CREATE TABLE weekly_report_options (
+    team_id TEXT NOT NULL REFERENCES teams (id) ON DELETE CASCADE,
+    from_week TEXT NOT NULL,
+    projects TEXT NOT NULL,
+    kinds TEXT NOT NULL,
+    PRIMARY KEY (team_id, from_week)
+  );
+  -- 그 주에만 있는 것. deadline이 NULL이면 그 주의 설정에서 계산한다.
+  CREATE TABLE weekly_report_weeks (
+    team_id TEXT NOT NULL REFERENCES teams (id) ON DELETE CASCADE,
+    week_start TEXT NOT NULL,
+    deadline INTEGER,
+    requested_at INTEGER,
+    auto_sent_at INTEGER,
+    PRIMARY KEY (team_id, week_start)
+  );
+  -- project_id는 목록의 id이고, 직접 입력이면 NULL이다. 목록에서 지워도 남아야 하므로 이름을 함께 둔다.
+  CREATE TABLE weekly_report_entries (
+    id TEXT PRIMARY KEY,
+    team_id TEXT NOT NULL REFERENCES teams (id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    week_start TEXT NOT NULL,
+    project_id TEXT,
+    project_name TEXT NOT NULL,
+    now_text TEXT NOT NULL,
+    next_text TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('doing', 'done')),
+    progress INTEGER,
+    issue TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX weekly_report_entries_week ON weekly_report_entries (team_id, week_start, user_id);
+  CREATE INDEX weekly_report_entries_user ON weekly_report_entries (user_id);
+  -- 서명이 있으면 그 주를 서명한 것이다. 취합이 끝나기 전에 업무를 고치면 행을 지운다.
+  CREATE TABLE weekly_report_signatures (
+    team_id TEXT NOT NULL REFERENCES teams (id) ON DELETE CASCADE,
+    week_start TEXT NOT NULL,
+    user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    signed_at INTEGER NOT NULL,
+    strokes TEXT NOT NULL,
+    PRIMARY KEY (team_id, week_start, user_id)
+  );
+  CREATE INDEX weekly_report_signatures_user ON weekly_report_signatures (user_id);
+  -- 관리자가 그 주에 정한 것: 프로젝트가 들어갈 업무 구분(NULL이면 프로젝트의 기본 구분)과, 직접 입력한 프로젝트를 둘 곳
+  CREATE TABLE weekly_report_arrangements (
+    team_id TEXT NOT NULL REFERENCES teams (id) ON DELETE CASCADE,
+    week_start TEXT NOT NULL,
+    project_key TEXT NOT NULL,
+    kind_id TEXT,
+    mode TEXT NOT NULL DEFAULT 'own' CHECK (mode IN ('own', 'merge', 'exclude')),
+    target_key TEXT,
+    PRIMARY KEY (team_id, week_start, project_key)
+  );
+  -- 관리자가 쓴 글. scope가 project이면 target은 프로젝트 key, kind이면 업무 구분 id다.
+  -- source는 글을 쓸 때 본 바탕 글의 지문이다. 지금 지문과 다르면 "글이 바뀜"이다.
+  CREATE TABLE weekly_report_drafts (
+    team_id TEXT NOT NULL REFERENCES teams (id) ON DELETE CASCADE,
+    week_start TEXT NOT NULL,
+    scope TEXT NOT NULL CHECK (scope IN ('project', 'kind')),
+    target TEXT NOT NULL,
+    now_text TEXT NOT NULL,
+    next_text TEXT NOT NULL,
+    issue TEXT NOT NULL,
+    source TEXT NOT NULL,
+    done INTEGER NOT NULL,
+    PRIMARY KEY (team_id, week_start, scope, target)
+  );
+  -- 제출 알림을 보내는 팀 전용 슬랙 봇 토큰(암호화). 복후비·자산 토큰과 따로 저장한다.
+  CREATE TABLE weekly_report_team_slack (
+    team_id TEXT PRIMARY KEY REFERENCES teams (id) ON DELETE CASCADE,
+    token_enc TEXT NOT NULL,
+    token_tail TEXT NOT NULL,
+    bot_name TEXT NOT NULL,
+    workspace TEXT NOT NULL,
+    verified_at INTEGER NOT NULL,
+    last_error TEXT
+  );
+  `,
+  // 29: 취합 하나하나를 남긴다. 주간보고서·자산·복후비가 함께 쓴다.
+  `
+  -- scope: 주간보고서는 주(월요일), 복후비는 달, 자산은 빈 문자열
+  -- closed_at: 끝났을 때의 엑셀 내용을 남기는 일을 마친 때(collection_ledgers를 만드는 단계부터 쓴다)
+  CREATE TABLE collections (
+    id TEXT PRIMARY KEY,
+    team_id TEXT NOT NULL REFERENCES teams (id) ON DELETE CASCADE,
+    feature TEXT NOT NULL CHECK (feature IN ('weekly-report', 'asset', 'welfare')),
+    scope TEXT NOT NULL,
+    requested_at INTEGER NOT NULL,
+    deadline INTEGER NOT NULL,
+    closed_at INTEGER,
+    recalled_at INTEGER
+  );
+  CREATE INDEX collections_scope ON collections (team_id, feature, scope, requested_at);
+  -- 대상마다 한 줄. content: 서명할 때의 내용(JSON, 기능마다 모양이 다르다). 남길 것이 없으면 NULL
+  CREATE TABLE collection_members (
+    collection_id TEXT NOT NULL REFERENCES collections (id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    signed_at INTEGER,
+    strokes TEXT,
+    content TEXT,
+    PRIMARY KEY (collection_id, user_id)
+  );
+  CREATE INDEX collection_members_user ON collection_members (user_id);
+
+  -- 자산: 지금까지의 기한은 언제나 요청하고 60시간 뒤였다.
+  INSERT INTO collections (id, team_id, feature, scope, requested_at, deadline)
+    SELECT id, team_id, 'asset', '', requested_at, requested_at + 60 * 60 * 60 * 1000 FROM asset_collections;
+  INSERT INTO collection_members (collection_id, user_id, signed_at, strokes, content)
+    SELECT collection_id, user_id, confirmed_at, strokes, assets FROM asset_submissions;
+  -- asset_collections와 asset_submissions는 이제 쓰지 않는다. 배포를 되돌릴 때를 위해 이번에는 지우지 않고 둔다.
+
+  -- 복후비: 서명을 기다리던 지난달 캡처는 진행 중인 취합으로 잇는다(예전에는 요청 없이 발급되고 60시간 동안 서명했다).
+  INSERT INTO collections (id, team_id, feature, scope, requested_at, deadline)
+    SELECT lower(hex(randomblob(16))), team_id, 'welfare', month, MIN(created_at),
+           MAX(CASE WHEN signed_at IS NULL THEN created_at END) + 60 * 60 * 60 * 1000
+    FROM welfare_captures
+    WHERE month < strftime('%Y-%m', 'now', '+9 hours')
+    GROUP BY team_id, month
+    HAVING MAX(CASE WHEN signed_at IS NULL THEN created_at END) + 60 * 60 * 60 * 1000 > CAST(strftime('%s', 'now') AS INTEGER) * 1000;
+  INSERT INTO collection_members (collection_id, user_id, signed_at)
+    SELECT c.id, a.user_id, p.signed_at
+    FROM collections c
+    JOIN welfare_accounts a ON a.team_id = c.team_id
+    JOIN welfare_prev_balances b ON b.user_id = a.user_id
+    LEFT JOIN welfare_captures p ON p.user_id = a.user_id AND p.month = c.scope
+    WHERE c.feature = 'welfare';
+
+  -- 주간보고서: 알림을 보냈거나 서명이 있는 주마다 취합 하나로 옮긴다. 정한 기한이 없으면 그 주 금요일 17:30(KST)
+  INSERT INTO collections (id, team_id, feature, scope, requested_at, deadline)
+    SELECT lower(hex(randomblob(16))), w.team_id, 'weekly-report', w.week_start,
+           COALESCE(w.requested_at, w.first_signed_at),
+           COALESCE(w.deadline, (CAST(strftime('%s', w.week_start) AS INTEGER) + 4 * 86400 + 17 * 3600 + 1800 - 9 * 3600) * 1000)
+    FROM (
+      SELECT team_id, week_start, MAX(deadline) AS deadline, MAX(requested_at) AS requested_at, MIN(signed_at) AS first_signed_at
+      FROM (
+        SELECT team_id, week_start, deadline, requested_at, NULL AS signed_at FROM weekly_report_weeks
+        UNION ALL
+        SELECT team_id, week_start, NULL, NULL, signed_at FROM weekly_report_signatures
+      )
+      GROUP BY team_id, week_start
+    ) w
+    WHERE w.requested_at IS NOT NULL OR w.first_signed_at IS NOT NULL;
+  INSERT INTO collection_members (collection_id, user_id, signed_at, strokes, content)
+    SELECT c.id, u.id, s.signed_at, s.strokes,
+           CASE WHEN s.user_id IS NULL THEN NULL ELSE (
+             SELECT json_group_array(json_object(
+               'id', e.id, 'projectId', e.project_id, 'projectName', e.project_name, 'now', e.now_text, 'next', e.next_text,
+               'status', e.status, 'progress', e.progress, 'issue', e.issue))
+             FROM (SELECT * FROM weekly_report_entries
+                   WHERE team_id = c.team_id AND week_start = c.scope AND user_id = u.id
+                   ORDER BY created_at, rowid) e
+           ) END
+    FROM collections c
+    JOIN users u ON u.team_id = c.team_id
+    LEFT JOIN weekly_report_signatures s ON s.team_id = c.team_id AND s.week_start = c.scope AND s.user_id = u.id
+    WHERE c.feature = 'weekly-report' AND (u.joined_at <= c.requested_at OR s.user_id IS NOT NULL);
+  DROP TABLE weekly_report_signatures;
+  DROP TABLE weekly_report_weeks;
+  `,
+  `
+  -- 관리자가 이 사람에게만 다시 서명을 요청한 때. 서명하면 비운다.
+  ALTER TABLE collection_members ADD COLUMN asked_again_at INTEGER;
+  `,
+  `
+  -- 전월 잔액을 처음 기입한 달. 금액을 고치면 month는 그달로 바뀌지만 이 값은 그대로다: 이 달부터 장부에 들어간다.
+  ALTER TABLE welfare_prev_balances ADD COLUMN since_month TEXT NOT NULL DEFAULT '';
+  -- 이미 있는 잔액은 처음 기입한 달을 알 수 없다. 장부에 있던 사람이 빠지지 않게, 인증한 달(KST)이 더 이르면 그 달로 본다.
+  UPDATE welfare_prev_balances SET since_month = MIN(month, COALESCE(
+    (SELECT strftime('%Y-%m', a.first_verified_at / 1000 + 9 * 3600, 'unixepoch')
+     FROM welfare_accounts a WHERE a.user_id = welfare_prev_balances.user_id), month));
+  `,
+  `
+  -- 전월 잔액을 기입한 달마다 남긴다. 나중에 고쳐도 그 앞 달의 장부는 그때의 값으로 계산한다.
+  CREATE TABLE welfare_prev_balances_new (
+    user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    team_id TEXT NOT NULL REFERENCES teams (id) ON DELETE CASCADE,
+    month TEXT NOT NULL,
+    since_month TEXT NOT NULL,
+    amount INTEGER NOT NULL,
+    set_by TEXT NOT NULL,
+    set_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, month)
+  );
+  INSERT INTO welfare_prev_balances_new (user_id, team_id, month, since_month, amount, set_by, set_at)
+    SELECT user_id, team_id, month, since_month, amount, set_by, set_at FROM welfare_prev_balances;
+  DROP TABLE welfare_prev_balances;
+  ALTER TABLE welfare_prev_balances_new RENAME TO welfare_prev_balances;
+  `,
+  `
+  -- 취합이 끝났을 때의 엑셀 내용(암호화한 JSON). kind: main(장부·관리대장·개인별) / final(주간보고서의 최종)
+  CREATE TABLE collection_ledgers (
+    collection_id TEXT NOT NULL REFERENCES collections (id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('main', 'final')),
+    content TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (collection_id, kind)
+  );
+  CREATE INDEX collections_unsettled ON collections (feature) WHERE closed_at IS NULL AND recalled_at IS NULL;
+  -- 뒤에 새 취합이 있는 예전 취합은 그때의 내용을 알 수 없다: 남기지 않은 채로 마친 것으로 한다.
+  -- 범위마다 가장 최근 것은 지금 받던 엑셀이 곧 그 취합의 것이므로, 끝났으면 첫 변경 직전에 남는다.
+  UPDATE collections SET closed_at = deadline WHERE recalled_at IS NULL AND EXISTS (
+    SELECT 1 FROM collections AS later
+    WHERE later.team_id = collections.team_id AND later.feature = collections.feature AND later.scope = collections.scope
+      AND later.recalled_at IS NULL
+      AND (later.requested_at > collections.requested_at
+        OR (later.requested_at = collections.requested_at AND later.rowid > collections.rowid))
+  );
+  `,
+  `
+  -- 주간보고서의 취합 자동 요청을 없앴다.
+  ALTER TABLE weekly_report_settings DROP COLUMN auto_enabled;
+  ALTER TABLE weekly_report_settings DROP COLUMN auto_day;
+  ALTER TABLE weekly_report_settings DROP COLUMN auto_time;
+  ALTER TABLE weekly_report_settings DROP COLUMN auto_since;
+  `,
+  `
+  -- 주간보고서의 서명 기한은 요청할 때 정한다. 설정은 없앴다.
+  DROP TABLE weekly_report_settings;
+  `,
+  `
+  -- 자동 취합 요청: 팀과 기능마다 하나. user_ids(JSON 배열)가 NULL이면 모두에게 보낸다.
+  -- next_at: 다음에 보낼 때. 꺼져 있으면 NULL
+  CREATE TABLE collection_autos (
+    team_id TEXT NOT NULL REFERENCES teams (id) ON DELETE CASCADE,
+    feature TEXT NOT NULL CHECK (feature IN ('weekly-report', 'asset', 'welfare')),
+    enabled INTEGER NOT NULL,
+    cycle TEXT NOT NULL CHECK (cycle IN ('weekly', 'monthly', 'once')),
+    weekday INTEGER NOT NULL,
+    month_day INTEGER NOT NULL,
+    send_date TEXT,
+    send_time TEXT NOT NULL,
+    deadline_days INTEGER NOT NULL,
+    deadline_time TEXT NOT NULL,
+    user_ids TEXT,
+    next_at INTEGER,
+    PRIMARY KEY (team_id, feature)
+  );
+  CREATE INDEX collection_autos_due ON collection_autos (feature, next_at) WHERE next_at IS NOT NULL;
+  `,
+  // 37: 직접 입력한 프로젝트를 합치거나 빼는 기능을 없앴다. 그 주에 고른 업무 구분만 남긴다.
+  `
+  ALTER TABLE weekly_report_arrangements DROP COLUMN mode;
+  ALTER TABLE weekly_report_arrangements DROP COLUMN target_key;
+  `,
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.length;

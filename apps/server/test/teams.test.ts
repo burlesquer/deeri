@@ -64,6 +64,7 @@ describe('POST /teams/create', () => {
       welfareManager: true,
       assetManager: true,
       parkingManager: true,
+      weeklyReportManager: true,
     });
   });
 
@@ -192,6 +193,7 @@ describe('GET /teams/mine', () => {
       welfareManager: false,
       assetManager: false,
       parkingManager: false,
+      weeklyReportManager: false,
       character: third.user.character,
       joinedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
     });

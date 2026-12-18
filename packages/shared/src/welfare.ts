@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Character } from './character.js';
+import { collectionRequestSchema, type CollectionDto, type CollectionMemberDto, type CollectionSignStatus } from './collection.js';
 import { collectedItemSchema } from './welfare-collector.js';
 
 /**
@@ -8,7 +9,7 @@ import { collectedItemSchema } from './welfare-collector.js';
  * 인증을 마쳤어도, 복후비 관리자가 그 사람의 전월 잔액을 기입하기 전에는 사용내역(결제내역/요약/캘린더/캡처)과
  * 알림을 쓸 수 없다(WELFARE_BALANCE_PENDING). 복후비 관리자 자신도 같다(자기 잔액을 직접 기입하면 된다).
  * 관리자 메뉴(/welfare/admin/*)는 이 잠금과 무관하다(다운로드 포함).
- * 장부 엑셀에는 인증됐고 전월 잔액까지 기입된 팀원만 찍힌다. 잔액이 빠진 사람은 줄 자체가 없다.
+ * 장부 엑셀에는 그 달의 가장 최근 취합에서 서명했거나 자동 서명된 팀원만 찍힌다. 요청하지 않은 사람(캡처가 없는 사람 포함)은 줄 자체가 없다.
  *
  * 수집은 서버가 하지 않는다. Deeri를 설치한 각자의 PC가 본인 우리카드 계정으로 수집해서 결과만 올린다
  * (welfare-collector.ts). 우리카드 아이디/비밀번호는 서버로 오지 않고, 서버는 프로세스 하나로 모든 팀을 팀별로 관리한다.
@@ -16,6 +17,12 @@ import { collectedItemSchema } from './welfare-collector.js';
  *
  * 로그인 실패(LOGIN_FAILED)가 연속 3번 쌓이면 계정이 잠긴다(status 'blocked'): 계정 메뉴에 알림(!)이 뜨고,
  * 재인증에 성공할 때까지 자동 수집이 멈추며 계정 말고는 모두 WELFARE_REVERIFY_REQUIRED.
+ *
+ * 서명은 취합(collection.ts, 범위는 달)마다 받는다: 복후비 관리자가 끝난 달의 취합을 요청하면, 장부에 들어가고
+ * 캡처가 있는 사람 가운데 고른 사람이 기한까지 서명한다. 캡처 그림은 그대로 두고 획만 따로 남긴다.
+ * 서명한 캡처는 복후비 관리자도 본다. 서명하지 않은 캡처는 본인만 본다.
+ * 0.1.21까지는 서명을 그림에 그려 넣었다. 그 캡처는 원본이 없으므로, 새로 요청하면 PC가 우리카드에서
+ * 원본을 다시 받아 바꾸고(captureMonths), 그때까지는 캡처가 없는 것으로 친다.
  *
  * 날짜는 모두 한국 시간(KST) 기준 문자열: 날짜 'YYYY-MM-DD', 달 'YYYY-MM'.
  * 조회할 수 있는 범위는 작년 1월 1일 ~ 오늘. 그보다 오래된 자료는 서버가 폐기한다.
@@ -41,8 +48,6 @@ export const WELFARE_LIMITS = {
   captureWidthMax: 4_000,
   captureHeightMax: 40_000,
   capturePixelsMax: 60_000_000,
-  /** 캡처가 발급된 뒤 서명할 수 있는 시간. 지나도록 서명하지 않으면 서명한 것으로 본다(서명 간주) */
-  captureSignWindowHours: 60,
 } as const;
 
 export const welfareDateSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, '날짜 형식이 아닙니다.');
@@ -119,7 +124,7 @@ export const welfareCollectUploadSchema = z.object({
 });
 export type WelfareCollectUpload = z.infer<typeof welfareCollectUploadSchema>;
 
-/** 지난달 최종 캡처 올리기. 이미 서명한 달은 덮어쓰지 않는다. */
+/** 지난달 최종 캡처 올리기. 한 번이라도 서명한 달은 덮어쓰지 않는다. */
 export const welfareCaptureUploadSchema = z.object({
   month: welfareMonthSchema,
   pngBase64: z.string().min(1).max(WELFARE_LIMITS.captureBase64Max).regex(/^[A-Za-z0-9+/]+=*$/),
@@ -130,6 +135,8 @@ export type WelfareCaptureUpload = z.infer<typeof welfareCaptureUploadSchema>;
 export const welfareCollectFailureSchema = z.object({
   reason: z.enum(['LOGIN_FAILED', 'CARD_NOT_FOUND', 'SITE_ERROR', 'BROWSER_NOT_FOUND']),
   detail: z.string().max(300).default(''),
+  /** 옛 달(backfillMonths)을 채우다 실패했으면 그 달 */
+  month: welfareMonthSchema.optional(),
 });
 export type WelfareCollectFailure = z.infer<typeof welfareCollectFailureSchema>;
 
@@ -150,7 +157,7 @@ export const welfareAlarmsSchema = z.object({
 });
 export type WelfareAlarmsDto = z.infer<typeof welfareAlarmsSchema>;
 
-/** 서명 한 획. 점은 캡처 이미지에 대한 비율 좌표(0~1). 서버가 이미지 위에 그려 넣는다. */
+/** 서명 한 획. 점은 캡처 이미지에 대한 비율 좌표(0~1). 화면이 이미지 위에 얹어 그린다. */
 const signaturePointSchema = z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) });
 export const welfareSignSchema = z.object({
   strokes: z
@@ -160,6 +167,10 @@ export const welfareSignSchema = z.object({
 });
 export type WelfareSignRequest = z.infer<typeof welfareSignSchema>;
 export type WelfareSignaturePoint = z.infer<typeof signaturePointSchema>;
+
+/** 그 달의 취합 요청 (복후비 관리자만). 기한을 생략하면 지금부터 COLLECTION_LIMITS.defaultWindowHours */
+export const welfareCollectionRequestSchema = collectionRequestSchema.extend({ month: welfareMonthSchema });
+export type WelfareCollectionRequest = z.infer<typeof welfareCollectionRequestSchema>;
 
 /** 복후비 관리자 지정 (팀 관리자만). userId는 같은 팀의 팀원(관리자 자신도 가능). */
 export const welfareManagerAssignSchema = z.object({ userId: z.string().min(1) });
@@ -223,11 +234,13 @@ export interface WelfareOverviewDto {
     account: boolean;
     /** 확인하지 않은 신규 결제내역이 있다 (오늘(KST) 처음 수집된 것만. 날짜가 바뀌면 꺼진다) */
     transactions: boolean;
-    /** 서명 기한 안인데 아직 서명하지 않은 월 캡처가 있다(status 'unsigned'). 서명하거나 기한이 지나면 꺼진다 */
+    /** 진행 중인 취합이 내 서명을 기다린다(캡처가 아직 없어도). 서명하거나 취합이 끝나면 꺼진다 */
     capture: boolean;
     /** (복후비 관리자) 인증됐는데 전월 잔액을 기입하지 않은 팀원이 있다 */
     members: boolean;
   };
+  /** 내 서명을 기다리는 달. 여러 달이면 가장 최근 달, 없으면 null */
+  captureMonth: string | null;
 }
 
 export interface WelfareTransactionDto {
@@ -290,22 +303,33 @@ export interface WelfareCalendarDto {
 }
 
 /**
- * 캡처의 서명 상태. 시각으로 정해진다(서버가 따로 바꿔 적지 않는다).
- * unsigned: 발급 뒤 captureSignWindowHours 안이고 아직 서명하지 않았다 (서명할 수 있다, 느낌표가 뜬다)
- * signed:   서명했다
- * deemed:   서명하지 않은 채 기한이 지났다. 서명한 것으로 본다(서명 간주). 더는 서명할 수 없다
+ * 캡처의 서명 상태.
+ * unsigned: 진행 중인 취합이 서명을 기다린다 (서명할 수 있다)
+ * signed:   그 달의 가장 최근 취합에 서명했거나, 예전 방식으로 그림에 서명했다
+ * deemed:   지금은 서명할 수 없다. collection이 있으면 서명 기한이 지난 것이고, 없으면 아직 요청받지 않은 것이다
  */
 export type WelfareCaptureStatus = 'unsigned' | 'signed' | 'deemed';
 
+/** 내가 대상인 취합. signStatus가 deemed면 서명하지 않은 채 끝났다 */
+export interface WelfareMyCollectionDto extends CollectionDto {
+  signStatus: CollectionSignStatus;
+  /** 다시 서명해 달라는 요청을 받고 아직 서명하지 않았다(pending일 때만 참) */
+  askedAgain: boolean;
+}
+
 export interface WelfareCaptureDto {
   month: string;
-  /** 그 달의 캡처. 아직 없으면 null. signDeadline은 발급(createdAt) + captureSignWindowHours */
+  /** 그 달의 캡처. 아직 없으면 null. signDeadline은 취합의 기한이고, 요청받지 않았으면 createdAt이다 */
   capture: {
     createdAt: string;
     signedAt: string | null;
     status: WelfareCaptureStatus;
     signDeadline: string;
   } | null;
+  /** 그 달의 가장 최근 취합. 요청 전이거나 내가 대상이 아니면 null */
+  collection: WelfareMyCollectionDto | null;
+  /** 복후비 관리자의 닉네임 (취합 안내에 쓴다) */
+  managerNickname: string;
   hasPrev: boolean;
   hasNext: boolean;
 }
@@ -319,6 +343,15 @@ export interface WelfareCaptureImageDto {
   signedAt: string | null;
   status: WelfareCaptureStatus;
   signDeadline: string;
+  /** 그 달의 가장 최근 취합에 한 서명. 없거나 이미 그림에 새겨져 있으면 null */
+  strokes: WelfareSignaturePoint[][] | null;
+}
+
+/** 그 취합에서 한 사람의 캡처. 자동 서명이면 strokes가 null이다. capture: 서명 전이거나 그때의 캡처가 남아 있지 않으면 null */
+export interface WelfareCollectionMemberDto {
+  collection: CollectionDto;
+  member: CollectionMemberDto;
+  capture: Pick<WelfareCaptureImageDto, 'mime' | 'base64' | 'width' | 'height' | 'strokes'> | null;
 }
 
 export interface WelfareAdminMemberDto {
@@ -346,9 +379,14 @@ export interface WelfareCollectPlanDto {
   blocked: boolean;
   /** 서버 기준 오늘(KST) */
   today: string;
-  /** 내역을 가져올 달 (보통 이번 달 하나) */
+  /**
+   * 내역을 가져올 달, 할 순서대로. 달마다 따로 로그인한다.
+   * backfillMonths를 모르는 예전 앱을 위해 이번 달 뒤에 옛 달이 두 개까지 붙는다. 새 앱은 그 달들을 여기서 빼고 한다.
+   */
   collectMonths: string[];
-  /** 캡처가 아직 없는 지난달. 매월 1일 이후 처음 켰을 때 채워진다. */
+  /** 아직 채우지 못한 옛 달 전부, 최근 달부터. 한 번 로그인해서 이어서 가져온다. */
+  backfillMonths: string[];
+  /** 캡처가 아직 없는 지난달과, 새로 서명받으려고 원본을 다시 받아야 하는 달. 매월 1일 이후 처음 켰을 때 채워진다. */
   captureMonths: string[];
   /** 달별로 이미 업종을 아는 승인번호 */
   knownApprovalNos: Record<string, string[]>;
@@ -370,13 +408,17 @@ export interface WelfareCollectStatusMemberDto {
   lastCollectedAt: string | null;
   /** 마지막 수집이 실패했으면 그 이유. 성공하면 null */
   lastError: { reason: WelfareVerifyFailure; at: string } | null;
-  /** 지난달 캡처: none 없음 / unsigned 서명 전(기한 안) / signed 서명 완료 / deemed 서명 간주(기한 지남) */
+  /** 지난달 캡처. none은 캡처 없음 */
   lastMonthCapture: 'none' | WelfareCaptureStatus;
+  /** 지난달 취합에서의 상태. 취합이 없거나 대상이 아니면 null */
+  signStatus: CollectionSignStatus | null;
 }
 
 export interface WelfareCollectStatusDto {
   /** 지난달 (lastMonthCapture가 가리키는 달) */
   captureMonth: string;
+  /** 지난달의 가장 최근 취합. 요청 전이면 null */
+  collection: CollectionDto | null;
   members: WelfareCollectStatusMemberDto[];
   checkedAt: string;
 }
@@ -403,21 +445,19 @@ export interface WelfareSlackDto {
  * 월별 장부 엑셀. 파일 이름은 `{연도}년_{월}월_{부서명}_{팀명}_복리후생비.xlsx`
  * (예: 2026년_1월_기술연구소_보안팀_복리후생비.xlsx). 월은 0을 채우지 않고, 부서명이 비어 있으면 그 마디는 뺀다.
  *
- * 그 달이 끝난 뒤, 장부에 들어갈 사람(인증 + 전월 잔액 기입) 가운데 막고 있는 사람이 없어야 내려받을 수 있다
- * (WelfareLedgerStatusDto 참고). 서명 전(unsigned) 캡처는 그 캡처의 서명 기한까지, 캡처가 없는 사람은
- * 다음 달 1일 00:00(KST) + captureSignWindowHours 까지만 막는다. 그 뒤에는 그때 있는 자료대로 내려받는다.
- * 막는 사람이 있거나, 들어갈 사람이 한 명도 없거나, 아직 끝나지 않은 달이면 WELFARE_LEDGER_NOT_READY(409).
+ * 그 달의 취합이 끝나야(모두 서명했거나 기한이 지났다) 내려받을 수 있다.
+ * 취합을 요청하지 않았거나 진행 중이거나, 들어갈 사람이 한 명도 없으면 WELFARE_LEDGER_NOT_READY(409).
  */
 export interface WelfareLedgerDto {
   fileName: string;
   base64: string;
   /** 장부에 찍힌 사람 수 */
   includedCount: number;
-  /** 인증은 됐지만 전월 잔액이 없어 장부에서 빠진 팀원의 닉네임 */
+  /** 인증은 됐지만 그 달의 전월 잔액이 없어(미입력이거나 그 뒤의 달부터 입력) 장부에서 빠진 팀원의 닉네임 */
   excludedNicknames: string[];
 }
 
-/** 장부를 내려받을 수 있는지와, 누가 막고 있는지 (복후비 관리자) */
+/** 그 달의 취합과, 장부에 들어갈 사람들의 서명·캡처 상태 (복후비 관리자). 캡처 그림은 관리자에게 내려가지 않는다 */
 export interface WelfareLedgerStatusMemberDto {
   userId: string;
   nickname: string;
@@ -426,33 +466,36 @@ export interface WelfareLedgerStatusMemberDto {
   character: Character;
   /** 그 달 캡처의 상태 */
   capture: 'none' | WelfareCaptureStatus;
-  /**
-   * 이 사람이 지금 내려받기를 막고 있는지.
-   * none: missingDeadline 전까지만 막는다(그 뒤로는 캡처 없이도 내려받는다: "캡처 없음 (기한 지남)").
-   * unsigned: 그 캡처의 signDeadline까지 막는다. 단, missingDeadline이 지난 뒤에 도착한 캡처는 막지 않는다
-   *           (본인은 자기 기한 안에 서명할 수 있고 느낌표도 뜬다).
-   * signed / deemed: 막지 않는다.
-   */
+  hasCapture: boolean;
+  /** 그 달의 가장 최근 취합에서의 상태. 취합이 없거나 대상이 아니면(요청 뒤에 잔액을 기입한 사람) null */
+  signStatus: CollectionSignStatus | null;
+  signedAt: string | null;
+  /** 다시 서명해 달라는 요청을 받고 아직 서명하지 않았다(pending일 때만 참) */
+  askedAgain: boolean;
+  accountStatus: Exclude<WelfareAccountStatus, 'verifying'>;
+  lastCollectedAt: string | null;
+  /** 진행 중인 취합이 이 사람의 서명을 기다린다 (0.1.21까지의 앱이 쓴다) */
   blocking: boolean;
-  /** 캡처가 있으면 서명 기한, 없으면 null */
+  /** 캡처가 있으면 서명 기한, 없으면 null (0.1.21까지의 앱이 쓴다) */
   signDeadline: string | null;
 }
 
 export interface WelfareLedgerStatusDto {
   month: string;
   /**
-   * 지금 내려받을 수 있는지: 그 달이 끝났고, 들어갈 사람이 한 명 이상이고, 막고 있는(blocking) 사람이 없다.
+   * 지금 내려받을 수 있는지: 그 달의 취합이 끝났고, 들어갈 사람이 한 명 이상이다.
    * 아직 끝나지 않은 달(이번 달)은 항상 false.
    */
   ready: boolean;
-  /**
-   * 캡처가 없는 사람이 내려받기를 막는 마지막 시각: 그 다음 달 1일 00:00(KST) + captureSignWindowHours.
-   * 이 시각부터는 캡처가 없는 사람을 기다리지 않는다.
-   */
+  /** 그 달의 가장 최근 취합. 요청 전이면 null */
+  collection: CollectionDto | null;
+  /** 진행 중인 취합의 달(이 달일 수도 있다). 없으면 null. 다른 달이 진행 중이면 새 취합을 시작할 수 없다(COLLECTION_ACTIVE) */
+  activeMonth: string | null;
+  /** 취합의 기한. 없으면 그 달이 끝나는 시각 (0.1.21까지의 앱이 쓴다) */
   missingDeadline: string;
-  /** 장부에 들어갈 사람(인증 + 전월 잔액 기입)만 */
+  /** 장부에 들어갈 사람(인증 + 그 달의 전월 잔액 있음)만 */
   members: WelfareLedgerStatusMemberDto[];
-  /** 인증은 됐지만 전월 잔액이 없어 장부에서 빠진 팀원의 닉네임 */
+  /** 인증은 됐지만 그 달의 전월 잔액이 없어 장부에서 빠진 팀원의 닉네임 */
   excludedNicknames: string[];
 }
 
@@ -479,8 +522,8 @@ export interface WelfareLedgerStatusDto {
  * GET  /welfare/calendar?month=                -> WelfareCalendarDto
  * GET  /welfare/captures?month=                -> WelfareCaptureDto
  * GET  /welfare/captures/image?month=          -> WelfareCaptureImageDto (없으면 WELFARE_CAPTURE_NOT_FOUND 404)
- * POST /welfare/captures/sign?month=           -> WelfareCaptureDto (이미 서명했으면 WELFARE_CAPTURE_SIGNED 409; 되돌릴 수 없다.
- *                                                  서명 기한이 지났으면 WELFARE_CAPTURE_SIGN_CLOSED 409)
+ * POST /welfare/captures/sign?month=           -> WelfareCaptureDto (이미 서명했으면 WELFARE_CAPTURE_SIGNED 409,
+ *                                                  요청 전이거나 기한이 지났으면 WELFARE_CAPTURE_SIGN_CLOSED 409)
  * GET  /welfare/alarms                         -> WelfareAlarmsDto
  * PUT  /welfare/alarms                         -> WelfareAlarmsDto
  *   --- 복후비 관리자만 (아니면 FORBIDDEN; 본인 인증은 필요하고 잠긴 계정이면 WELFARE_REVERIFY_REQUIRED.
@@ -490,9 +533,16 @@ export interface WelfareLedgerStatusDto {
  * GET  /welfare/admin/credit                   -> WelfareCreditDto
  * PUT  /welfare/admin/credit                   -> WelfareCreditDto
  * GET  /welfare/admin/collect-status           -> WelfareCollectStatusDto
- * GET  /welfare/admin/ledger?month=            -> WelfareLedgerDto (인증 + 전월 잔액 기입된 팀원만 포함.
- *                                                  막고 있는 사람이 있으면 WELFARE_LEDGER_NOT_READY 409)
+ * GET  /welfare/admin/ledger?month=            -> WelfareLedgerDto (취합에서 서명했거나 자동 서명된 팀원만 포함.
+ *                                                  끝나지 않은 달이면 WELFARE_LEDGER_NOT_READY 409)
  * GET  /welfare/admin/ledger/status?month=     -> WelfareLedgerStatusDto
+ * GET  /welfare/admin/collections              -> CollectionListDto (모든 달)
+ * POST /welfare/admin/collections              -> WelfareLedgerStatusDto (welfareCollectionRequestSchema; 이하 그 취합의 달)
+ * GET  /welfare/admin/collections/:id          -> CollectionDetailDto
+ * GET  /welfare/admin/collections/:id/members/:userId -> WelfareCollectionMemberDto
+ * GET  /welfare/admin/collections/:id/ledger/main -> CollectionLedgerDto (취합이 끝났을 때의 장부)
+ * PUT  /welfare/admin/collections/:id/deadline -> WelfareLedgerStatusDto
+ * POST /welfare/admin/collections/:id/recall   -> WelfareLedgerStatusDto
  * GET  /welfare/admin/slack                    -> WelfareSlackDto
  * PUT  /welfare/admin/slack                    -> WelfareSlackDto (확인 실패면 WELFARE_SLACK_TOKEN_INVALID 400, 기존 설정 유지)
  * DELETE /welfare/admin/slack                  -> WelfareSlackDto (팀 토큰을 지우고 기본 봇으로 돌아간다)

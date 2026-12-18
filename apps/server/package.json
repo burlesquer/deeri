@@ -14,6 +14,7 @@
     "seed:clear": "tsx scripts/seed-dev.ts --clear",
     "mock": "tsx scripts/mock-server.ts start",
     "mock:reset": "tsx scripts/mock-server.ts reset",
+    "mock:fresh": "tsx scripts/mock-server.ts fresh",
     "mock:ready": "tsx scripts/mock-server.ts ready"
   },
   "dependencies": {

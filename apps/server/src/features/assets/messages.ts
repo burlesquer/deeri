@@ -1,6 +1,6 @@
 import { kstTime, monthNumberOf, dayOf, yearOf } from '../welfare/dates.js';
 
-/** 팀 자산 슬랙 DM 문구 */
+/** 팀 자산 슬랙 DM 문구. 취합 문구의 모양은 ../collections/messages.ts */
 
 const twoDigits = (value: number): string => String(value).padStart(2, '0');
 
@@ -14,10 +14,12 @@ export function deadlineText(epochMs: number): string {
 export function collectionRequestMessage(deadline: number): string {
   return [
     '📦 자산 취합 요청이 왔습니다.',
-    'Deeri 앱 > 자산 > 현황에서 내 자산을 확인하고 서명해 주세요.',
-    `서명 기한: ${deadlineText(deadline)}까지 (기한이 지나면 서명 기한 지남으로 처리됩니다.)`,
+    ASSET_SIGN_GUIDE,
+    `서명 기한: ${deadlineText(deadline)}까지 (지나면 자동 서명)`,
   ].join('\n');
 }
+
+export const ASSET_SIGN_GUIDE = 'Deeri 앱 > 자산 > 현황에서 내 자산을 확인하고 서명해 주세요.';
 
 /** 사람이 지은 이름이 슬랙 링크·멘션 문법(<…>)으로 읽히지 않게 한다. */
 export const escapeSlackText = (text: string): string =>

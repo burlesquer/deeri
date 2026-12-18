@@ -3,10 +3,12 @@ import { readFileSync } from 'node:fs';
 import { LIMITS, TEAM_CODE_ALPHABET } from '@deeri/shared';
 import { inTransaction, type Db } from '../../src/db/connection.js';
 import { randomFromAlphabet } from '../../src/lib/crypto.js';
+import { createCollectionBook, isActive } from '../../src/features/collections/book.js';
+import { createCollectionRepository } from '../../src/features/collections/repository.js';
 import { createCaptureStore, type CaptureStore } from '../../src/features/welfare/captureStore.js';
+import { monthEndOf } from '../../src/features/welfare/captureStatus.js';
 import { addMonths, monthNumberOf, startOfDay, today, yearOf } from '../../src/features/welfare/dates.js';
 import { endsLikePng, isAcceptableCaptureSize, readPngSize } from '../../src/features/welfare/pngHeader.js';
-import { drawSignature } from '../../src/features/welfare/signature.js';
 import {
   lastUsableDay,
   mockMonthsOf,
@@ -22,7 +24,9 @@ import {
   MOCK_GATE_BLOCKER_LOGIN,
   MOCK_TEAM,
   type MockAccount,
+  type MockCapture,
 } from './plan.js';
+import { MOCK_SIGNATURE } from './signature.js';
 import { statementPng } from './statementPng.js';
 
 const MINUTE = 60 * 1000;
@@ -38,30 +42,18 @@ const MEMBER_SYNTHETIC_PER_MONTH = 12;
 const ADMIN_NEW_ITEMS = 4;
 const ADMIN_STALE_ITEMS = 2;
 
-const UNSIGNED_ISSUED_AGO = 2 * HOUR;
-const DEEMED_ISSUED_AGO = 70 * HOUR;
-/** mock:ready가 만드는 "기한이 막 지난" 캡처 */
-const JUST_DEEMED_ISSUED_AGO = 61 * HOUR;
-const SIGNED_ISSUED_AGO = 5 * DAY;
-const SIGNED_AGO = 4 * DAY;
-/** 기한이 지난 뒤에야 도착한 지지난달 캡처 */
-const LATE_CAPTURE_ISSUED_AGO = 3 * HOUR;
-const OLD_CAPTURE_ISSUED_AGO = 35 * DAY;
-const OLD_CAPTURE_SIGNED_AGO = 34 * DAY;
-
-/** 서명한 캡처에 그려 넣는 지어낸 서명 */
-const MOCK_SIGNATURE = [
-  [
-    { x: 0.62, y: 0.9 },
-    { x: 0.68, y: 0.86 },
-    { x: 0.72, y: 0.92 },
-    { x: 0.78, y: 0.85 },
-    { x: 0.86, y: 0.9 },
-  ],
-];
+const CAPTURED_AGO = DAY;
+const SIGN_WINDOW = 60 * HOUR;
+/** 지난달 취합은 41시간 남았다 */
+const REQUESTED_AGO = 19 * HOUR;
+const SIGNED_AFTER = 2 * HOUR;
 
 export interface MockSeedOptions {
   now: number;
+  /** 넣을 계정들. 없으면 MOCK_ACCOUNTS */
+  accounts?: readonly MockAccount[];
+  /** 복후비 취합도 요청해 둘지. 기본은 그렇다. 끄면 내역과 캡처만 넣는다. */
+  withCollections?: boolean;
   /** 모든 목업 계정이 함께 쓰는 비밀번호의 해시 */
   passwordHash: string;
   capturesDir: string;
@@ -148,20 +140,20 @@ function usablePng(path: string | undefined): Buffer | null {
 function insertCapture(
   db: Db,
   store: CaptureStore,
-  row: { teamId: string; userId: string; month: string; png: Buffer; createdAt: number; signedAt: number | null },
+  row: { teamId: string; userId: string; month: string; png: Buffer; createdAt: number },
 ): void {
   const size = readPngSize(row.png.subarray(0, PNG_HEAD_BYTES));
   if (!size) throw new Error('mock capture is not a PNG');
   const file = store.write(row.teamId, row.userId, row.month, row.png, size);
   db.prepare(
-    `INSERT INTO welfare_captures (user_id, team_id, month, file_path, width, height, created_at, signed_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(row.userId, row.teamId, row.month, file.filePath, file.width, file.height, row.createdAt, row.signedAt);
+    `INSERT INTO welfare_captures (user_id, team_id, month, file_path, width, height, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  ).run(row.userId, row.teamId, row.month, file.filePath, file.width, file.height, row.createdAt);
 }
 
-/** 빈 목업 DB에 팀 하나와 계정들, 복리후생비 자료를 넣는다. 날짜는 모두 now 기준이다. */
+/** 빈 목업 DB에 팀 하나와 계정들, 복리후생비 자료를 넣는다. 날짜는 모두 now 기준이다. 자산과 주간보고서는 seedCollections가 이어서 넣는다. */
 export function seedMock(db: Db, options: MockSeedOptions): MockSeedCounts {
-  const { now, legacy } = options;
+  const { now, legacy, accounts = MOCK_ACCOUNTS, withCollections = true } = options;
   const todayDate = today(now);
   const months = mockMonthsOf(todayDate);
   const dayStart = startOfDay(now);
@@ -178,8 +170,8 @@ export function seedMock(db: Db, options: MockSeedOptions): MockSeedCounts {
   };
 
   const teamId = randomUUID();
-  const verified = MOCK_ACCOUNTS.filter((account) => account.cardNumber !== null);
-  const seeded: Seeded[] = MOCK_ACCOUNTS.map((account) => {
+  const verified = accounts.filter((account) => account.cardNumber !== null);
+  const seeded: Seeded[] = accounts.map((account) => {
     const index = verified.indexOf(account);
     const person = index >= 0 ? (legacy[index] ?? null) : null;
     const isAdmin = account.loginId === MOCK_ADMIN_LOGIN;
@@ -205,6 +197,15 @@ export function seedMock(db: Db, options: MockSeedOptions): MockSeedCounts {
     return { account, userId: randomUUID(), items, legacy: person };
   });
 
+  /** 전월 잔액을 처음 기입한 달. 이 달부터 장부에 들어간다. */
+  const sinceOf = ({ balances }: MockAccount): string | null => (balances[0] ? months[balances[0].month] : null);
+  const inLedger = (account: MockAccount, month: string): boolean => {
+    const first = sinceOf(account);
+    return account.cardNumber !== null && first !== null && first <= month;
+  };
+  /** 그 달 1일 낮(오늘이 1일이면 늦어도 지금) */
+  const enteredAt = (month: string): number => Math.min(now, Date.parse(`${month}-01T04:00:00Z`));
+
   const insertUsers = (): void => {
     const admin = seeded.find((entry) => entry.account.loginId === MOCK_ADMIN_LOGIN);
     if (!admin) throw new Error('mock plan has no admin');
@@ -228,8 +229,8 @@ export function seedMock(db: Db, options: MockSeedOptions): MockSeedCounts {
     }
     db.prepare(
       `INSERT INTO teams (id, department, name, code, admin_user_id, welfare_manager_user_id,
-                          asset_manager_user_id, parking_manager_user_id, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                          asset_manager_user_id, parking_manager_user_id, weekly_report_manager_user_id, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       teamId,
       MOCK_TEAM.department,
@@ -239,9 +240,11 @@ export function seedMock(db: Db, options: MockSeedOptions): MockSeedCounts {
       admin.userId,
       admin.userId,
       admin.userId,
+      admin.userId,
       now - 85 * DAY,
     );
     seeded.forEach(({ account, userId }, index) => {
+      if (account.joinsLate) return;
       if (account.inTeam) {
         db.prepare('UPDATE users SET team_id = ?, joined_at = ? WHERE id = ?').run(
           teamId,
@@ -262,17 +265,19 @@ export function seedMock(db: Db, options: MockSeedOptions): MockSeedCounts {
       MOCK_TEAM.monthlyCredit,
     );
     for (const { account, userId } of seeded) {
-      if (account.prevBalance === null) continue;
-      db.prepare(
-        `INSERT INTO welfare_prev_balances (user_id, team_id, month, amount, set_by, set_at)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-      ).run(userId, teamId, months.beforePrevious, account.prevBalance, admin.userId, now - 70 * DAY);
+      for (const { month, amount } of account.balances) {
+        db.prepare(
+          `INSERT INTO welfare_prev_balances (user_id, team_id, month, since_month, amount, set_by, set_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        ).run(userId, teamId, months[month], sinceOf(account), amount, admin.userId, enteredAt(months[month]));
+      }
     }
   };
 
   const insertAccount = ({ account, userId }: Seeded): void => {
     if (account.cardNumber === null) return;
-    const verifiedAt = now - 80 * DAY;
+    // 이번 달에 처음 기입한 사람은 인증도 이번 달에 했다.
+    const verifiedAt = sinceOf(account) === months.current ? enteredAt(months.current) : now - 80 * DAY;
     db.prepare(
       `INSERT INTO welfare_accounts
          (user_id, team_id, login_id_masked, card_suffix, verified_at, first_verified_at, card_number_enc)
@@ -355,28 +360,35 @@ export function seedMock(db: Db, options: MockSeedOptions): MockSeedCounts {
   const insertCaptures = (entry: Seeded): void => {
     const { account, userId } = entry;
     if (account.cardNumber === null) return;
-    const add = (month: string, createdAt: number, signedAt: number | null): void => {
-      const png = captureImage(entry, month);
-      insertCapture(db, store, {
-        teamId,
-        userId,
-        month,
-        png: signedAt === null ? png : drawSignature(png, MOCK_SIGNATURE),
-        createdAt,
-        signedAt,
-      });
+    const add = (month: string, createdAt: number): void => {
+      insertCapture(db, store, { teamId, userId, month, png: captureImage(entry, month), createdAt });
       counts.captures += 1;
     };
-    // 지지난달은 캡처 없는 사람을 기다리는 기한이 지났다. 누가 없거나 늦게 받았어도 그 달 장부는 바로 내려받을 수 있다.
-    if (account.prevBalance !== null && account.olderCapture === 'signed') {
-      add(months.beforePrevious, now - OLD_CAPTURE_ISSUED_AGO, now - OLD_CAPTURE_SIGNED_AGO);
+    if (inLedger(account, months.beforePrevious) && account.olderCapture !== 'none') {
+      add(months.beforePrevious, monthEndOf(months.beforePrevious));
     }
-    if (account.prevBalance !== null && account.olderCapture === 'late') {
-      add(months.beforePrevious, now - LATE_CAPTURE_ISSUED_AGO, null);
+    if (account.lastMonthCapture !== 'none') add(months.previous, now - CAPTURED_AGO);
+  };
+
+  /** 장부에 들어가고 캡처가 있는 사람에게 그 달의 서명을 요청한 취합 */
+  const insertCollection = (month: string, requestedAt: number, captureOf: (account: MockAccount) => MockCapture): void => {
+    const people = seeded.filter(({ account }) => inLedger(account, month) && captureOf(account) !== 'none');
+    const collections = createCollectionRepository(db, 'welfare');
+    const record = {
+      id: randomUUID(),
+      teamId,
+      scope: month,
+      requestedAt,
+      deadline: requestedAt + SIGN_WINDOW,
+      recalledAt: null,
+    };
+    collections.insert(record, people.map(({ userId }) => userId));
+    for (const { account, userId } of people) {
+      const capture = captureOf(account);
+      if (capture !== 'signed' && capture !== 'again') continue;
+      collections.sign(record, userId, { strokes: MOCK_SIGNATURE, content: null }, Math.min(now, requestedAt + SIGNED_AFTER));
+      if (capture === 'again') collections.askAgain(record, userId, now - HOUR);
     }
-    if (account.lastMonthCapture === 'unsigned') add(months.previous, now - UNSIGNED_ISSUED_AGO, null);
-    if (account.lastMonthCapture === 'deemed') add(months.previous, now - DEEMED_ISSUED_AGO, null);
-    if (account.lastMonthCapture === 'signed') add(months.previous, now - SIGNED_ISSUED_AGO, now - SIGNED_AGO);
   };
 
   return inTransaction(db, () => {
@@ -386,22 +398,22 @@ export function seedMock(db: Db, options: MockSeedOptions): MockSeedCounts {
       if (entry.account.cardNumber !== null) insertTransactions(entry, index);
       insertCaptures(entry);
     });
+    if (!withCollections) return counts;
+    insertCollection(months.beforePrevious, monthEndOf(months.beforePrevious) + DAY, ({ olderCapture }) => olderCapture);
+    insertCollection(months.previous, now - REQUESTED_AGO, ({ lastMonthCapture }) => lastMonthCapture);
     return counts;
   });
 }
 
 export interface ReadyResult {
-  /** 장부를 막던 사람의 지난달 캡처를 어떻게 했는지 */
-  blocker: 'created' | 'aged' | 'unchanged';
-  /** 관리자의 서명 전 캡처를 "2시간 전 발급"으로 되돌렸는지 */
-  adminReissued: boolean;
+  /** 이번에 대신 서명해 둔 사람 수 */
+  signed: number;
+  /** 관리자의 서명이 남았는지 */
+  adminWaiting: boolean;
   month: string;
 }
 
-/**
- * 지난달 장부가 관리자의 서명 하나만 남도록 만든다: 캡처가 없던 사람에게 기한이 지난(서명 간주) 캡처를 주고,
- * 관리자의 서명 전 캡처는 다시 서명할 수 있게 발급 시각을 당긴다.
- */
+/** 지난달 취합에 관리자의 서명 하나만 남도록 만든다. 진행 중인 취합이 없으면 새로 요청한 것으로 하고, 나머지 사람은 대신 서명한다. */
 export function makeLedgerReady(db: Db, options: { now: number; capturesDir: string }): ReadyResult {
   const { now } = options;
   const month = mockMonthsOf(today(now)).previous;
@@ -410,46 +422,51 @@ export function makeLedgerReady(db: Db, options: { now: number; capturesDir: str
     if (!row || row['team_id'] === null) throw new Error(`mock account ${loginId} is missing; run mock:reset`);
     return { id: String(row['id']), teamId: String(row['team_id']) };
   };
-  const captureOf = (userId: string) =>
-    db.prepare('SELECT signed_at FROM welfare_captures WHERE user_id = ? AND month = ?').get(userId, month);
-  const reissue = db.prepare(
-    'UPDATE welfare_captures SET created_at = ? WHERE user_id = ? AND month = ? AND signed_at IS NULL',
-  );
+  const collections = createCollectionRepository(db, 'welfare');
+  const book = createCollectionBook(collections, () => now);
+
+  /** 캡처가 없던 사람에게 그 달 내역으로 그린 캡처를 준다. */
+  const ensureCapture = ({ id, teamId }: { id: string; teamId: string }): void => {
+    if (db.prepare('SELECT 1 FROM welfare_captures WHERE user_id = ? AND month = ?').get(id, month)) return;
+    const items = db
+      .prepare(
+        `SELECT date, merchant, amount, category FROM welfare_transactions
+         WHERE user_id = ? AND substr(date, 1, 7) = ? ORDER BY date`,
+      )
+      .all(id, month)
+      .map((row) => ({
+        date: String(row['date']),
+        merchant: String(row['merchant']),
+        amount: Number(row['amount']),
+        category: row['category'] === null ? null : String(row['category']),
+      }));
+    insertCapture(db, createCaptureStore(options.capturesDir), {
+      teamId,
+      userId: id,
+      month,
+      png: statementPng(items),
+      createdAt: now,
+    });
+  };
 
   return inTransaction(db, () => {
-    const blocker = userOf(MOCK_GATE_BLOCKER_LOGIN);
+    ensureCapture(userOf(MOCK_GATE_BLOCKER_LOGIN));
     const admin = userOf(MOCK_ADMIN_LOGIN);
-    const existing = captureOf(blocker.id);
-    let outcome: ReadyResult['blocker'] = 'unchanged';
-    if (!existing) {
-      const items = db
-        .prepare(
-          `SELECT date, merchant, amount, category FROM welfare_transactions
-           WHERE user_id = ? AND substr(date, 1, 7) = ? ORDER BY date`,
-        )
-        .all(blocker.id, month)
-        .map((row) => ({
-          date: String(row['date']),
-          merchant: String(row['merchant']),
-          amount: Number(row['amount']),
-          category: row['category'] === null ? null : String(row['category']),
-        }));
-      insertCapture(db, createCaptureStore(options.capturesDir), {
-        teamId: blocker.teamId,
-        userId: blocker.id,
-        month,
-        png: statementPng(items),
-        createdAt: now - JUST_DEEMED_ISSUED_AGO,
-        signedAt: null,
-      });
-      outcome = 'created';
-    } else if (existing['signed_at'] === null) {
-      reissue.run(now - JUST_DEEMED_ISSUED_AGO, blocker.id, month);
-      outcome = 'aged';
+    const found = book.current(admin.teamId, month);
+    const asked = db
+      .prepare('SELECT DISTINCT a.user_id FROM welfare_accounts a JOIN welfare_prev_balances b ON b.user_id = a.user_id WHERE a.team_id = ? AND b.since_month <= ?')
+      .all(admin.teamId, month)
+      .map((row) => String(row['user_id']));
+    const finished = found !== null && found.signed === found.total;
+    const view =
+      isActive(found) || (found && finished)
+        ? found
+        : book.request({ teamId: admin.teamId, scope: month, defaultDeadline: now + SIGN_WINDOW, userIds: asked, replaces: null });
+    const others = view.members.filter(({ userId, status }) => userId !== admin.id && status !== 'signed');
+    for (const { userId } of others) {
+      collections.sign(view.record, userId, { strokes: MOCK_SIGNATURE, content: null }, now);
     }
-    const adminCapture = captureOf(admin.id);
-    const adminReissued = adminCapture !== undefined && adminCapture['signed_at'] === null;
-    if (adminReissued) reissue.run(now - UNSIGNED_ISSUED_AGO, admin.id, month);
-    return { blocker: outcome, adminReissued, month };
+    const adminWaiting = view.members.some(({ userId, status }) => userId === admin.id && status === 'pending');
+    return { signed: others.length, adminWaiting, month };
   });
 }

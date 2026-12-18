@@ -41,9 +41,12 @@ import type { Character } from './character.js';
 
 export const TEAM_SPACE_LIMITS = {
   postTitleMax: 30,
-  /** 글 내용: 글자 수와 줄 수(줄바꿈 기준)를 함께 제한해, 글 보기 화면이 스크롤 없이 한 화면에 들어온다 */
+  /**
+   * 글 내용: 글자 수와 줄 수를 함께 제한해, 글 보기 화면이 스크롤 없이 한 화면에 들어온다.
+   * 줄 수는 화면에 보이는 줄(저절로 접힌 줄 포함)이다. 접힌 줄은 글꼴이 있는 앱만 셀 수 있어 입력칸이 지키고, 서버는 줄바꿈으로만 검사한다
+   */
   postBodyMax: 110,
-  postBodyLinesMax: 7,
+  postBodyLinesMax: 11,
   /** 댓글은 한 줄이다(줄바꿈 없음). 댓글 줄의 한 줄 칸(삭제 버튼이 있을 때)에 다 들어가는 길이다 */
   commentMax: 22,
   commentsPerPostMax: 100,

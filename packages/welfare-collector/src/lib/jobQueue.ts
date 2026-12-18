@@ -22,10 +22,11 @@ export class QueueClosedError extends Error {
   }
 }
 
-export type Job<T> = (signal: AbortSignal) => Promise<T>;
+/** keepAlive를 부르면 제한 시간을 처음부터 다시 센다. 여러 단계를 잇는 긴 작업이 한 단계를 마칠 때마다 부른다. */
+export type Job<T> = (signal: AbortSignal, keepAlive: () => void) => Promise<T>;
 
 export interface JobQueueOptions {
-  /** 작업 하나에 허용하는 최대 시간 */
+  /** 작업 하나에 허용하는 최대 시간(keepAlive를 부르면 그때부터 다시 센다) */
   timeoutMs: number;
   /** 기다리는 작업(실행 중인 것 제외)의 최대 개수 */
   maxQueued: number;
@@ -66,18 +67,28 @@ export function createJobQueue(options: JobQueueOptions): JobQueue {
 
   async function execute<T>(job: Job<T>): Promise<T> {
     const controller = new AbortController();
+    let timer: NodeJS.Timeout | undefined;
+    let expire: () => void = () => undefined;
+    const timeout = new Promise<never>((_resolve, reject) => {
+      expire = () => reject(new JobTimeoutError(timeoutMs));
+    });
+    const startTimer = (): void => {
+      clearTimeout(timer);
+      timer = setTimeout(expire, timeoutMs);
+    };
+    // 이미 중단시킨 작업이 뒤늦게 불러도 타이머를 되살리지 않는다.
+    const keepAlive = (): void => {
+      if (!controller.signal.aborted && timer !== undefined) startTimer();
+    };
     // 작업이 동기적으로 던져도 거절된 프라미스로 다룬다.
-    const work = Promise.resolve().then(() => job(controller.signal));
+    const work = Promise.resolve().then(() => job(controller.signal, keepAlive));
     const settled = work.then(
       () => undefined,
       () => undefined,
     );
     current = { controller, settled };
 
-    let timer: NodeJS.Timeout | undefined;
-    const timeout = new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => reject(new JobTimeoutError(timeoutMs)), timeoutMs);
-    });
+    startTimer();
     try {
       return await Promise.race([work, timeout]);
     } catch (error) {
@@ -89,6 +100,7 @@ export function createJobQueue(options: JobQueueOptions): JobQueue {
       throw error;
     } finally {
       clearTimeout(timer);
+      timer = undefined;
       current = null;
     }
   }

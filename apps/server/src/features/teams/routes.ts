@@ -8,6 +8,7 @@ import {
   teamJoinSchema,
   teamSearchQuerySchema,
   teamUpdateSchema,
+  weeklyReportManagerAssignSchema,
   welfareManagerAssignSchema,
 } from '@deeri/shared';
 import type { FastifyInstance } from 'fastify';
@@ -95,5 +96,11 @@ export function registerTeamRoutes(
     const { user } = auth.authenticate(request.headers.authorization);
     const { userId } = parseInput(parkingManagerAssignSchema, request.body);
     return ok(teams.assignParkingManager(user, userId));
+  });
+
+  app.post('/teams/mine/weekly-report-manager', limited(RATE_LIMITS.teamWeeklyReportManager), async (request) => {
+    const { user } = auth.authenticate(request.headers.authorization);
+    const { userId } = parseInput(weeklyReportManagerAssignSchema, request.body);
+    return ok(teams.assignWeeklyReportManager(user, userId));
   });
 }

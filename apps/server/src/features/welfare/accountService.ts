@@ -10,8 +10,11 @@ import { inTransaction, type Db } from '../../db/connection.js';
 import type { Clock } from '../../lib/clock.js';
 import { AppError } from '../../lib/errors.js';
 import type { UserRecord } from '../auth/userRepository.js';
+import type { CollectionBook } from '../collections/book.js';
 import type { WelfareAccess } from './access.js';
 import type { ReleasedCardRecord, WelfareAccountRepository } from './accountRepository.js';
+import type { WelfareBackfill } from './backfill.js';
+import type { ForgetCard } from './ledgerContent.js';
 import type { WelfareCaptureRepository } from './captureRepository.js';
 import type { CaptureStore } from './captureStore.js';
 import type { CardVault } from './cardVault.js';
@@ -50,20 +53,23 @@ export interface AccountLogger {
 interface Deps {
   db: Db;
   access: WelfareAccess;
+  backfill: Pick<WelfareBackfill, 'absorbFailure'>;
   accounts: WelfareAccountRepository;
   collects: WelfareCollectRepository;
   settings: Pick<WelfareSettingsRepository, 'deletePrevBalance'>;
   transactions: Pick<WelfareTransactionRepository, 'deleteUser'>;
   captures: Pick<WelfareCaptureRepository, 'deleteUser'>;
+  book: Pick<CollectionBook, 'memberLeft' | 'signatureVoided'>;
   store: Pick<CaptureStore, 'removeUser'>;
   cards: CardVault;
+  forgetCard: ForgetCard;
   messenger: TeamMessenger;
   clock: Clock;
   log: AccountLogger;
 }
 
 export function createWelfareAccountService(deps: Deps): WelfareAccountService {
-  const { db, access, accounts, collects, settings, transactions, captures, store, cards, messenger, clock, log } =
+  const { db, access, backfill, accounts, collects, settings, transactions, captures, book, store, cards, forgetCard, messenger, clock, log } =
     deps;
 
   const describe = (user: UserRecord): WelfareAccountDto => {
@@ -109,6 +115,10 @@ export function createWelfareAccountService(deps: Deps): WelfareAccountService {
           transactions.deleteUser(user.id);
           captures.deleteUser(user.id);
           collects.deleteUser(user.id);
+          // 서명한 캡처가 없어졌다. 서명을 받는 중이면 새 캡처에 다시 서명한다.
+          book.signatureVoided(teamId, user.id);
+          // 끝난 취합에 남겨 둔 장부에서도 예전 카드의 전체 번호를 지운다.
+          forgetCard(teamId, user.id);
         }
         accounts.save({
           userId: user.id,
@@ -141,9 +151,14 @@ export function createWelfareAccountService(deps: Deps): WelfareAccountService {
       const now = clock();
       // detail은 PC가 만든 로그용 문구다. 계약상 아이디/비밀번호/카드번호가 들어 있지 않다.
       log.warn(
-        { userId: user.id, reason: failure.reason, detail: failure.detail },
+        { userId: user.id, reason: failure.reason, detail: failure.detail, month: failure.month },
         'welfare collection failed on the user PC',
       );
+      // 옛 내역을 채우다 난 사이트 오류는 본인도 관리자도 할 일이 없다. 로그에만 남기고 화면에는 띄우지 않는다.
+      const account = accounts.find(user.id);
+      if (failure.reason === 'SITE_ERROR' && account?.teamId === teamId && backfill.absorbFailure(account, failure.month)) {
+        return describe(user);
+      }
       collects.markFailed(user.id, teamId, failure.reason, now);
       if (failure.reason === 'LOGIN_FAILED') {
         const count = accounts.addLoginFailure(user.id, now);
@@ -156,13 +171,16 @@ export function createWelfareAccountService(deps: Deps): WelfareAccountService {
     },
 
     unverify(user) {
-      const { welfareManager } = access.member(user);
+      const { teamId, welfareManager } = access.member(user);
       inTransaction(db, () => {
         if (!accounts.find(user.id)) return;
         if (welfareManager) throw new AppError('FORBIDDEN', MANAGER_CANNOT_UNVERIFY_MESSAGE);
         // 로그인 실패 횟수(welfare_login_failures)는 지우지 않는다: 해제로 잠금을 풀 수 없다.
         accounts.release(user.id, clock());
         settings.deletePrevBalance(user.id);
+        // 장부에서 빠졌으므로 서명을 기다리지 않는다.
+        book.memberLeft(teamId, user.id);
+        forgetCard(teamId, user.id);
       });
       return describe(user);
     },
