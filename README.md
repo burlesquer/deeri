@@ -41,17 +41,21 @@ npm run typecheck
 
 ### 목업 환경
 
-우리카드와 Slack 없이 복리후생비 화면을 끝까지 눌러 보는 환경. 개발 DB와 별개의 DB와 포트(8788) 사용.
+우리카드와 Slack 없이 복리후생비·자산·주간보고서 화면을 끝까지 눌러 보는 환경. 개발 DB와 별개의 DB와 포트(8788) 사용.
 
 ```
 npm run dev:mock     # 목업 서버 + 데스크탑 앱. 목업 DB가 비어 있으면 먼저 채움
+npm run dev:mock:member  # 앱을 하나 더 띄움 (dev:mock을 켜 둔 채 다른 터미널에서 실행). 관리자와 팀원을 나란히 볼 때 사용
+npm run dev:mock:member 2  # 팀원 앱을 더 띄움. 번호(1~9)마다 로그인을 따로 기억하고, 번호가 없으면 1번
 npm run mock:reset   # 목업 DB와 캡처를 지우고 다시 채움 (dev:mock을 끈 뒤 실행)
+npm run mock:fresh   # mock:reset과 같지만 처음 쓰는 팀처럼 채움: 취합 없음, 자산·주간보고서 비어 있음, 복후비는 내역·캡처·전월 잔액만
 npm run mock:ready   # 지난달 장부가 mock_admin의 서명 하나만 남은 상태로 만듦
 ```
 
-- 계정: `mock_admin`, `mock_member1`~`mock_member6`, `mock_requester`. 비밀번호는 모두 `deeri-mock-1234`. 서버가 시작할 때 목록과 상태를 출력.
+- 계정: `mock_admin`, `mock_member1`~`mock_member9`, `mock_requester`. 비밀번호는 모두 `deeri-mock-1234`. 서버가 시작할 때 목록과 상태를 출력.
 - 이름과 카드번호는 모두 지어낸 값.
-- 목업 서버의 시계는 실제와 다름. 채우는 순간 "이번 달 2일 10:00(KST)"에서 시작. 장부 기한 전 상태를 언제든 보기 위함.
+- 취합 자료: 복후비는 지난달이 진행 중이고 지지난달은 기한이 지남. 자산은 최근 취합의 기한이 지났고, 서명한 뒤 목록을 고친 사람이 있음. 주간보고서는 이번 주와 다시 연 지난주가 함께 진행 중이고, 그 앞 두 주는 마감됨.
+- 목업 자료의 날짜는 채우는 순간이 기준. 오래돼서 신규 내역이나 진행 중인 취합이 없으면 `npm run mock:reset`으로 다시 채움.
 - `127.0.0.1`에서만 열리고 `NODE_ENV=production`에서는 실행되지 않음.
 
 ## 운영
