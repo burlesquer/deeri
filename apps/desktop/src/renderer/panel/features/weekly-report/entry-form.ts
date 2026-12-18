@@ -31,6 +31,16 @@ type ErrorField = (typeof ERROR_FIELDS)[number] | 'projectId';
 export type EntryFormErrors = Partial<Record<ErrorField, string>>;
 export type EntryFormResult = { ok: true; data: WeeklyReportEntryRequest } | { ok: false; errors: EntryFormErrors };
 
+/** 한 주에 같은 프로젝트는 한 번만 적는다: 이미 적은 프로젝트는 고를 것에서 뺀다. 고치고 있는 업무(editing)의 프로젝트는 남긴다. */
+export function unwrittenProjects(
+  projects: readonly WeeklyReportProjectDto[],
+  entries: readonly WeeklyReportEntryDto[],
+  editing: WeeklyReportEntryDto | null,
+): readonly WeeklyReportProjectDto[] {
+  const written = new Set(entries.filter((entry) => entry.id !== editing?.id).map((entry) => entry.projectId));
+  return projects.filter((project) => !written.has(project.id));
+}
+
 export const projectChoices = (projects: readonly WeeklyReportProjectDto[]): readonly SelectOption[] => [
   ...projects.map(({ id, name }) => ({ value: id, label: name })),
   { value: DIRECT_PROJECT, label: DIRECT_LABEL },

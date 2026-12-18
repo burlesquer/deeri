@@ -1,6 +1,6 @@
 import type ExcelJS from 'exceljs';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { finalSheetNames } from '../src/features/weekly-report/finalLedger.js';
+import { buildFinalLedger, finalSheetNames } from '../src/features/weekly-report/finalLedger.js';
 import { dataOf, errorCodeOf, teamInvariantViolations } from './helpers/testApp.js';
 import { DAY } from './helpers/welfare.js';
 import {
@@ -91,7 +91,7 @@ describe('the final file', () => {
     expect(errorCodeOf(await ledger(team.ctx, mgr(), 'final'))).toBe('WEEKLY_REPORT_LEDGER_NOT_READY');
   });
 
-  test('has a sheet of kinds and one sheet per project, with what the manager wrote', async () => {
+  test('has a sheet of kinds and one sheet per project: the table of the detail file, a row per person with what the manager wrote', async () => {
     await writeWeek();
     // 목록에 없는 이름을 직접 적은 프로젝트도 그 이름으로 시트가 생긴다.
     dataOf(await addEntry(team.ctx, mgr(), { projectName: '새 업무', now: '직접 적은 글' }));
@@ -117,9 +117,28 @@ describe('the final file', () => {
       [null, null, null],
     ]);
     const gate = workbook.getWorksheet('출입 관리');
-    expect(gate?.getCell('A1').value).toBe('출입 관리 - 주간보고서');
-    expect(rowOf(gate, 2, 4)).toEqual(['담당자', '금주(26.12.14 ~ 26.12.18)', '차주(26.12.21 ~ 26.12.25)', '특이사항']);
-    expect(rowOf(gate, 3, 4)).toEqual(['Name member', '출입 관리 정리한 금주', '출입 관리 정리한 차주', null]);
+    expect([gate?.getCell('A1').value, gate?.getCell('E1').value]).toEqual([
+      '26년 12월 14일(월) ~ 12월 18일(금)',
+      '26년 12월 21일(월) ~ 12월 25일(금)',
+    ]);
+    expect(rowOf(gate, 2, 6)).toEqual(['이름', '프로젝트', '진행사항(작업내용)', '진행상태', '차주 계획', '특이사항(이슈)']);
+    expect(gate?.getCell('F1').value).toBe('특이사항(이슈)');
+    // 글은 관리자가 고친 것이고, 진행상태는 팀원이 적은 그대로다.
+    expect(rowOf(gate, 3, 6)).toEqual([
+      'Name member',
+      '출입 관리',
+      '출입 관리 member_1 정리한 금주',
+      '진행중 (70%)',
+      '출입 관리 member_1 정리한 차주',
+      null,
+    ]);
+    expect(rowOf(gate, 4, 6)).toEqual([null, null, null, null, null, null]);
+    // 여러 사람이 적은 프로젝트는 사람마다 한 줄이다.
+    const facility = workbook.getWorksheet('시설 점검');
+    expect([rowOf(facility, 3, 4), rowOf(facility, 4, 4)]).toEqual([
+      ['Name manager', '시설 점검', '시설 점검 manager_1 정리한 금주', '완료'],
+      ['Name member', '시설 점검', '시설 점검 member_1 정리한 금주', '진행중'],
+    ]);
   });
 
   test('a kind with nothing in it is left out of the first sheet', async () => {
@@ -137,6 +156,16 @@ describe('the final file', () => {
 
     expect([rowOf(all, 3, 1), rowOf(all, 4, 1)]).toEqual([['개발'], [null]]);
   });
+});
+
+test('a file kept from when a project was one text still opens: one row, no status', async () => {
+  const kept = { name: '출입 관리', people: ['Name manager', 'Name member'], now: '합쳐 쓴 금주', next: '합쳐 쓴 차주', issue: '이슈' };
+  const base64 = (await buildFinalLedger({ week: THIS_WEEK, title: '팀', kinds: [], projects: [kept] })).toString('base64');
+
+  const sheet = (await openLedger({ fileName: 'x.xlsx', base64 })).getWorksheet('출입 관리');
+
+  expect(rowOf(sheet, 3, 6)).toEqual(['Name manager, Name member', '출입 관리', '합쳐 쓴 금주', null, '합쳐 쓴 차주', '이슈']);
+  expect(rowOf(sheet, 4, 1)).toEqual([null]);
 });
 
 describe('sheet names', () => {

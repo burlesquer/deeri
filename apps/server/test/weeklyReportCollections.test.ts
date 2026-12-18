@@ -111,7 +111,7 @@ describe('editing after signing', () => {
     dataOf(await sign(ctx, member.token));
     dataOf(await sign(ctx, manager.token));
 
-    expect(dataOf(await addEntry(ctx, member.token)).status).toBe('pending');
+    expect(dataOf(await addEntry(ctx, member.token, { projectName: '다른 일' })).status).toBe('pending');
     expect((await mine(ctx, manager.token)).status).toBe('signed');
 
     dataOf(await sign(ctx, member.token));
@@ -164,7 +164,7 @@ describe('choosing who signs', () => {
     ]);
     expect(messages()).toEqual([['U0000AAAA', '주간보고서 취합 요청이 왔습니다.']]);
 
-    expect(dataOf(await addEntry(ctx, member.token)).status).toBe('pending');
+    expect(dataOf(await addEntry(ctx, member.token, { projectName: '다른 일' })).status).toBe('pending');
   });
 
   test('last week can be requested the same way, and opens its work again', async () => {
@@ -185,7 +185,7 @@ describe('choosing who signs', () => {
     // 이번 주를 보고 있어도 서명을 기다리는 주를 안다: 작성 화면이 그 주부터 연다.
     expect(await mine(ctx, manager.token)).toMatchObject({ awaitedWeek: THIS_WEEK, status: null, editable: true });
     expect(await mine(ctx, member.token)).toMatchObject({ awaitedWeek: null });
-    dataOf(await addEntry(ctx, manager.token, {}, THIS_WEEK));
+    dataOf(await addEntry(ctx, manager.token, { projectName: '다른 일' }, THIS_WEEK));
     dataOf(await sign(ctx, manager.token, undefined, THIS_WEEK));
     expect(await overviewOf(manager.token)).toMatchObject({ badge: false });
 

@@ -19,6 +19,10 @@ export interface QuotePaneProps {
   pickLabel: string;
   /** 글 상자 머리의 오른쪽에 놓는 것. 없으면 진행 상태를 적는다. */
   headSide?: (page: QuotePage) => ReactNode;
+  /** 고른 묶음을 바깥에서 정할 때(프로젝트별 정리: 고른 사람의 글을 오른쪽에서 고친다). 없으면 이 칸이 기억한다. */
+  group?: string | null;
+  onGroup?: (id: string) => void;
+  disabled?: boolean;
 }
 
 const PART_LABELS = { now: '이번 주', next: '다음 주' } as const;
@@ -28,15 +32,17 @@ interface GroupPickProps {
   groups: readonly QuoteGroup[];
   value: string;
   onPick: (id: string) => void;
+  disabled: boolean;
 }
 
 /** 누구의(어느 프로젝트의) 글을 볼지 고르는 칸 */
-function GroupPick({ label, groups, value, onPick }: GroupPickProps) {
+function GroupPick({ label, groups, value, onPick, disabled }: GroupPickProps) {
   return (
     <select
       className="field-input field-select weekly-kind-select weekly-quote-pick"
       aria-label={label}
       value={value}
+      disabled={disabled}
       onChange={(event) => onPick(event.target.value)}
     >
       {groups.map(({ id, name }) => (
@@ -52,7 +58,7 @@ function GroupPick({ label, groups, value, onPick }: GroupPickProps) {
  * 가운데 칸: 정리의 바탕이 되는 글. 스크롤하지 않고 쪽으로 넘긴다. 칸의 실제 크기를 재서 그만큼씩 나눈다.
  * 위의 고르는 칸에서 사람(프로젝트)을 고르고, 화살표는 고른 글이 한 쪽보다 길 때 그 안에서만 넘긴다.
  */
-export function QuotePane({ pagesFor, emptyText, pickLabel, headSide }: QuotePaneProps) {
+export function QuotePane({ pagesFor, emptyText, pickLabel, headSide, group, onGroup, disabled = false }: QuotePaneProps) {
   const areaRef = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState(INITIAL_BOX);
   // 고른 묶음과 그 안의 쪽을 함께 둔다: 쪽 번호는 그 묶음을 보는 동안에만 쓰고, 다른 묶음은 첫 쪽부터 보인다.
@@ -70,8 +76,13 @@ export function QuotePane({ pagesFor, emptyText, pickLabel, headSide }: QuotePan
 
   const pages = useMemo(() => pagesFor(box), [pagesFor, box]);
   const groups = useMemo(() => quoteGroups(pages), [pages]);
-  const picked = groups.find(({ id }) => id === at.group) ?? groups[0];
+  const wanted = group === undefined ? at.group : group;
+  const picked = groups.find(({ id }) => id === wanted) ?? groups[0];
   const paged = paginate(picked?.pages ?? [], picked?.id === at.group ? at.page : 1, 1);
+  const pick = (id: string): void => {
+    setAt({ group: id, page: 1 });
+    onGroup?.(id);
+  };
   const current = paged.items[0];
 
   return (
@@ -79,7 +90,7 @@ export function QuotePane({ pagesFor, emptyText, pickLabel, headSide }: QuotePan
       <ListHead title={current?.title ?? '바탕이 되는 글'}>
         <div className="weekly-quote-moves">
           {picked && (
-            <GroupPick label={pickLabel} groups={groups} value={picked.id} onPick={(group) => setAt({ group, page: 1 })} />
+            <GroupPick label={pickLabel} groups={groups} value={picked.id} onPick={pick} disabled={disabled} />
           )}
           <Pager
             page={paged.page}

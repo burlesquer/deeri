@@ -1,14 +1,48 @@
 import ExcelJS from 'exceljs';
+import type { WeeklyReportEntryStatus } from '@deeri/shared';
+import { addSheetWithView } from '../../lib/xlsx.js';
+import { writeDetailSheet } from './detailLedger.js';
 import { applyStyle, boxOf, CENTER, compactDate, fillOf, font, LEFT, weekHeaders, writeBlock, type CellStyle } from './sheet.js';
 import { weekEndOf } from './week.js';
+
+/** 프로젝트 시트의 한 줄: 한 사람의 글(관리자가 고친 것). status가 null이면 진행상태 칸을 비운다. */
+export interface FinalRow {
+  name: string;
+  now: string;
+  next: string;
+  status: WeeklyReportEntryStatus | null;
+  progress: number | null;
+  issue: string;
+}
+
+export interface FinalProject {
+  name: string;
+  /** 보이는 순서대로, 사람마다 한 줄 */
+  rows: readonly FinalRow[];
+}
+
+/** 프로젝트 전체를 한 글로 정리하던 때에 남긴 지난 취합의 내용 */
+interface MergedFinalProject {
+  name: string;
+  people: readonly string[];
+  now: string;
+  next: string;
+  issue: string;
+}
 
 export interface FinalLedgerInput {
   week: string;
   /** 통합 시트의 제목 앞에 붙는 이름(부서명, 없으면 팀명) */
   title: string;
   kinds: readonly { name: string; now: string; next: string }[];
-  projects: readonly { name: string; people: readonly string[]; now: string; next: string; issue: string }[];
+  projects: readonly (FinalProject | MergedFinalProject)[];
 }
+
+/** 예전 내용은 담당자를 한 칸에 모은 한 줄로 그린다. */
+const rowsOf = (project: FinalProject | MergedFinalProject): readonly FinalRow[] =>
+  'rows' in project
+    ? project.rows
+    : [{ name: project.people.join(', '), now: project.now, next: project.next, status: null, progress: null, issue: project.issue }];
 
 const SUMMARY_SHEET = '통합';
 const FALLBACK_SHEET = '프로젝트';
@@ -21,7 +55,6 @@ const EDGE_QUOTES = /^'+|'+$/g;
 const RESERVED_SHEET = 'history';
 
 const SUMMARY_WIDTHS = [20, 76, 62];
-const PROJECT_WIDTHS = [18, 70, 56, 28];
 const TITLE_HEIGHT = 48;
 
 const BOX = boxOf('medium');
@@ -61,7 +94,7 @@ function addSheet(
   headers: readonly string[],
   widths: readonly number[],
 ): ExcelJS.Worksheet {
-  const sheet = workbook.addWorksheet(sheetName);
+  const sheet = addSheetWithView(workbook, sheetName);
   widths.forEach((width, index) => {
     sheet.getColumn(index + 1).width = width;
   });
@@ -74,7 +107,7 @@ function addSheet(
   return sheet;
 }
 
-/** 최종 엑셀: 업무 구분별 "통합" 시트와 프로젝트마다 한 시트. 모두 관리자가 정리한 글이다. */
+/** 최종 엑셀: 업무 구분별 "통합" 시트와, 프로젝트마다 개인별 엑셀과 같은 표의 시트(사람마다 한 줄). 모두 관리자가 정리한 글이다. */
 export async function buildFinalLedger({ week, title, kinds, projects }: FinalLedgerInput): Promise<Buffer> {
   const workbook = new ExcelJS.Workbook();
   const weeks = weekHeaders(week);
@@ -95,13 +128,11 @@ export async function buildFinalLedger({ week, title, kinds, projects }: FinalLe
   const sheetNames = finalSheetNames(projects.map((project) => project.name));
   projects.forEach((project, index) => {
     const name = sheetNames[index] ?? FALLBACK_SHEET;
-    const sheet = addSheet(workbook, name, project.name, ['담당자', ...weeks, '특이사항'], PROJECT_WIDTHS);
-    writeBlock(sheet, 3, [
-      { text: project.people.join('\n'), style: LABEL },
-      { text: project.now, style: TEXT },
-      { text: project.next, style: TEXT },
-      { text: project.issue, style: TEXT },
-    ]);
+    const people = rowsOf(project).map(({ name: person, ...text }) => ({
+      name: person,
+      entries: [{ ...text, projectName: project.name }],
+    }));
+    writeDetailSheet(addSheetWithView(workbook, name), week, people);
   });
   return Buffer.from(await workbook.xlsx.writeBuffer());
 }

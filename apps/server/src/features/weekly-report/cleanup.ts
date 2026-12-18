@@ -9,6 +9,7 @@ const TEAM_TABLES = [
   'weekly_report_entries',
   'weekly_report_arrangements',
   'weekly_report_drafts',
+  'weekly_report_person_drafts',
   'weekly_report_options',
   'weekly_report_team_slack',
 ] as const;

@@ -15,7 +15,7 @@ export interface CompileEditorPaneProps {
   /** 글칸 대신 보여 줄 안내 (엑셀에 따로 들어가지 않는 항목). 있으면 쓰는 칸이 없다. */
   note: string | null;
   onPrevious: (() => void) | null;
-  /** 정리 완료하고 다음(글이 있는 항목) 또는 그냥 다음. 갈 곳도 할 일도 없으면 null */
+  /** 정리 완료(글이 있는 항목. 저장하고 다음 항목으로 간다) 또는 그냥 다음. 갈 곳도 할 일도 없으면 null */
   onNext: (() => void) | null;
   nextLabel: string;
 }

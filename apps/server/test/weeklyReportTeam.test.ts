@@ -42,7 +42,7 @@ const dms = () => team.ctx.sender.notifications.map((dm) => dm.slackId);
 const signAll = async () => {
   dataOf(await requestCollection(team.ctx, mgr()));
   for (const token of [mem(), mgr()]) {
-    dataOf(await addEntry(team.ctx, token));
+    dataOf(await addEntry(team.ctx, token, { projectName: '서명할 일' }));
     dataOf(await sign(team.ctx, token));
   }
 };
@@ -91,7 +91,7 @@ describe('collecting', () => {
       ['PUT', 'collections/x/deadline', { deadline: iso(DEADLINE) }],
       ['POST', 'collections/x/recall'],
       ['GET', 'compile'],
-      ['PUT', 'compile/project', { week: THIS_WEEK, key: 'x', now: '', next: '', issue: '', source: 'x', done: true }],
+      ['PUT', 'compile/project', { week: THIS_WEEK, key: 'x', userId: 'x', now: '', next: '', issue: '', source: 'x', done: true }],
       ['PUT', 'compile/summary', { week: THIS_WEEK, kindId: 'x', now: '', next: '', source: 'x', done: true }],
       ['PUT', 'compile/kind', { week: THIS_WEEK, key: 'x', kindId: 'x' }],
       ['GET', 'ledger/detail'],
@@ -201,7 +201,7 @@ describe('leaving', () => {
       .prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'weekly_report%'`)
       .all()
       .map((row) => String(row['name']));
-    expect(tables).toHaveLength(5);
+    expect(tables).toHaveLength(6);
     expect([...tables, 'collections', 'collection_members'].filter((table) => rows(table) > 0)).toEqual([]);
   });
 });

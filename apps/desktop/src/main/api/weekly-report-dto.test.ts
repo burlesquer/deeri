@@ -107,20 +107,14 @@ describe('weekly report response schemas', () => {
   });
 
   it('accepts the compile view and refuses an unknown state', () => {
-    const project = {
-      key: 'p1',
-      name: '출입 관리',
-      direct: false,
-      kindId: null,
-      entries: [{ ...ENTRY, userId: 'u1', nickname: '호두', personName: '이하늘' }],
-      draft: null,
-      state: 'todo',
-      source: 's',
-    };
+    const person = { userId: 'u1', nickname: '호두', personName: '이하늘', entries: [ENTRY], draft: null, state: 'todo', source: 's' };
+    const project = { key: 'p1', name: '출입 관리', direct: false, kindId: null, people: [person], state: 'todo' };
     const summary = { kindId: 'k1', projectKeys: ['p1'], draft: { now: '', next: '' }, state: 'stale', source: 's' };
     const compile = { week: WEEK, kinds: [{ id: 'k1', name: '개발' }], projects: [project], summaries: [summary] };
     expect(weeklyReportCompileDtoSchema.safeParse(compile).success).toBe(true);
     expect(weeklyReportCompileDtoSchema.safeParse({ ...compile, projects: [{ ...project, state: 'draft' }] }).success).toBe(false);
+    const without = { ...project, people: [{ ...person, source: undefined }] };
+    expect(weeklyReportCompileDtoSchema.safeParse({ ...compile, projects: [without] }).success).toBe(false);
   });
 
   it('accepts options, and refuses an empty Excel file', () => {

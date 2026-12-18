@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs';
+import { addSheetWithView, wrappedLines } from '../../lib/xlsx.js';
 import { safeFileSegment } from '../welfare/ledger.js';
 
 /** 자산 한 건. 시트 1 "자산취합"에는 모두 들어가고, reissue인 것은 시트 2 "자산코드 재발급필요"에도 들어간다. */
@@ -45,6 +46,11 @@ const FONT_SIZE = 11;
 const BLACK = 'FF000000';
 const HEADER_FILL = 'FFE2EFD9';
 const ROW_HEIGHT = 16.5;
+/** 글이 칸보다 길어 여러 줄로 접힐 때: 글자 크기에 대한 한 줄의 높이와 위아래 여백 */
+const LINE_HEIGHT_RATIO = 1.65;
+const CELL_PADDING = 8;
+/** 엑셀이 허용하는 줄 높이의 한계(pt) */
+const ROW_HEIGHT_MAX = 409;
 const DEFAULT_COLUMN_WIDTH = 14.44140625;
 /** 안내 문구가 놓이는 열과 그 오른쪽 열의 너비 */
 const NARROW_WIDTH = 8.6640625;
@@ -55,6 +61,8 @@ const REISSUE_COLUMN_WIDTHS = [12.33203125, 14.6640625, 22, 12.88671875, 21.3320
 const thin: Partial<ExcelJS.Border> = { style: 'thin', color: { argb: BLACK } };
 const BOX: Partial<ExcelJS.Borders> = { top: thin, bottom: thin, left: thin, right: thin };
 const CENTER: Partial<ExcelJS.Alignment> = { horizontal: 'center', vertical: 'middle' };
+/** 본문 칸: 열보다 긴 글은 줄을 바꿔 모두 보이게 한다. */
+const CENTER_WRAP: Partial<ExcelJS.Alignment> = { ...CENTER, wrapText: true };
 const font = (overrides: Partial<ExcelJS.Font> = {}): Partial<ExcelJS.Font> => ({
   name: FONT_NAME,
   size: FONT_SIZE,
@@ -75,7 +83,7 @@ export function assetLedgerFileName(department: string, teamName: string): strin
 }
 
 function addSheet(workbook: ExcelJS.Workbook, name: string, widths: readonly number[]): ExcelJS.Worksheet {
-  const sheet = workbook.addWorksheet(name);
+  const sheet = addSheetWithView(workbook, name);
   sheet.properties.defaultRowHeight = ROW_HEIGHT;
   sheet.properties.defaultColWidth = DEFAULT_COLUMN_WIDTH;
   for (let column = 1; column <= LAST_COLUMN; column += 1) {
@@ -91,13 +99,17 @@ function writeRow(
   isHeader: boolean,
 ): void {
   const row = sheet.getRow(rowNumber);
-  row.height = ROW_HEIGHT;
+  // 머리글은 양식 그대로 한 줄이다. 본문은 가장 긴 글이 접히는 줄 수만큼 높인다.
+  const lines = isHeader
+    ? 1
+    : Math.max(1, ...values.map((value, index) => wrappedLines(value, { width: sheet.getColumn(index + 1).width ?? 1 })));
+  row.height = lines > 1 ? Math.min(ROW_HEIGHT_MAX, lines * FONT_SIZE * LINE_HEIGHT_RATIO + CELL_PADDING) : ROW_HEIGHT;
   values.forEach((value, index) => {
     const cell = row.getCell(index + 1);
     // 빈 칸은 빈 문자열이 아니라 빈 셀로 둔다.
     cell.value = value === '' ? null : value;
     cell.font = font();
-    cell.alignment = CENTER;
+    cell.alignment = isHeader ? CENTER : CENTER_WRAP;
     cell.border = BOX;
     if (isHeader) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: HEADER_FILL } };
   });

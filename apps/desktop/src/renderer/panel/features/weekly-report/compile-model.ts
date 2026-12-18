@@ -1,20 +1,40 @@
 import {
-  gatherProjectDraft,
+  joinEntryTexts,
   type WeeklyReportCompileDto,
-  type WeeklyReportCompileEntryDto,
+  type WeeklyReportCompilePersonDto,
   type WeeklyReportCompileProjectDto,
   type WeeklyReportCompileState,
+  type WeeklyReportEntryDto,
 } from '@deeri/shared';
 import { entryStatusText } from './entry-rows';
 import { LINE_HEIGHT, paginateText, wrapRows, type TextBlock, type TextBox } from './text-pages';
 
-/** 정리 화면의 목록, 글, 쪽. (순수 계산) 1) 프로젝트별로 다시 쓰고 2) 그 글을 업무 구분별로 요약한다. */
+/** 정리 화면의 목록, 글, 쪽. (순수 계산) 1) 프로젝트마다 팀원의 글을 한 사람씩 고치고 2) 업무 구분별로 요약을 쓴다. */
 type Project = WeeklyReportCompileProjectDto;
+type Person = WeeklyReportCompilePersonDto;
 export type CompileTab = 'project' | 'kind';
-/** 지금 정리하는 것: 프로젝트의 key 또는 업무 구분의 id */
+/** 지금 정리하는 것: 프로젝트의 key와 그 안의 한 사람, 또는 업무 구분의 id */
 export interface CompileTarget {
   tab: CompileTab;
   id: string;
+  /** 프로젝트별 정리에서 고치고 있는 사람의 userId. 통합 정리에서는 null */
+  person: string | null;
+}
+
+export const sameTarget = (a: CompileTarget, b: CompileTarget): boolean => a.tab === b.tab && a.id === b.id && a.person === b.person;
+
+/** 그 프로젝트를 열 때 먼저 볼 사람: 아직 정리하지 않은 첫 사람, 모두 정리했으면 첫 사람 */
+export const firstPerson = (project: Pick<Project, 'people'>): string | null =>
+  (project.people.find((person) => person.state !== 'done') ?? project.people[0])?.userId ?? null;
+
+/** 목록에 있는 자리로 맞춘다: 사라진 항목은 그 탭의 첫 항목으로, 사람을 정하지 않았으면 먼저 볼 사람으로. */
+export function resolveTarget(data: WeeklyReportCompileDto, wanted: CompileTarget): CompileTarget {
+  const items = navOf(data, wanted.tab);
+  const id = items.some((item) => item.id === wanted.id) ? wanted.id : (items[0]?.id ?? '');
+  if (wanted.tab === 'kind') return { tab: 'kind', id, person: null };
+  const project = data.projects.find((item) => item.key === id);
+  const kept = id === wanted.id && project?.people.some((person) => person.userId === wanted.person);
+  return { tab: 'project', id, person: kept ? wanted.person : project ? firstPerson(project) : null };
 }
 
 /** 업무 구분을 정하지 않은 프로젝트를 모아 보여 주는 자리 */
@@ -36,14 +56,16 @@ export interface NavItem {
 const STATE_LABELS: Readonly<Record<WeeklyReportCompileState, string>> = { todo: '', done: '정리함', stale: '글이 바뀜' };
 const joined = (parts: readonly string[]): string => parts.filter((part) => part !== '').join(' · ');
 
-const projectState = (project: Project): string => STATE_LABELS[project.state] || (project.direct ? '직접 입력' : '');
+/** 예: 「6명 중 1명 정리」, 모두 정리하면 「6명 · 정리함」 */
+function projectMeta(project: Project): string {
+  const total = project.people.length;
+  if (project.state === 'done') return joined([`${total}명`, STATE_LABELS.done]);
+  const done = project.people.filter((person) => person.state === 'done').length;
+  return joined([`${total}명 중 ${done}명 정리`, STATE_LABELS[project.state] || (project.direct ? '직접 입력' : '')]);
+}
 
 export const projectNav = (data: WeeklyReportCompileDto): readonly NavItem[] =>
-  data.projects.map((project) => ({
-    id: project.key,
-    name: project.name,
-    meta: joined([`${new Set(project.entries.map((entry) => entry.userId)).size}명`, projectState(project)]),
-  }));
+  data.projects.map((project) => ({ id: project.key, name: project.name, meta: projectMeta(project) }));
 
 export function kindNav(data: WeeklyReportCompileDto): readonly NavItem[] {
   const kinds = data.kinds.map(({ id, name }) => {
@@ -68,21 +90,23 @@ export function tabProgress(data: WeeklyReportCompileDto, tab: CompileTab): stri
 
 // ---------- 앞뒤로 옮기기 ----------
 
-/** 프로젝트가 하나도 없는 구분은 정리할 것이 없으므로 건너뛴다. */
-const allTargets = (data: WeeklyReportCompileDto): readonly CompileTarget[] =>
-  (['project', 'kind'] as const).flatMap((tab) =>
-    navOf(data, tab)
-      .filter(({ id }) => tab === 'project' || projectsIn(data, id).length > 0)
-      .map(({ id }) => ({ tab, id })),
-  );
+/** 프로젝트마다 사람을 하나씩 지난다. 프로젝트가 하나도 없는 구분은 정리할 것이 없으므로 건너뛴다. */
+const allTargets = (data: WeeklyReportCompileDto): readonly CompileTarget[] => [
+  ...data.projects.flatMap((project) =>
+    project.people.map((person): CompileTarget => ({ tab: 'project', id: project.key, person: person.userId })),
+  ),
+  ...kindNav(data)
+    .filter(({ id }) => projectsIn(data, id).length > 0)
+    .map(({ id }): CompileTarget => ({ tab: 'kind', id, person: null })),
+];
 
 function shifted(data: WeeklyReportCompileDto, target: CompileTarget, step: -1 | 1): CompileTarget | null {
   const targets = allTargets(data);
-  const index = targets.findIndex((item) => item.tab === target.tab && item.id === target.id);
+  const index = targets.findIndex((item) => sameTarget(item, target));
   return index < 0 ? null : (targets[index + step] ?? null);
 }
 
-/** 프로젝트를 모두 지나면 업무 구분으로 넘어간다. 끝이면 null */
+/** 한 프로젝트의 사람을 모두 지나면 다음 프로젝트로, 프로젝트를 모두 지나면 업무 구분으로 넘어간다. 끝이면 null */
 export const nextTarget = (data: WeeklyReportCompileDto, target: CompileTarget): CompileTarget | null => shifted(data, target, 1);
 export const previousTarget = (data: WeeklyReportCompileDto, target: CompileTarget): CompileTarget | null => shifted(data, target, -1);
 
@@ -95,11 +119,10 @@ export interface CompileText {
   issue: string;
 }
 
-/** 아직 쓰지 않았으면 팀원의 글을 모은 것에서 시작한다. */
-export const projectBase = (project: Pick<Project, 'draft' | 'entries'>): CompileText =>
-  project.draft ?? gatherProjectDraft(project.entries);
+/** 아직 고치지 않았으면 그 사람이 쓴 글에서 시작한다. */
+export const personBase = (person: Pick<Person, 'draft' | 'entries'>): CompileText => person.draft ?? joinEntryTexts(person.entries);
 
-/** 통합 요약은 빈칸에서 시작한다: 가운데의 정리한 글을 보고 관리자가 직접 쓴다. */
+/** 통합 요약은 빈칸에서 시작한다: 가운데의 팀원이 쓴 글을 보고 관리자가 직접 쓴다. */
 export function summaryBase(data: WeeklyReportCompileDto, kindId: string): CompileText {
   const draft = data.summaries.find((summary) => summary.kindId === kindId)?.draft;
   return { now: draft?.now ?? '', next: draft?.next ?? '', issue: '' };
@@ -187,7 +210,7 @@ function quotePages(sources: readonly QuoteSource[], box: TextBox, head: number 
   );
 }
 
-const entryQuote = (entry: WeeklyReportCompileEntryDto): QuoteSource => ({
+const entryQuote = (entry: WeeklyReportEntryDto): QuoteSource => ({
   id: entry.id,
   title: entry.projectName,
   info: entryStatusText(entry),
@@ -196,29 +219,28 @@ const entryQuote = (entry: WeeklyReportCompileEntryDto): QuoteSource => ({
   next: entry.next,
 });
 
-/** 프로젝트별 정리: 사람마다 따로 쪽을 센다. 한 사람의 글이 한 쪽보다 길면 그 사람의 다음 쪽으로 이어진다. */
-export function projectQuotes(project: Pick<Project, 'entries'>, box: TextBox): readonly QuotePage[] {
-  const userIds = [...new Set(project.entries.map((entry) => entry.userId))];
-  return userIds.flatMap((userId) => {
-    const own = project.entries.filter((entry) => entry.userId === userId);
-    const group = { id: userId, name: own[0]?.nickname ?? '' };
-    return quotePages(own.map(entryQuote), box).map((quotes) => ({ title: '팀원이 쓴 글', group, projectKey: null, quotes }));
+const TEAM_TEXT_TITLE = '팀원이 쓴 글';
+
+/** 고르는 칸의 이름: 정리한 사람과 글이 바뀐 사람을 알아볼 수 있게 적는다. */
+const personLabel = (person: Pick<Person, 'nickname' | 'state'>): string => joined([person.nickname, STATE_LABELS[person.state]]);
+
+/** 프로젝트별 정리: 사람마다 따로 쪽을 센다. 한 사람의 글이 한 쪽보다 길면 그 사람의 다음 쪽으로 이어진다. 관리자가 고쳐도 여기는 팀원이 쓴 그대로다. */
+export const projectQuotes = (project: Pick<Project, 'people'>, box: TextBox): readonly QuotePage[] =>
+  project.people.flatMap((person) => {
+    const group = { id: person.userId, name: personLabel(person) };
+    return quotePages(person.entries.map(entryQuote), box).map((quotes) => ({ title: TEAM_TEXT_TITLE, group, projectKey: null, quotes }));
   });
-}
 
-/** 그 프로젝트에 글을 쓴 사람들. 한 사람은 한 번만 적는다. */
-function bylineOf(project: Pick<Project, 'entries'>): string {
-  const nicknames = new Map(project.entries.map((entry) => [entry.userId, entry.nickname]));
-  return `쓴 사람 · ${[...nicknames.values()].join(', ')}`;
-}
+const bylineOf = (project: Pick<Project, 'people'>): string => `쓴 사람 · ${project.people.map((person) => person.nickname).join(', ')}`;
 
-/** 통합 정리: 프로젝트마다 따로 쪽을 센다. 관리자가 정리한 글(아직이면 팀원 글을 모은 것)과 쓴 사람을 보여 준다. */
+/** 통합 정리: 프로젝트마다 따로 쪽을 센다. 팀원이 쓴 글을 사람 순서대로 이은 것(관리자가 고친 글이 아니다)과 쓴 사람을 보여 준다. */
 export const summaryQuotes = (data: WeeklyReportCompileDto, kindId: string, box: TextBox): readonly QuotePage[] =>
   projectsIn(data, kindId).flatMap((project) => {
     const byline = bylineOf(project);
-    const source = { id: project.key, title: project.name, info: '', byline, ...projectBase(project) };
+    const written = joinEntryTexts(project.people.flatMap((person) => person.entries));
+    const source = { id: project.key, title: project.name, info: '', byline, now: written.now, next: written.next };
     // 쓴 사람이 많으면 줄이 접힌다: 접힌 줄만큼 글이 들어갈 자리가 줄어든다.
     const head = TALL_QUOTE_HEAD + wrapRows(byline, box.width).length * LINE_HEIGHT + BYLINE_GAP;
     const group = { id: project.key, name: project.name };
-    return quotePages([source], box, head).map((quotes) => ({ title: '내가 정리한 글', group, projectKey: project.key, quotes }));
+    return quotePages([source], box, head).map((quotes) => ({ title: TEAM_TEXT_TITLE, group, projectKey: project.key, quotes }));
   });

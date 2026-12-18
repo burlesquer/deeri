@@ -77,7 +77,7 @@ describe('writing entries', () => {
     });
   });
 
-  test('a member adds, edits and deletes entries; the same project may appear twice', async () => {
+  test('a member adds, edits and deletes entries; a project is written once a week', async () => {
     const ids = await makeProjects(team.ctx, mgr(), [{ name: '출입 관리', kind: '개발' }, { name: '시설 점검' }]);
     const first = dataOf(await addEntry(team.ctx, mem(), { projectId: ids['출입 관리'], projectName: '무시' }));
     expect(first.entries).toEqual([
@@ -93,8 +93,17 @@ describe('writing entries', () => {
       },
     ]);
     expect(first.projects.map((project) => project.name)).toEqual(['출입 관리', '시설 점검']);
-    const second = dataOf(await addEntry(team.ctx, mem(), { projectId: ids['출입 관리'], now: '둘째' }));
+    // 같은 프로젝트는 또 적지 못한다: 목록에서 골라도, 같은 이름을 직접 적어도.
+    expect(errorCodeOf(await addEntry(team.ctx, mem(), { projectId: ids['출입 관리'], now: '둘째' }))).toBe('VALIDATION');
+    expect(errorCodeOf(await addEntry(team.ctx, mem(), { projectName: ' 출입 관리 ', now: '둘째' }))).toBe('VALIDATION');
+    const second = dataOf(await addEntry(team.ctx, mem(), { projectId: ids['시설 점검'], now: '둘째' }));
     expect(second.entries.map((entry) => entry.now)).toEqual([' - 조회 화면 추가', '둘째']);
+    // 다른 업무를 이미 적은 프로젝트로 바꾸지도 못한다. 자기 프로젝트 그대로 글만 고치는 것은 된다.
+    const other = second.entries[1]?.id ?? '';
+    expect(errorCodeOf(await putEntry(team.ctx, mem(), other, { projectId: ids['출입 관리'] }))).toBe('VALIDATION');
+    dataOf(await putEntry(team.ctx, mem(), other, { projectId: ids['시설 점검'], now: '둘째' }));
+    // 다른 사람은 같은 프로젝트를 적을 수 있고, 다음 주에는 나도 다시 적는다.
+    dataOf(await addEntry(team.ctx, mgr(), { projectId: ids['출입 관리'] }));
 
     const id = second.entries[0]?.id ?? '';
     const edited = dataOf(await putEntry(team.ctx, mem(), id, { projectName: '직접 쓴 것', progress: null, status: 'done' }));
@@ -132,7 +141,7 @@ describe('writing entries', () => {
   });
 
   test('there is no limit on entries in one week', async () => {
-    for (let i = 0; i < 25; i += 1) dataOf(await addEntry(team.ctx, mem()));
+    for (let i = 0; i < 25; i += 1) dataOf(await addEntry(team.ctx, mem(), { projectName: `일 ${i}` }));
 
     expect((await mine(team.ctx, mem())).entries).toHaveLength(25);
   });
@@ -186,7 +195,7 @@ describe('bringing last week back', () => {
 
   test('the plans of last week become what was done this week; what is already there stays', async () => {
     await writeLastWeek();
-    dataOf(await addEntry(team.ctx, mem(), { now: '먼저 적은 것' }));
+    dataOf(await addEntry(team.ctx, mem(), { projectName: '이번 주 일', now: '먼저 적은 것' }));
     const last = await previous();
     expect(last).toMatchObject({ weekStart: THIS_WEEK, weekEnd: '2026-12-18' });
 
@@ -198,6 +207,31 @@ describe('bringing last week back', () => {
     ]);
     const again = dataOf(await importFrom({ entryIds: [last.entries[1]?.id], source: 'now' }));
     expect(again.entries[2]).toMatchObject({ projectName: '시설 점검', now: '한 일 2' });
+  });
+
+  test('a project already written this week is skipped; with nothing left it is refused', async () => {
+    await writeLastWeek();
+    dataOf(await addEntry(team.ctx, mem(), { now: '이번 주에 적은 것' }));
+    const ids = (await previous()).entries.map((entry) => entry.id);
+
+    const dto = dataOf(await importFrom({ entryIds: ids, source: 'now' }));
+
+    expect(dto.entries.map(({ projectName, now }) => [projectName, now])).toEqual([
+      ['출입 관리', '이번 주에 적은 것'],
+      ['시설 점검', '한 일 2'],
+    ]);
+    expect(errorCodeOf(await importFrom({ entryIds: ids, source: 'now' }))).toBe('VALIDATION');
+  });
+
+  test('entries of one project from an older week come in as one', async () => {
+    await writeLastWeek();
+    // 한 프로젝트를 여러 번 적을 수 있던 때의 업무
+    const first = (await previous()).entries[0];
+    team.ctx.db.prepare("UPDATE weekly_report_entries SET project_name = '출입 관리' WHERE week_start = ?").run(THIS_WEEK);
+
+    const dto = dataOf(await importFrom({ entryIds: (await previous()).entries.map((entry) => entry.id), source: 'now' }));
+
+    expect(dto.entries.map(({ projectName, now }) => [projectName, now])).toEqual([[first?.projectName, '한 일 1\n한 일 2']]);
   });
 
   test('nothing to bring and an unknown entry are refused as a whole', async () => {
@@ -246,13 +280,13 @@ describe('signing', () => {
 
   test.each(['add', 'edit', 'delete', 'import'] as const)('to %s while others are pending takes the signature off', async (how) => {
     goTo(team.ctx, kst(2026, 12, 11, 10));
-    dataOf(await addEntry(team.ctx, mem()));
+    dataOf(await addEntry(team.ctx, mem(), { projectName: '지난 일' }));
     goTo(team.ctx, kst(2026, 12, 16, 10));
     const id = dataOf(await addEntry(team.ctx, mem())).entries[0]?.id ?? '';
     dataOf(await sign(team.ctx, mem()));
 
     const change = {
-      add: () => addEntry(team.ctx, mem()),
+      add: () => addEntry(team.ctx, mem(), { projectName: '다른 일' }),
       edit: () => putEntry(team.ctx, mem(), id, { now: '고침' }),
       delete: () => remove(id, mem()),
       import: async () => importFrom({ entryIds: [(await previous()).entries[0]?.id], source: 'now' }),
@@ -282,7 +316,7 @@ describe('signing', () => {
       week: { collection: { state: 'ended', signed: 2 } },
     });
 
-    expect(dataOf(await addEntry(team.ctx, mem()))).toMatchObject({
+    expect(dataOf(await addEntry(team.ctx, mem(), { projectName: '다른 일' }))).toMatchObject({
       status: 'pending',
       week: { collection: { state: 'active', signed: 1 } },
     });
@@ -316,7 +350,7 @@ describe('overview and status board', () => {
     dataOf(await addEntry(team.ctx, mem()));
     dataOf(await sign(team.ctx, mem()));
     expect((await overview(mem())).badge).toBe(false);
-    dataOf(await addEntry(team.ctx, mem()));
+    dataOf(await addEntry(team.ctx, mem(), { projectName: '둘째 일' }));
     expect((await overview(mem())).badge).toBe(true);
     goTo(team.ctx, DEADLINE);
     expect((await overview(mem())).badge).toBe(false);
@@ -324,7 +358,7 @@ describe('overview and status board', () => {
 
   test('every member sees what everyone wrote, signed or not, for past weeks too', async () => {
     dataOf(await requestCollection(team.ctx, mgr()));
-    dataOf(await addEntry(team.ctx, mem()));
+    dataOf(await addEntry(team.ctx, mem(), { projectName: '셋째 일' }));
     const board = async (week?: string) =>
       dataOf(await get<WeeklyReportStatusDto>(`/status${week ? `?week=${week}` : ''}`, mem()));
 

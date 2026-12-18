@@ -22,7 +22,7 @@ import type { WeeklyReportAccess } from './access.js';
 import type { EntryFields, EntryRecord, EntryRepository } from './entryRepository.js';
 import type { WeeklyReportOptionsRepository, WeekOptions } from './optionsRepository.js';
 import { iso, toEntryDto, toMemberDto, toWeekDto } from './presenter.js';
-import { findByName } from './projectName.js';
+import { findByName, projectKeyOf } from './projectName.js';
 import { readSnapshot, writeSnapshot } from './snapshot.js';
 import type { WeeklyReportState, WeekState } from './state.js';
 import { resolveWeek, weekEndOf } from './week.js';
@@ -72,6 +72,20 @@ function projectRefOf(options: WeekOptions, input: WeeklyReportEntryRequest, cur
   if (listed) return { projectId: listed.id, projectName: listed.name };
   if (current?.projectId === input.projectId) return { projectId: current.projectId, projectName: current.projectName };
   throw new AppError('VALIDATION', '목록에 없는 프로젝트입니다. 프로젝트를 다시 골라 주세요.');
+}
+
+const SAME_PROJECT_MESSAGE = '이번 주에 이미 적은 프로젝트입니다. 그 업무를 고쳐 주세요.';
+const NOTHING_TO_IMPORT_MESSAGE = '고른 업무에 불러올 내용이 없습니다.';
+
+/** 프로젝트가 같은 업무는 글을 이어 하나로 만든다(한 프로젝트를 여러 번 적을 수 있던 예전 주의 업무). 처음 나온 순서를 지킨다. */
+function mergedByProject(fields: readonly EntryFields[]): EntryFields[] {
+  const byKey = new Map<string, EntryFields>();
+  for (const next of fields) {
+    const key = projectKeyOf(next);
+    const first = byKey.get(key);
+    byKey.set(key, first ? { ...first, now: `${first.now}\n${next.now}`.slice(0, WEEKLY_REPORT_LIMITS.entryTextMax) } : next);
+  }
+  return [...byKey.values()];
 }
 
 const textFieldsOf = ({ now, next, status, progress, issue }: WeeklyReportEntryRequest): Omit<EntryFields, keyof ProjectRef> => ({
@@ -139,6 +153,12 @@ export function createWeeklyReportEntryService(deps: Deps): WeeklyReportEntrySer
     return entry;
   };
 
+  /** 한 사람은 한 주에 같은 프로젝트를 한 번만 적는다. except: 고치고 있는 업무 */
+  const assertNewProject = (user: UserRecord, { teamId, week }: WeekState, ref: ProjectRef, except: string | null): void => {
+    const taken = entries.listOf(teamId, week, user.id).some((entry) => entry.id !== except && projectKeyOf(entry) === projectKeyOf(ref));
+    if (taken) throw new AppError('VALIDATION', SAME_PROJECT_MESSAGE);
+  };
+
   const add = (user: UserRecord, { teamId, week }: WeekState, added: readonly EntryFields[]): void => {
     const createdAt = clock();
     for (const fields of added) entries.insert({ ...fields, id: randomUUID(), teamId, userId: user.id, week, createdAt });
@@ -164,14 +184,18 @@ export function createWeeklyReportEntryService(deps: Deps): WeeklyReportEntrySer
     create: (user, input, week) =>
       change(user, week, (current) => {
         const listed = options.at(current.teamId, current.week);
-        add(user, current, [{ ...projectRefOf(listed, input, null), ...textFieldsOf(input) }]);
+        const ref = projectRefOf(listed, input, null);
+        assertNewProject(user, current, ref, null);
+        add(user, current, [{ ...ref, ...textFieldsOf(input) }]);
       }),
 
     update(user, id, input) {
       const entry = ownEntry(user, id);
       return change(user, entry.week, (current) => {
         const listed = options.at(current.teamId, current.week);
-        entries.update(id, { ...projectRefOf(listed, input, entry), ...textFieldsOf(input) });
+        const ref = projectRefOf(listed, input, entry);
+        assertNewProject(user, current, ref, id);
+        entries.update(id, { ...ref, ...textFieldsOf(input) });
       });
     },
 
@@ -191,24 +215,18 @@ export function createWeeklyReportEntryService(deps: Deps): WeeklyReportEntrySer
         const chosen = before.filter((entry) => wanted.has(entry.id));
         if (chosen.length !== wanted.size) throw new AppError('WEEKLY_REPORT_NOT_FOUND', '지난 업무를 찾을 수 없습니다.');
         const filled = chosen.filter((entry) => entry[input.source].trim() !== '');
-        if (filled.length === 0) throw new AppError('VALIDATION', '고른 업무에 불러올 내용이 없습니다.');
+        if (filled.length === 0) throw new AppError('VALIDATION', NOTHING_TO_IMPORT_MESSAGE);
         const listed = options.at(current.teamId, current.week);
         const refOf = (entry: EntryRecord): ProjectRef => {
           const same = listed.projects.find((project) => project.id === entry.projectId);
           return same ? { projectId: same.id, projectName: same.name } : byName(listed, entry.projectName);
         };
-        add(
-          user,
-          current,
-          filled.map((entry) => ({
-            ...refOf(entry),
-            now: entry[input.source],
-            next: '',
-            status: 'doing',
-            progress: null,
-            issue: '',
-          })),
-        );
+        const written = new Set(entries.listOf(current.teamId, current.week, user.id).map(projectKeyOf));
+        const added = mergedByProject(
+          filled.map((entry) => ({ ...refOf(entry), now: entry[input.source], next: '', status: 'doing', progress: null, issue: '' })),
+        ).filter((fields) => !written.has(projectKeyOf(fields)));
+        if (added.length === 0) throw new AppError('VALIDATION', '고른 프로젝트는 이번 주에 이미 적었습니다.');
+        add(user, current, added);
       }),
 
     sign(user, input, week) {

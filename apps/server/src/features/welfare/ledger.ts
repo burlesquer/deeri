@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs';
 import { formatCardNumber } from '@deeri/shared';
+import { addSheetWithView } from '../../lib/xlsx.js';
 import { monthNumberOf, yearOf } from './dates.js';
 
 /** 장부 한 줄: 인증된 팀원 한 명 */
@@ -240,7 +241,7 @@ function writeTotalRow(sheet: ExcelJS.Worksheet, rowNumber: number, rows: readon
 /** 월별 장부 엑셀. 시트는 `{YYYY}년 {M}월` 하나뿐이다. */
 export async function buildLedger(input: LedgerInput): Promise<Buffer> {
   const workbook = new ExcelJS.Workbook();
-  const sheet = workbook.addWorksheet(ledgerSheetName(input.month));
+  const sheet = addSheetWithView(workbook, ledgerSheetName(input.month));
   sheet.properties.defaultRowHeight = ROW_HEIGHT;
   // 부서명·팀명·이름은 길 수 있다. 가장 긴 내용이 잘리지 않게 넓힌다.
   const longest: Record<string, string[]> = {

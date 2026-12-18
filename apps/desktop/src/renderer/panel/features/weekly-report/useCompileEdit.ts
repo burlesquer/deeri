@@ -2,7 +2,7 @@ import type { WeeklyReportCompileDto, WeeklyReportCompileState } from '@deeri/sh
 import { useCallback, useState } from 'react';
 import type { ClientError, Result } from '../../../../common/result';
 import type { LoadState } from '../../../shared/hooks/useLoad';
-import { isEdited, projectBase, summaryBase, UNDECIDED, type CompileTarget, type CompileText } from './compile-model';
+import { isEdited, personBase, sameTarget, summaryBase, UNDECIDED, type CompileTarget, type CompileText } from './compile-model';
 import { useWeeklyRequest } from './weekly-context';
 
 /** 지금 고르고 있는 항목의 저장된 글 */
@@ -20,12 +20,10 @@ interface Edit {
   source: string;
 }
 
-export const sameTarget = (a: CompileTarget, b: CompileTarget): boolean => a.tab === b.tab && a.id === b.id;
-
 function savedOf(data: WeeklyReportCompileDto, target: CompileTarget): Saved | null {
   if (target.tab === 'project') {
-    const project = data.projects.find((item) => item.key === target.id);
-    return project ? { text: projectBase(project), state: project.state, source: project.source } : null;
+    const person = data.projects.find((item) => item.key === target.id)?.people.find((item) => item.userId === target.person);
+    return person ? { text: personBase(person), state: person.state, source: person.source } : null;
   }
   const summary = target.id === UNDECIDED ? undefined : data.summaries.find((item) => item.kindId === target.id);
   return summary ? { text: summaryBase(data, target.id), state: summary.state, source: summary.source } : null;
@@ -38,7 +36,7 @@ function saveRequest(
 ): Promise<Result<WeeklyReportCompileDto>> {
   const { now, next, issue } = text;
   return target.tab === 'project'
-    ? window.deeri.weeklyReport.saveProject({ week, key: target.id, now, next, issue, source, done })
+    ? window.deeri.weeklyReport.saveProject({ week, key: target.id, userId: target.person ?? '', now, next, issue, source, done })
     : window.deeri.weeklyReport.saveSummary({ week, kindId: target.id, now, next, source, done });
 }
 

@@ -1,4 +1,4 @@
-import type { WeeklyReportCompileDto, WeeklyReportCompileProjectDto } from '@deeri/shared';
+import type { WeeklyReportCompileDto, WeeklyReportCompilePersonDto, WeeklyReportCompileProjectDto } from '@deeri/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePanelHidden } from '../../../shared/hooks/usePanelVisibility';
 import type { LoadState } from '../../../shared/hooks/useLoad';
@@ -14,6 +14,7 @@ import {
   previousTarget,
   projectQuotes,
   projectsIn,
+  resolveTarget,
   summaryQuotes,
   tabProgress,
   UNDECIDED,
@@ -38,19 +39,18 @@ const TABS: readonly TabItem<CompileTab>[] = [
 ];
 const PROJECT_ROWS = { now: 14, next: 7 };
 const KIND_ROWS = { now: 15, next: 9 };
-const DONE_NEXT_LABEL = '정리 완료하고 다음';
 const DONE_LABEL = '정리 완료';
 const NO_PROJECTS_NOTE = '이 구분에 들어온 프로젝트가 없습니다.\n내용이 없는 구분은 통합 시트에서 빠집니다.';
 const NO_KINDS_NOTE = '아직 업무 구분이 없습니다.\n관리자 설정의 「업무 구분」에서 추가하면 여기서 고를 수 있습니다. 모두 정해야 최종 엑셀을 받을 수 있습니다.';
 const UNDECIDED_NOTE = '업무 구분을 정하지 않은 프로젝트입니다.\n가운데 글의 오른쪽 위에서 구분을 골라 주세요. 모두 정해야 최종 엑셀을 받을 수 있습니다.';
 
-/** 처음 열 때 고르는 것: 아직 정리하지 않은 첫 항목(프로젝트, 구분 미정, 통합 요약 순). 모두 정리했으면 첫 프로젝트 */
+/** 처음 열 때 고르는 것: 아직 정리하지 않은 첫 항목(프로젝트, 구분 미정, 통합 요약 순). 모두 정리했으면 첫 프로젝트. 사람은 resolveTarget이 고른다. */
 function firstTarget(data: WeeklyReportCompileDto): CompileTarget {
   const project = data.projects.find((item) => item.state !== 'done');
-  if (project) return { tab: 'project', id: project.key };
-  if (data.projects.some((item) => item.kindId === null)) return { tab: 'kind', id: UNDECIDED };
+  if (project) return { tab: 'project', id: project.key, person: null };
+  if (data.projects.some((item) => item.kindId === null)) return { tab: 'kind', id: UNDECIDED, person: null };
   const summary = data.summaries.find((item) => item.projectKeys.length > 0 && item.state !== 'done');
-  return summary ? { tab: 'kind', id: summary.kindId } : { tab: 'project', id: data.projects[0]?.key ?? '' };
+  return summary ? { tab: 'kind', id: summary.kindId, person: null } : { tab: 'project', id: data.projects[0]?.key ?? '', person: null };
 }
 
 interface PaneProps {
@@ -60,31 +60,47 @@ interface PaneProps {
   /** 저장하지 않고 다음으로 (요약을 쓸 것이 없는 구분) */
   onSkip: (() => void) | null;
   onComplete: () => void;
-  isLast: boolean;
 }
 
-/** 1. 프로젝트별 정리: 팀원이 쓴 글(한 명씩 골라서)을 보고 프로젝트 시트에 들어갈 글을 쓴다. 직접 입력한 프로젝트도 똑같이 따로 정리한다. */
-function ProjectPanes({ project, edit, onPrevious, onComplete }: PaneProps & { project: WeeklyReportCompileProjectDto }) {
+interface ProjectPanesProps extends PaneProps {
+  project: WeeklyReportCompileProjectDto;
+  /** 지금 글을 고치고 있는 사람 */
+  person: WeeklyReportCompilePersonDto | undefined;
+  onPerson: (userId: string) => void;
+}
+
+/**
+ * 1. 프로젝트별 정리: 가운데에서 팀원을 고르면, 그 사람이 쓴 글을 오른쪽에서 고친다. 고친 글이 프로젝트 시트에 그 사람의 줄로 들어간다.
+ * 직접 입력한 프로젝트도 똑같이 따로 정리한다.
+ */
+function ProjectPanes({ project, person, edit, onPrevious, onComplete, onPerson }: ProjectPanesProps) {
   const pagesFor = useCallback((box: TextBox) => projectQuotes(project, box), [project]);
   return (
     <>
-      <QuotePane pagesFor={pagesFor} emptyText="팀원이 쓴 글이 없습니다." pickLabel="글쓴이" />
+      <QuotePane
+        pagesFor={pagesFor}
+        emptyText="팀원이 쓴 글이 없습니다."
+        pickLabel="글쓴이"
+        group={person?.userId ?? null}
+        onGroup={onPerson}
+        disabled={edit.busy}
+      />
       <CompileEditorPane
         edit={edit}
-        sheet={`「${project.name}」 시트`}
+        sheet={`「${project.name}」 시트 · ${person?.nickname ?? ''}`}
         rows={PROJECT_ROWS}
         hasIssue
         note={null}
         onPrevious={onPrevious}
         onNext={onComplete}
-        nextLabel={DONE_NEXT_LABEL}
+        nextLabel={DONE_LABEL}
       />
     </>
   );
 }
 
-/** 2. 통합 정리: 내가 정리한 글(프로젝트를 하나씩 골라서)을 보고 업무 구분마다 요약을 빈칸에서 쓴다. 프로젝트의 구분은 여기 글 상자에서만 정한다. */
-function KindPanes({ data, edit, kindId, onPrevious, onSkip, onComplete, isLast }: PaneProps & { kindId: string }) {
+/** 2. 통합 정리: 팀원이 쓴 글(프로젝트를 하나씩 골라서)을 보고 업무 구분마다 요약을 빈칸에서 쓴다. 프로젝트의 구분은 여기 글 상자에서만 정한다. */
+function KindPanes({ data, edit, kindId, onPrevious, onSkip, onComplete }: PaneProps & { kindId: string }) {
   const pagesFor = useCallback((box: TextBox) => summaryQuotes(data, kindId, box), [data, kindId]);
   const undecided = kindId === UNDECIDED;
   const empty = projectsIn(data, kindId).length === 0;
@@ -130,7 +146,7 @@ function KindPanes({ data, edit, kindId, onPrevious, onSkip, onComplete, isLast 
         note={note}
         onPrevious={onPrevious}
         onNext={note === null ? onComplete : onSkip}
-        nextLabel={note !== null ? '다음' : isLast ? DONE_LABEL : DONE_NEXT_LABEL}
+        nextLabel={note !== null ? '다음' : DONE_LABEL}
       />
     </>
   );
@@ -159,19 +175,15 @@ interface WorkbenchProps {
   onClose: () => void;
 }
 
-/** 고른 항목이 사라졌으면(구분 미정이 모두 정해졌다) 그 탭의 첫 항목으로 돌아간다. */
-function shownTarget(data: WeeklyReportCompileDto, wanted: CompileTarget): CompileTarget {
-  const items = navOf(data, wanted.tab);
-  return items.some((item) => item.id === wanted.id) ? wanted : { tab: wanted.tab, id: items[0]?.id ?? '' };
-}
-
 function Workbench({ data, setData, onClose }: WorkbenchProps) {
   const [wanted, setWanted] = useState<CompileTarget>(() => firstTarget(data));
   const [giveUp, setGiveUp] = useState(false);
-  const target = shownTarget(data, wanted);
+  // 고른 항목이 사라졌으면(구분 미정이 모두 정해졌다) 그 탭의 첫 항목으로 돌아간다.
+  const target = resolveTarget(data, wanted);
   const edit = useCompileEdit(data, target, setData);
   const items = navOf(data, target.tab);
   const project = target.tab === 'project' ? data.projects.find((item) => item.key === target.id) : undefined;
+  const person = project?.people.find((item) => item.userId === target.person);
 
   // 패널을 닫아도 쓰던 글은 화면에 남지만, 앱이 꺼질 수도 있으니 저장해 둔다.
   usePanelHidden(() => void edit.flush());
@@ -190,8 +202,9 @@ function Workbench({ data, setData, onClose }: WorkbenchProps) {
     const updated = await edit.complete();
     if (!updated) return;
     const next = nextTarget(updated, target);
-    if (next) setWanted(next);
-    else onClose();
+    if (!next) onClose();
+    // 다음 프로젝트로 넘어가면 그 프로젝트의 아직 정리하지 않은 사람부터 본다.
+    else setWanted(next.id === target.id ? next : { ...next, person: null });
   };
 
   const previous = previousTarget(data, target);
@@ -202,7 +215,6 @@ function Workbench({ data, setData, onClose }: WorkbenchProps) {
     onPrevious: previous && (() => void go(previous)),
     onSkip: next && (() => void go(next)),
     onComplete: () => void complete(),
-    isLast: next === null,
   };
 
   return (
@@ -216,7 +228,7 @@ function Workbench({ data, setData, onClose }: WorkbenchProps) {
             label="정리 순서"
             tabs={TABS}
             value={target.tab}
-            onChange={(tab) => void go({ tab, id: navOf(data, tab)[0]?.id ?? '' })}
+            onChange={(tab) => void go({ tab, id: navOf(data, tab)[0]?.id ?? '', person: null })}
           />
         </div>
         <CloseButton onClick={() => void requestClose()} disabled={edit.busy} autoFocus />
@@ -230,14 +242,22 @@ function Workbench({ data, setData, onClose }: WorkbenchProps) {
               className="weekly-compile-item"
               aria-current={item.id === target.id || undefined}
               disabled={edit.busy}
-              onClick={() => void go({ tab: target.tab, id: item.id })}
+              onClick={() => void go({ tab: target.tab, id: item.id, person: null })}
             >
               <span className="weekly-row-name">{item.name}</span>
               <span className="weekly-row-meta">{item.meta}</span>
             </button>
           ))}
         </nav>
-        {project && <ProjectPanes key={`project:${project.key}`} {...pane} project={project} />}
+        {project && (
+          <ProjectPanes
+            key={`project:${project.key}`}
+            {...pane}
+            project={project}
+            person={person}
+            onPerson={(userId) => void go({ tab: 'project', id: project.key, person: userId })}
+          />
+        )}
         {target.tab === 'kind' && <KindPanes key={`kind:${target.id}`} {...pane} kindId={target.id} />}
       </div>
       <ConfirmDialog
@@ -261,7 +281,7 @@ export interface CompileViewerProps {
   onClose: () => void;
 }
 
-/** 최종 엑셀 정리 (주간보고서 관리자): 프로젝트별로 다시 쓴 뒤, 그 글을 업무 구분별로 요약한다. */
+/** 최종 엑셀 정리 (주간보고서 관리자): 프로젝트마다 팀원의 글을 한 사람씩 고친 뒤, 업무 구분별로 요약을 쓴다. */
 export function CompileViewer({ weekStart, week, onClose }: CompileViewerProps) {
   useWidePanel(COMPILE_HEIGHT);
   const { data, loading, error, reload, setData } = useWeeklyLoad(() => window.deeri.weeklyReport.compile({ week }), weekStart);

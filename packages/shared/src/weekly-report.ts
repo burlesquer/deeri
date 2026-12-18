@@ -13,7 +13,7 @@ import { WELFARE_LIMITS, type WelfareSlackDto } from './welfare.js';
  * 주: 그 주 월요일의 날짜(KST, 'YYYY-MM-DD')로 가리킨다. 한 주는 월요일 0시부터 일요일 끝까지이고 화면에는 월~금으로 보인다.
  * week를 생략하면 이번 주다. 월요일이 아니거나 이번 주보다 뒤이면 VALIDATION.
  *
- * 업무: 팀원은 프로젝트(팀의 목록에서 고르거나 직접 입력)마다 이번 주 한 일과 다음 주 할 일을 적는다. 같은 프로젝트를 여러 번 적어도 된다.
+ * 업무: 팀원은 프로젝트(팀의 목록에서 고르거나 직접 입력)마다 이번 주 한 일과 다음 주 할 일을 적는다. 한 주에 같은 프로젝트는 한 번만 적는다(또 적으면 VALIDATION).
  * 업무 구분은 팀원에게 보이지 않는다.
  * 고칠 수 있는 때: 그 주의 취합이 열려 있는 동안(기한 전). 취합을 요청하지 않았으면 그 주가 끝날 때까지다.
  *
@@ -25,10 +25,10 @@ import { WELFARE_LIMITS, type WelfareSlackDto } from './welfare.js';
  * - 기한이 지나도록 서명하지 않으면 deemed("자동 서명")이고, 적어 둔 업무는 서명 없이도 엑셀에 들어간다.
  * - 팀을 나간 사람의 지난 업무와 서명은 남는다(left). 이번 주에 서명하지 않고 나갔으면 이번 주 업무는 지운다.
  *
- * 정리(관리자): 1) 팀원이 쓴 글을 보고 프로젝트별로 다시 쓴다 2) 그 글을 업무 구분(개발·운영…, 관리자가 자유롭게 정한다)별로
- * 모아 통합 요약을 쓴다. 취합 중에도 할 수 있다. 정리한 뒤 바탕이 된 글이 바뀌면 stale("글이 바뀜")이 되고, 쓴 글은 그대로 둔다.
+ * 정리(관리자): 1) 프로젝트마다 팀원이 쓴 글을 한 사람씩 고친다 2) 팀원이 쓴 글을 업무 구분(개발·운영…, 관리자가 자유롭게 정한다)별로
+ * 모아 보고 통합 요약을 쓴다. 취합 중에도 할 수 있다. 정리한 뒤 바탕이 된 글이 바뀌면 stale("글이 바뀜")이 되고, 쓴 글은 그대로 둔다.
  *
- * 엑셀: 개인별(팀원이 쓴 그대로)은 그 주의 취합이 끝났고 적은 업무가 있으면, 최종(통합 시트 + 프로젝트별 시트)은 거기에 정리까지 모두 끝나면 받는다.
+ * 엑셀: 개인별(팀원이 쓴 그대로)은 그 주의 취합이 끝났고 적은 업무가 있으면, 최종(통합 시트 + 프로젝트별 시트. 프로젝트 시트는 관리자가 고친 글을 사람마다 한 줄씩)은 거기에 정리까지 모두 끝나면 받는다.
  *
  * 엔드포인트 -> 응답 data
  * GET    /weekly-report/overview                  -> WeeklyReportOverviewDto  (펫 메뉴의 느낌표와 역할)
@@ -37,7 +37,7 @@ import { WELFARE_LIMITS, type WelfareSlackDto } from './welfare.js';
  * PUT    /weekly-report/entries/:id               -> WeeklyReportMineDto      (그 업무의 주)
  * DELETE /weekly-report/entries/:id               -> WeeklyReportMineDto
  * GET    /weekly-report/previous?week=            -> WeeklyReportPreviousDto  (그 주보다 앞이고 내 업무가 있는 가장 가까운 주)
- * POST   /weekly-report/import?week=              -> WeeklyReportMineDto      (고른 업무를 그 주에 더한다. 이미 있는 것은 그대로)
+ * POST   /weekly-report/import?week=              -> WeeklyReportMineDto      (고른 업무를 그 주에 더한다. 그 주에 이미 적은 프로젝트는 건너뛴다)
  * POST   /weekly-report/sign?week=                -> WeeklyReportMineDto      (pending이 아니면 WEEKLY_REPORT_CLOSED,
  *                                                                              화면에 본 업무와 다르면 WEEKLY_REPORT_CHANGED 409, 업무가 없으면 VALIDATION)
  * GET    /weekly-report/signature?week=           -> WeeklyReportSignatureDto (signed가 아니면 WEEKLY_REPORT_NOT_FOUND)
@@ -54,7 +54,7 @@ import { WELFARE_LIMITS, type WelfareSlackDto } from './welfare.js';
  * GET    /weekly-report/admin/collections/:id/members/:userId -> WeeklyReportCollectionMemberDto
  * GET    /weekly-report/admin/collections/:id/ledger/:kind -> CollectionLedgerDto (main: 개인별, final: 최종)
  * GET    /weekly-report/admin/compile?week=       -> WeeklyReportCompileDto
- * PUT    /weekly-report/admin/compile/project     -> WeeklyReportCompileDto   (프로젝트별로 다시 쓴 글 저장)
+ * PUT    /weekly-report/admin/compile/project     -> WeeklyReportCompileDto   (프로젝트에서 한 사람의 글을 고쳐 저장)
  * PUT    /weekly-report/admin/compile/summary     -> WeeklyReportCompileDto   (업무 구분별 통합 요약 저장)
  * PUT    /weekly-report/admin/compile/kind        -> WeeklyReportCompileDto   (그 주에 그 프로젝트가 들어갈 구분 바꾸기)
  * GET    /weekly-report/admin/ledger/detail?week= -> WeeklyReportLedgerDto    (준비되지 않았으면 WEEKLY_REPORT_LEDGER_NOT_READY 409)
@@ -141,7 +141,8 @@ export type WeeklyReportEntryRequest = z.infer<typeof weeklyReportEntrySchema>;
 
 /**
  * 지난주 불러오기. source가 next이면 지난주의 "다음 주 할 일"을, now이면 "이번 주 한 일"을 이번 주 한 일 칸에 넣는다.
- * 새 업무는 진행 중(doing), 진행률·다음 주·특이사항은 빈 값이다. 고른 쪽 글이 비어 있는 업무는 건너뛰고, 넣을 것이 하나도 없으면 VALIDATION.
+ * 새 업무는 진행 중(doing), 진행률·다음 주·특이사항은 빈 값이다. 고른 쪽 글이 비어 있는 업무와 그 주에 이미 적은 프로젝트는 건너뛰고,
+ * 같은 프로젝트를 여럿 골랐으면(예전 주) 글을 이어 하나로 넣는다. 넣을 것이 하나도 없으면 VALIDATION.
  */
 export const weeklyReportImportSchema = z.object({
   entryIds: z.array(reference).min(1, '불러올 업무를 골라 주세요.').max(WEEKLY_REPORT_LIMITS.importMax),
@@ -165,12 +166,13 @@ export type WeeklyReportSignRequest = z.infer<typeof weeklyReportSignSchema>;
 export const weeklyReportMemberQuerySchema = z.object({ week: weeklyReportWeekSchema.optional(), userId: reference });
 
 /**
- * 프로젝트별로 다시 쓴 글. source는 화면이 받은 WeeklyReportCompileProjectDto.source 그대로(그 글을 보고 썼다는 표시).
+ * 프로젝트에서 한 사람의 글을 고친 것. source는 화면이 받은 WeeklyReportCompilePersonDto.source 그대로(그 글을 보고 썼다는 표시).
  * done이 false이면 쓰던 글만 남긴다(todo로 둔다). 화면을 옮기거나 닫을 때 쓴다.
  */
 export const weeklyReportCompileProjectSchema = z.object({
   week: weeklyReportWeekSchema,
   key: reference,
+  userId: reference,
   now: compileText,
   next: compileText,
   issue: trimmed('특이사항', WEEKLY_REPORT_LIMITS.issueMax).default(''),
@@ -357,11 +359,19 @@ export interface WeeklyReportKindDto {
   name: string;
 }
 
-export interface WeeklyReportCompileEntryDto extends WeeklyReportEntryDto {
+/** 프로젝트 하나에서 한 사람 */
+export interface WeeklyReportCompilePersonDto {
   userId: string;
   nickname: string;
-  /** 실명, 없으면 닉네임 (엑셀의 담당자) */
+  /** 실명, 없으면 닉네임 (엑셀의 이름) */
   personName: string;
+  /** 이 사람이 이 프로젝트에 쓴 업무. 하나다(한 프로젝트를 여러 번 적을 수 있던 예전 주에는 여럿일 수 있다) */
+  entries: WeeklyReportEntryDto[];
+  /** 관리자가 고친 글. 아직 고치지 않았으면 null(화면이 팀원 글에서 시작한다) */
+  draft: { now: string; next: string; issue: string } | null;
+  state: WeeklyReportCompileState;
+  /** 지금 entries의 지문. 저장할 때 그대로 돌려보낸다 */
+  source: string;
 }
 
 export interface WeeklyReportCompileProjectDto {
@@ -372,13 +382,10 @@ export interface WeeklyReportCompileProjectDto {
   direct: boolean;
   /** 이 주에 들어갈 업무 구분. null이면 구분 미정 */
   kindId: string | null;
-  /** 이 프로젝트에 들어온 업무 (사람별로 이어서) */
-  entries: WeeklyReportCompileEntryDto[];
-  /** 관리자가 쓴 글. 아직 쓰지 않았으면 null(화면이 팀원 글을 모아 채운다) */
-  draft: { now: string; next: string; issue: string } | null;
+  /** 이 프로젝트에 업무를 적은 사람들, 보이는 순서대로 */
+  people: WeeklyReportCompilePersonDto[];
+  /** 모든 사람이 done이면 done, 한 사람이라도 stale이면 stale, 아니면 todo */
   state: WeeklyReportCompileState;
-  /** 지금 entries의 지문. 저장할 때 그대로 돌려보낸다 */
-  source: string;
 }
 
 export interface WeeklyReportCompileSummaryDto {
@@ -387,7 +394,7 @@ export interface WeeklyReportCompileSummaryDto {
   projectKeys: string[];
   draft: { now: string; next: string } | null;
   state: WeeklyReportCompileState;
-  /** 바탕이 된 프로젝트별 글의 지문 */
+  /** 바탕이 된 글(이 구분의 프로젝트에 팀원이 쓴 글)의 지문 */
   source: string;
 }
 
@@ -408,7 +415,7 @@ export interface WeeklyReportOptionsDto {
 /**
  * 엑셀. 날짜는 그 주의 금요일이다.
  * 개인별: `{부서명}_{팀명}_주간보고_상세_YYYYMMDD.xlsx` (부서명이 비어 있으면 그 마디를 뺀다), 시트 하나 "주간보고"
- * 최종: `주간보고_YYYYMMDD.xlsx`, 시트 "통합"(구분 | 금주 | 차주) + 프로젝트마다 하나(담당자 | 금주 | 차주 | 특이사항)
+ * 최종: `주간보고_YYYYMMDD.xlsx`, 시트 "통합"(구분 | 금주 | 차주) + 프로젝트마다 하나(개인별과 같은 머리글, 사람마다 한 줄)
  */
 export interface WeeklyReportLedgerDto {
   fileName: string;
@@ -422,8 +429,8 @@ export type WeeklyReportSlackDto = WelfareSlackDto;
 
 const joinBlocks = (blocks: readonly string[], gap: string): string => blocks.filter((block) => block.trim() !== '').join(gap);
 
-/** 팀원이 쓴 글을 모아 프로젝트별 글의 첫 모습을 만든다: 사람 순서대로 이어 붙인다. 특이사항은 같은 것을 한 번만, 길이 안에서 잇는다. */
-export function gatherProjectDraft(entries: readonly Pick<WeeklyReportEntryDto, 'now' | 'next' | 'issue'>[]): { now: string; next: string; issue: string } {
+/** 업무 여럿의 글을 하나로 잇는다: 순서대로 이어 붙인다. 특이사항은 같은 것을 한 번만, 길이 안에서 잇는다. */
+export function joinEntryTexts(entries: readonly Pick<WeeklyReportEntryDto, 'now' | 'next' | 'issue'>[]): { now: string; next: string; issue: string } {
   const issues = [...new Set(entries.map((entry) => entry.issue).filter((issue) => issue !== ''))];
   return {
     now: joinBlocks(entries.map((entry) => entry.now), '\n').slice(0, WEEKLY_REPORT_LIMITS.compileTextMax),

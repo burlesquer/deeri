@@ -17,6 +17,7 @@ import {
   initialEntryForm,
   projectChoices,
   validateEntryForm,
+  unwrittenProjects,
   type EntryFormErrors,
   type EntryFormValues,
 } from './entry-form';
@@ -45,7 +46,8 @@ export interface EntryEditorProps {
 /** 업무 한 건 쓰기. 글칸이 커서 창을 넓혀 쓰고, 패널을 닫았다 열어도 쓰던 글은 남는다. */
 export function EntryEditor({ mine, entry, onSaved, onClose }: EntryEditorProps) {
   useWidePanel(EDITOR_HEIGHT);
-  const [initial] = useState<EntryFormValues>(() => initialEntryForm(entry, mine.projects));
+  const projects = unwrittenProjects(mine.projects, mine.entries, entry);
+  const [initial] = useState<EntryFormValues>(() => initialEntryForm(entry, projects));
   const [values, setValues] = useState(initial);
   const [errors, setErrors] = useState<EntryFormErrors>({});
   const saving = useWeeklyRequest();
@@ -90,7 +92,7 @@ export function EntryEditor({ mine, entry, onSaved, onClose }: EntryEditorProps)
           <SelectField
             label="프로젝트"
             value={values.projectId}
-            options={projectChoices(mine.projects)}
+            options={projectChoices(projects)}
             onChange={(projectId) => change({ projectId })}
             error={errors.projectId}
             disabled={saving.busy}

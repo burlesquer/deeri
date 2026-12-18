@@ -127,24 +127,27 @@ export const putCompile = (ctx: TestContext, token: string, what: 'project' | 's
     body: { week: THIS_WEEK, ...body },
   });
 
-/** 아직 정리하지 않은 프로젝트와 구분을 모두 정리한다. 구분 미정은 첫 구분에 넣는다. */
+/** 프로젝트마다 모든 사람의 글과, 구분을 모두 정리한다. 구분 미정은 첫 구분에 넣는다. */
 export async function compileAll(ctx: TestContext, token: string, week: string = THIS_WEEK): Promise<void> {
   const first = await compile(ctx, token, week);
   for (const project of first.projects) {
     if (project.kindId === null) {
       dataOf(await putCompile(ctx, token, 'kind', { week, key: project.key, kindId: first.kinds[0]?.id }));
     }
-    dataOf(
-      await putCompile(ctx, token, 'project', {
-        week,
-        key: project.key,
-        now: `${project.name} 정리한 금주`,
-        next: `${project.name} 정리한 차주`,
-        issue: '',
-        source: project.source,
-        done: true,
-      }),
-    );
+    for (const person of project.people) {
+      dataOf(
+        await putCompile(ctx, token, 'project', {
+          week,
+          key: project.key,
+          userId: person.userId,
+          now: `${project.name} ${person.nickname} 정리한 금주`,
+          next: `${project.name} ${person.nickname} 정리한 차주`,
+          issue: '',
+          source: person.source,
+          done: true,
+        }),
+      );
+    }
   }
   const second = await compile(ctx, token, week);
   for (const summary of second.summaries.filter((item) => item.projectKeys.length > 0)) {

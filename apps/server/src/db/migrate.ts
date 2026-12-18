@@ -1077,6 +1077,22 @@ const MIGRATIONS: readonly string[] = [
   ALTER TABLE weekly_report_arrangements DROP COLUMN mode;
   ALTER TABLE weekly_report_arrangements DROP COLUMN target_key;
   `,
+  // 38: 프로젝트별 정리를 사람마다 한다. 관리자가 그 프로젝트에서 한 사람의 글을 고친 것.
+  // 프로젝트 전체를 한 글로 쓰던 weekly_report_drafts의 scope = 'project' 줄은 더 쓰지 않고 그대로 둔다.
+  `
+  CREATE TABLE weekly_report_person_drafts (
+    team_id TEXT NOT NULL REFERENCES teams (id) ON DELETE CASCADE,
+    week_start TEXT NOT NULL,
+    project_key TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    now_text TEXT NOT NULL,
+    next_text TEXT NOT NULL,
+    issue TEXT NOT NULL,
+    source TEXT NOT NULL,
+    done INTEGER NOT NULL,
+    PRIMARY KEY (team_id, week_start, project_key, user_id)
+  );
+  `,
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.length;

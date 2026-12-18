@@ -50,13 +50,21 @@ const summaryOf = (dto: WeeklyReportCompileDto, name: string) => {
   if (!found) throw new Error(`no kind ${name}`);
   return found;
 };
+const personOf = (dto: WeeklyReportCompileDto, name: string, nickname = 'member_1') => {
+  const found = projectOf(dto, name).people.find((person) => person.nickname === nickname);
+  if (!found) throw new Error(`no ${nickname} in ${name}`);
+  return found;
+};
+/** 그 프로젝트에서 팀원(member_1)의 글을 고친다. */
 const writeProject = async (name: string, overrides: Record<string, unknown> = {}) => {
-  const project = projectOf(await view(), name);
+  const dto = await view();
+  const person = personOf(dto, name);
   return putCompile(team.ctx, mgr(), 'project', {
-    key: project.key,
+    key: projectOf(dto, name).key,
+    userId: person.userId,
     now: '정리',
     next: '',
-    source: project.source,
+    source: person.source,
     done: true,
     ...overrides,
   });
@@ -171,24 +179,24 @@ describe('writing per project', () => {
     await makeProjects(team.ctx, mgr(), [{ name: '시설 점검', kind: '운영' }, { name: '출입 관리', kind: '개발' }]);
   });
 
-  test('projects come in list order, then typed ones; entries are grouped by person', async () => {
+  test('projects come in list order, then typed ones; each has its people in order, one text each', async () => {
     await add({ projectName: '새 업무' });
-    await add({ projectName: '출입 관리', now: '팀원 1' });
+    await add({ projectName: '출입 관리', now: '팀원' });
     await add({ projectName: '출입 관리', now: '관리자' }, mgr());
-    await add({ projectName: '출입 관리', now: '팀원 2' });
     await add({ projectName: '시설 점검' });
 
     const dto = await view();
 
-    expect(dto.projects.map((p) => [p.name, p.direct, p.state, p.draft])).toEqual([
-      ['시설 점검', false, 'todo', null],
-      ['출입 관리', false, 'todo', null],
-      ['새 업무', true, 'todo', null],
+    expect(dto.projects.map((p) => [p.name, p.direct, p.state])).toEqual([
+      ['시설 점검', false, 'todo'],
+      ['출입 관리', false, 'todo'],
+      ['새 업무', true, 'todo'],
     ]);
-    expect(projectOf(dto, '출입 관리').entries.map((entry) => [entry.nickname, entry.personName, entry.now])).toEqual([
-      ['manager_1', 'Name manager', '관리자'],
-      ['member_1', 'Name member', '팀원 1'],
-      ['member_1', 'Name member', '팀원 2'],
+    expect(
+      projectOf(dto, '출입 관리').people.map((p) => [p.nickname, p.personName, p.entries.map((entry) => entry.now), p.draft, p.state]),
+    ).toEqual([
+      ['manager_1', 'Name manager', ['관리자'], null, 'todo'],
+      ['member_1', 'Name member', ['팀원'], null, 'todo'],
     ]);
     expect(dto.summaries.map((summary) => summary.projectKeys.length)).toEqual([1, 1, 0, 0]);
     expect(summaryOf(dto, '개발').projectKeys).toEqual([projectOf(dto, '출입 관리').key]);
@@ -196,21 +204,44 @@ describe('writing per project', () => {
 
   test('done, then stale when the text changes, and the written text stays', async () => {
     const id = await add({ projectName: '출입 관리' });
-    expect(projectOf(dataOf(await writeProject('출입 관리', { done: false })), '출입 관리')).toMatchObject({
-      state: 'todo',
-      draft: { now: '정리', next: '', issue: '' },
-    });
+    const unfinished = dataOf(await writeProject('출입 관리', { done: false }));
+    expect(personOf(unfinished, '출입 관리')).toMatchObject({ state: 'todo', draft: { now: '정리', next: '', issue: '' } });
+    expect(projectOf(unfinished, '출입 관리').state).toBe('todo');
     expect(projectOf(dataOf(await writeProject('출입 관리')), '출입 관리').state).toBe('done');
 
     // 진행률만 바꾼 것은 글이 바뀐 것이 아니다.
     dataOf(await putEntry(team.ctx, mem(), id, { projectName: '출입 관리', progress: 90 }));
     expect(projectOf(await view(), '출입 관리').state).toBe('done');
     dataOf(await putEntry(team.ctx, mem(), id, { projectName: '출입 관리', now: '고침' }));
-    expect(projectOf(await view(), '출입 관리')).toMatchObject({ state: 'stale', draft: { now: '정리' } });
+    expect(projectOf(await view(), '출입 관리').state).toBe('stale');
+    expect(personOf(await view(), '출입 관리')).toMatchObject({ state: 'stale', draft: { now: '정리' } });
     expect((await teamView(team.ctx, mgr())).compile.projects).toEqual({ total: 1, done: 0 });
 
     dataOf(await writeProject('출입 관리'));
     expect(projectOf(await view(), '출입 관리').state).toBe('done');
+  });
+
+  test('a project is done only when every person in it is done', async () => {
+    await add({ projectName: '출입 관리', now: '팀원' });
+    await add({ projectName: '출입 관리', now: '관리자' }, mgr());
+
+    const half = dataOf(await writeProject('출입 관리'));
+
+    expect(projectOf(half, '출입 관리').people.map((person) => person.state)).toEqual(['todo', 'done']);
+    expect(projectOf(half, '출입 관리').state).toBe('todo');
+    expect((await teamView(team.ctx, mgr())).compile.projects).toEqual({ total: 1, done: 0 });
+    const { userId, source } = personOf(half, '출입 관리', 'manager_1');
+    const all = dataOf(await writeProject('출입 관리', { userId, source, now: '관리자 글 고침' }));
+    expect(projectOf(all, '출입 관리').state).toBe('done');
+    // 한 사람의 글이 바뀌면 그 사람의 것만 다시 봐야 한다.
+    const mine = (await view()).projects[0]?.people[0]?.entries[0]?.id ?? '';
+    dataOf(await putEntry(team.ctx, mgr(), mine, { projectName: '출입 관리', now: '관리자가 고침' }));
+    expect(projectOf(await view(), '출입 관리').people.map((person) => person.state)).toEqual(['stale', 'done']);
+  });
+
+  test('a person who wrote nothing in the project cannot be written for', async () => {
+    await add({ projectName: '출입 관리' });
+    expect(errorCodeOf(await writeProject('출입 관리', { userId: team.manager.user.id }))).toBe('WEEKLY_REPORT_NOT_FOUND');
   });
 
   test('long Korean texts fit, longer ones and unknown keys are refused', async () => {
@@ -225,11 +256,12 @@ describe('writing per project', () => {
   test('another team sees nothing of it', async () => {
     const other = await createTeamWithAdmin(team.ctx, 'U0000EEEE', 'other_admin', '다른팀');
     await add({ projectName: '출입 관리' });
-    const { key, source } = projectOf(await view(), '출입 관리');
+    const { key } = projectOf(await view(), '출입 관리');
+    const { userId, source } = personOf(await view(), '출입 관리');
 
     expect((await compile(team.ctx, other.admin.token)).projects).toEqual([]);
     for (const [what, body] of [
-      ['project', { key, now: '', next: '', source, done: true }],
+      ['project', { key, userId, now: '', next: '', source, done: true }],
       ['kind', { key, kindId: await kindIdOf('개발') }],
     ] as const) {
       expect(errorCodeOf(await putCompile(team.ctx, other.admin.token, what, body))).toBe('WEEKLY_REPORT_NOT_FOUND');
@@ -256,7 +288,7 @@ describe('summary per kind', () => {
     await add({ projectName: '시설 점검' });
   });
 
-  test('rewriting a project makes the summary of its kind stale, and only that one', async () => {
+  test('what the team wrote is what the summary stands on: a changed entry makes the summary of its kind stale, and only that one', async () => {
     dataOf(await writeProject('출입 관리'));
     dataOf(await writeSummary('개발'));
     dataOf(await writeSummary('운영'));
@@ -266,7 +298,11 @@ describe('summary per kind', () => {
       undecided: 0,
     });
 
-    const dto = dataOf(await writeProject('출입 관리', { now: '다시 정리' }));
+    // 관리자가 사람별로 고친 글은 통합 요약의 바탕이 아니다.
+    expect(summaryOf(dataOf(await writeProject('출입 관리', { now: '다시 정리' })), '개발').state).toBe('done');
+    const id = personOf(await view(), '출입 관리').entries[0]?.id ?? '';
+    dataOf(await putEntry(team.ctx, mem(), id, { projectName: '출입 관리', now: '팀원이 고침' }));
+    const dto = await view();
 
     expect(summaryOf(dto, '개발')).toMatchObject({ state: 'stale', draft: { now: '요약', next: '' } });
     expect(summaryOf(dto, '운영').state).toBe('done');
@@ -325,7 +361,8 @@ describe('projects typed in by hand', () => {
 
     dataOf(await putProjects(team.ctx, mgr(), [...listed, { id: null, name: '새 업무', kindId: null }]));
 
-    expect(projectOf(await view(), '새 업무')).toMatchObject({ direct: false, draft: { now: '정리' }, kindId: await kindIdOf('연구') });
+    expect(projectOf(await view(), '새 업무')).toMatchObject({ direct: false, state: 'done', kindId: await kindIdOf('연구') });
+    expect(personOf(await view(), '새 업무').draft).toMatchObject({ now: '정리' });
   });
 });
 

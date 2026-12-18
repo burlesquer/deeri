@@ -132,10 +132,18 @@ export const weeklyReportCompileDtoSchema: z.ZodType<WeeklyReportCompileDto> = z
       name: z.string(),
       direct: z.boolean(),
       kindId: z.string().nullable(),
-      entries: z.array(z.object({ ...entryFields, userId: z.string(), nickname: z.string(), personName: z.string() })),
-      draft: z.object({ now: z.string(), next: z.string(), issue: z.string() }).nullable(),
+      people: z.array(
+        z.object({
+          userId: z.string(),
+          nickname: z.string(),
+          personName: z.string(),
+          entries: z.array(entrySchema),
+          draft: z.object({ now: z.string(), next: z.string(), issue: z.string() }).nullable(),
+          state: compileStateSchema,
+          source: z.string(),
+        }),
+      ),
       state: compileStateSchema,
-      source: z.string(),
     }),
   ),
   summaries: z.array(

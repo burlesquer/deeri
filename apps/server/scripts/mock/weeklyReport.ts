@@ -1,3 +1,4 @@
+import { joinEntryTexts } from '@deeri/shared';
 import type {
   WeeklyReportCompileDto,
   WeeklyReportMineDto,
@@ -62,6 +63,8 @@ const EXTRA: Readonly<Record<string, readonly Extra[]>> = {
     { projectName: '주차 안내 개선', now: ' - 주차 구역 안내도 초안', next: ' - 안내도 검토 요청', progress: 20 },
     { projectName: '비품 관리', now: ' - 비품 목록 정리\n - 낡은 장비 교체 신청', next: '', progress: 100 },
     { projectName: '시설 점검', now: ' - 점검 결과 보고서 검토', next: ' - 보완 항목 확인', progress: 60 },
+    { projectName: '문서 정리', now: ' - 운영 문서 목차 정리', next: ' - 낡은 문서 고침', progress: 30 },
+    { projectName: '장애 대응', now: ' - 지난달 장애 기록 정리', next: ' - 재발 방지 항목 점검', progress: 50 },
   ],
   mock_member2: [
     { projectName: '출입 관리', now: longText(32, 5), next: longText(12, 1), progress: 45 },
@@ -103,15 +106,14 @@ async function write({ actor, people }: Week): Promise<void> {
   }
 }
 
+/** 한 주에 같은 프로젝트는 한 번만 적으므로, 이미 적은 프로젝트는 그 업무를 고쳐 쓴다. */
 async function writeMore({ actor }: Week): Promise<void> {
   for (const [loginId, extras] of Object.entries(EXTRA)) {
     for (const extra of extras) {
-      await actor.as(loginId, 'POST', '/weekly-report/entries', {
-        issue: '',
-        ...extra,
-        projectId: null,
-        status: extra.progress === 100 ? 'done' : 'doing',
-      });
+      const { entries } = await actor.as<WeeklyReportMineDto>(loginId, 'GET', '/weekly-report/mine');
+      const written = entries.find((entry) => entry.projectName === extra.projectName);
+      const body = { issue: '', ...extra, projectId: null, status: extra.progress === 100 ? 'done' : 'doing' };
+      await actor.as(loginId, written ? 'PUT' : 'POST', `/weekly-report/entries${written ? `/${written.id}` : ''}`, body);
     }
   }
 }
@@ -145,10 +147,11 @@ async function compile({ actor, week }: Week): Promise<void> {
     actor.as<WeeklyReportCompileDto>(MOCK_ADMIN_LOGIN, 'GET', `/weekly-report/admin/compile?week=${week}`);
 
   const first = await view();
-  for (const { key, kindId, entries, source } of first.projects) {
+  for (const { key, kindId, people } of first.projects) {
     if (kindId === null) await put('kind', { key, kindId: first.kinds[0]?.id });
-    const [now, next] = [joined(entries.map((entry) => entry.now)), joined(entries.map((entry) => entry.next))];
-    await put('project', { key, now, next, issue: '', source, done: true });
+    for (const { userId, entries, source } of people) {
+      await put('project', { key, userId, ...joinEntryTexts(entries), source, done: true });
+    }
   }
   const { projects, summaries } = await view();
   for (const { kindId, projectKeys, source } of summaries) {

@@ -1,6 +1,6 @@
 import type {
   WeeklyReportCompileDto,
-  WeeklyReportCompileEntryDto,
+  WeeklyReportCompilePersonDto,
   WeeklyReportCompileProjectDto,
   WeeklyReportCompileState,
   WeeklyReportCompileSummaryDto,
@@ -8,7 +8,7 @@ import type {
 } from '@deeri/shared';
 import { sha256 } from '../../lib/crypto.js';
 import type { UserRecord } from '../auth/userRepository.js';
-import type { Arrangement, DraftRecord } from './compileRepository.js';
+import { personKeyOf, type Arrangement, type DraftRecord } from './compileRepository.js';
 import type { EntryRecord } from './entryRepository.js';
 import type { WeekOptions } from './optionsRepository.js';
 import { personNameOf, toEntryDto } from './presenter.js';
@@ -23,7 +23,8 @@ export interface CompileInput {
   /** 보이는 순서대로의 팀원 */
   members: readonly UserRecord[];
   arrangements: ReadonlyMap<string, Arrangement>;
-  projectDrafts: ReadonlyMap<string, DraftRecord>;
+  /** 열쇠는 personKeyOf */
+  personDrafts: ReadonlyMap<string, DraftRecord>;
   kindDrafts: ReadonlyMap<string, DraftRecord>;
 }
 
@@ -66,23 +67,38 @@ function groupEntries(options: WeekOptions, entries: readonly EntryRecord[]): Pr
   return [...onList, ...others.filter((group) => !group.direct), ...others.filter((group) => group.direct)];
 }
 
-/** 사람 순서대로 이어 놓는다. 한 사람 안에서는 적은 순서다. */
-function entryDtosOf(entries: readonly EntryRecord[], members: readonly UserRecord[]): WeeklyReportCompileEntryDto[] {
-  return members.flatMap((member) =>
-    entries
-      .filter((entry) => entry.userId === member.id)
-      .map((entry) => ({
-        ...toEntryDto(entry),
+/** 관리자가 보고 고치는 글의 지문. 상태나 진행률만 바뀐 것은 글이 바뀐 것으로 치지 않는다. */
+const entriesSource = (entries: readonly EntryRecord[]): string => hash(entries.map(({ now, next, issue }) => [now, next, issue]));
+
+/** 그 프로젝트에 업무를 적은 사람들, 보이는 순서대로. 한 사람 안에서는 적은 순서다. */
+function peopleOf(
+  group: ProjectGroup,
+  members: readonly UserRecord[],
+  drafts: ReadonlyMap<string, DraftRecord>,
+): WeeklyReportCompilePersonDto[] {
+  return members.flatMap((member) => {
+    const own = group.entries.filter((entry) => entry.userId === member.id);
+    if (own.length === 0) return [];
+    const draft = drafts.get(personKeyOf(group.key, member.id));
+    const source = entriesSource(own);
+    return [
+      {
         userId: member.id,
         nickname: member.nickname,
         personName: personNameOf(member),
-      })),
-  );
+        entries: own.map(toEntryDto),
+        draft: draft ? { now: draft.now, next: draft.next, issue: draft.issue } : null,
+        state: stateOf(draft, source),
+        source,
+      },
+    ];
+  });
 }
 
-/** 관리자가 보고 다시 쓰는 글의 지문. 상태나 진행률만 바뀐 것은 글이 바뀐 것으로 치지 않는다. */
-const entriesSource = (entries: readonly WeeklyReportCompileEntryDto[]): string =>
-  hash(entries.map(({ userId, now, next, issue }) => [userId, now, next, issue]));
+function projectStateOf(people: readonly Pick<WeeklyReportCompilePersonDto, 'state'>[]): WeeklyReportCompileState {
+  if (people.some((person) => person.state === 'stale')) return 'stale';
+  return people.every((person) => person.state === 'done') ? 'done' : 'todo';
+}
 
 function summaryOf(
   kindId: string,
@@ -90,7 +106,8 @@ function summaryOf(
   draft: DraftRecord | undefined,
 ): WeeklyReportCompileSummaryDto {
   const inKind = projects.filter((project) => project.kindId === kindId);
-  const source = hash(inKind.map(({ name, draft: text }) => [name, text?.now ?? null, text?.next ?? null]));
+  // 통합 요약은 팀원이 쓴 글을 보고 쓴다. 관리자가 사람별로 고친 글은 바탕이 아니다.
+  const source = hash(inKind.map(({ name, people }) => [name, people.map((person) => [person.userId, person.source])]));
   return {
     kindId,
     projectKeys: inKind.map((project) => project.key),
@@ -101,7 +118,7 @@ function summaryOf(
 }
 
 export function buildCompileModel(input: CompileInput): CompileModel {
-  const { options, entries, members, arrangements, projectDrafts, kindDrafts } = input;
+  const { options, entries, members, arrangements, personDrafts, kindDrafts } = input;
   const groups = groupEntries(options, entries);
   const kindIds = new Set(options.kinds.map((kind) => kind.id));
   const kindIdOf = (group: ProjectGroup): string | null => {
@@ -109,20 +126,11 @@ export function buildCompileModel(input: CompileInput): CompileModel {
     return chosen !== null && kindIds.has(chosen) ? chosen : null;
   };
 
-  const projects = groups.map((group): WeeklyReportCompileProjectDto => {
-    const own = entryDtosOf(group.entries, members);
-    const draft = projectDrafts.get(group.key);
-    const source = entriesSource(own);
-    return {
-      key: group.key,
-      name: group.name,
-      direct: group.direct,
-      kindId: kindIdOf(group),
-      entries: own,
-      draft: draft ? { now: draft.now, next: draft.next, issue: draft.issue } : null,
-      state: stateOf(draft, source),
-      source,
-    };
+  // 보이는 팀원 가운데 적은 사람이 없는 프로젝트는 정리할 글이 없으므로 뺀다.
+  const projects = groups.flatMap((group): WeeklyReportCompileProjectDto[] => {
+    const people = peopleOf(group, members, personDrafts);
+    if (people.length === 0) return [];
+    return [{ key: group.key, name: group.name, direct: group.direct, kindId: kindIdOf(group), people, state: projectStateOf(people) }];
   });
 
   return {

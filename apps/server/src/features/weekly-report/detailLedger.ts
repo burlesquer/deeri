@@ -1,15 +1,24 @@
 import ExcelJS from 'exceljs';
-import type { WeeklyReportEntryDto } from '@deeri/shared';
+import type { WeeklyReportEntryDto, WeeklyReportEntryStatus } from '@deeri/shared';
+import { addSheetWithView } from '../../lib/xlsx.js';
 import { safeFileSegment } from '../welfare/ledger.js';
 import { applyStyle, boxOf, CENTER, compactDate, fillOf, font, LEFT, longRange, writeBlock, type CellStyle } from './sheet.js';
 import { nextWeekOf, weekEndOf } from './week.js';
 
-type DetailEntry = Pick<WeeklyReportEntryDto, 'projectName' | 'now' | 'next' | 'status' | 'progress' | 'issue'>;
+/** status가 null이면 진행상태 칸을 비운다(상태를 알 수 없는 예전 내용). */
+export type DetailEntry = Pick<WeeklyReportEntryDto, 'projectName' | 'now' | 'next' | 'progress' | 'issue'> & {
+  status: WeeklyReportEntryStatus | null;
+};
+
+export interface DetailPerson {
+  name: string;
+  entries: readonly DetailEntry[];
+}
 
 export interface DetailLedgerInput {
   week: string;
   /** 보이는 순서대로. 업무가 있는 사람만 */
-  people: readonly { name: string; entries: readonly DetailEntry[] }[];
+  people: readonly DetailPerson[];
 }
 
 const SHEET = '주간보고';
@@ -36,6 +45,7 @@ export function detailLedgerFileName(team: { department: string; name: string },
 }
 
 function statusText({ status, progress }: DetailEntry): string {
+  if (status === null) return '';
   if (status === 'done') return '완료';
   return progress === null ? '진행중' : `진행중 (${progress}%)`;
 }
@@ -54,10 +64,8 @@ function writeTitles(sheet: ExcelJS.Worksheet, week: string): void {
   sheet.mergeCells(ISSUE_RANGE);
 }
 
-/** 개인별 엑셀: 팀원이 쓴 그대로, 시트 하나에 모두 */
-export async function buildDetailLedger({ week, people }: DetailLedgerInput): Promise<Buffer> {
-  const workbook = new ExcelJS.Workbook();
-  const sheet = workbook.addWorksheet(SHEET);
+/** 사람마다 업무를 한 줄씩 적는 표(이름 | 프로젝트 | 진행사항 | 진행상태 | 차주 계획 | 특이사항). 개인별 엑셀과 최종 엑셀의 프로젝트 시트가 함께 쓴다. */
+export function writeDetailSheet(sheet: ExcelJS.Worksheet, week: string, people: readonly DetailPerson[]): void {
   COLUMN_WIDTHS.forEach((width, index) => {
     sheet.getColumn(index + 1).width = width;
   });
@@ -82,5 +90,11 @@ export async function buildDetailLedger({ week, people }: DetailLedgerInput): Pr
     if (row - firstRow > 1) sheet.mergeCells(firstRow, 1, row - 1, 1);
     sheet.getCell(firstRow, 1).value = person.name;
   }
+}
+
+/** 개인별 엑셀: 팀원이 쓴 그대로, 시트 하나에 모두 */
+export async function buildDetailLedger({ week, people }: DetailLedgerInput): Promise<Buffer> {
+  const workbook = new ExcelJS.Workbook();
+  writeDetailSheet(addSheetWithView(workbook, SHEET), week, people);
   return Buffer.from(await workbook.xlsx.writeBuffer());
 }

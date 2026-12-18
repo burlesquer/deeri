@@ -6,6 +6,7 @@ import {
   DIRECT_PROJECT,
   initialEntryForm,
   projectChoices,
+  unwrittenProjects,
   validateEntryForm,
   type EntryFormValues,
 } from './entry-form';
@@ -68,6 +69,14 @@ describe('entry form', () => {
 
   it('offers the direct input last', () => {
     expect(projectChoices(PROJECTS).map((choice) => choice.label)).toEqual(['출입 관리', '안내 방송', '직접 입력']);
+  });
+
+  it('leaves out the projects already written this week, except the one being edited', () => {
+    const names = (editing: typeof ENTRY | null) => unwrittenProjects(PROJECTS, [ENTRY], editing).map((project) => project.name);
+    expect(names(null)).toEqual(['안내 방송']);
+    expect(names(ENTRY)).toEqual(['출입 관리', '안내 방송']);
+    // 고를 것이 남지 않으면 새 업무는 직접 입력으로 연다.
+    expect(initialEntryForm(null, unwrittenProjects([PROJECTS[0]!], [ENTRY], null)).projectId).toBe(DIRECT_PROJECT);
   });
 
   it('keeps only a percentage up to 100', () => {

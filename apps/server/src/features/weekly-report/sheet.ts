@@ -1,4 +1,5 @@
 import type ExcelJS from 'exceljs';
+import { wrappedLines } from '../../lib/xlsx.js';
 import { dayOf, dotted, monthNumberOf } from '../welfare/dates.js';
 import { nextWeekOf, weekEndOf } from './week.js';
 
@@ -11,7 +12,6 @@ const ROW_HEIGHT_MAX = 409;
 /** 글자 크기에 대한 한 줄의 높이 */
 const LINE_HEIGHT_RATIO = 1.65;
 const CELL_PADDING = 8;
-/** 엑셀의 열 너비는 11pt 숫자 하나를 1로 센다. */
 const BASE_FONT_SIZE = 11;
 
 export const font = (overrides: Partial<ExcelJS.Font> = {}): Partial<ExcelJS.Font> => ({
@@ -38,15 +38,6 @@ export interface CellStyle {
   fill?: ExcelJS.Fill;
 }
 
-/** 한글 같은 넓은 글자는 두 칸을 차지한다. */
-const columnsOf = (line: string): number => [...line].reduce((sum, char) => sum + ((char.codePointAt(0) ?? 0) > 0x2e7f ? 2 : 1), 0);
-
-/** 그 너비의 칸에서 접힌 줄까지 센 줄 수 (어림) */
-function wrappedLines(text: string, width: number, fontSize: number): number {
-  const perLine = Math.max(1, Math.floor((width * BASE_FONT_SIZE) / fontSize) - 1);
-  return text.split('\n').reduce((sum, line) => sum + Math.max(1, Math.ceil(columnsOf(line) / perLine)), 0);
-}
-
 export interface BlockCell {
   text: string;
   style: CellStyle;
@@ -60,7 +51,8 @@ export function writeBlock(sheet: ExcelJS.Worksheet, rowNumber: number, cells: r
   const height = Math.max(
     ...cells.map(({ text, style }, index) => {
       const size = style.font.size ?? BASE_FONT_SIZE;
-      return wrappedLines(text, sheet.getColumn(index + 1).width ?? 1, size) * size * LINE_HEIGHT_RATIO + CELL_PADDING;
+      const shape = { width: sheet.getColumn(index + 1).width ?? 1, fontSize: size, bold: style.font.bold === true };
+      return wrappedLines(text, shape) * size * LINE_HEIGHT_RATIO + CELL_PADDING;
     }),
   );
   const span = Math.ceil(height / ROW_HEIGHT_MAX);

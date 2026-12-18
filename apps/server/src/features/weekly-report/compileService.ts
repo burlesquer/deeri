@@ -18,7 +18,7 @@ import { toWeekDto } from './presenter.js';
 import type { WeeklyReportState, WeekState } from './state.js';
 import { resolveWeek } from './week.js';
 
-/** 주간보고서 관리자의 정리: 프로젝트별로 다시 쓰고, 그 글을 업무 구분별로 요약한다. 지난주의 것도 정리할 수 있다. */
+/** 주간보고서 관리자의 정리: 프로젝트마다 팀원의 글을 한 사람씩 고치고, 업무 구분별로 요약을 쓴다. 지난주의 것도 정리할 수 있다. */
 export interface WeeklyReportCompileService {
   model(state: WeekState): CompileModel;
   view(manager: UserRecord, week?: string): WeeklyReportCompileDto;
@@ -65,8 +65,8 @@ export function createWeeklyReportCompileService(deps: Deps): WeeklyReportCompil
       entries: entries.listByWeek(teamId, week),
       members,
       arrangements: compile.arrangements(teamId, week),
-      projectDrafts: compile.drafts(teamId, week, 'project'),
-      kindDrafts: compile.drafts(teamId, week, 'kind'),
+      personDrafts: compile.personDrafts(teamId, week),
+      kindDrafts: compile.kindDrafts(teamId, week),
     });
 
   const viewOf = (teamId: string, week: string): WeeklyReportCompileDto => {
@@ -89,16 +89,18 @@ export function createWeeklyReportCompileService(deps: Deps): WeeklyReportCompil
       return viewOf(teamId, resolveWeek(clock(), week));
     },
 
-    saveProject: (manager, { week: requested, key, ...draft }) =>
+    saveProject: (manager, { week: requested, key, userId, ...draft }) =>
       edit(manager, requested, ({ teamId, week, model }) => {
-        projectIn(model, key);
-        compile.saveDraft(teamId, week, 'project', key, draft);
+        if (!projectIn(model, key).people.some((person) => person.userId === userId)) {
+          throw new AppError('WEEKLY_REPORT_NOT_FOUND', '그 팀원의 글을 찾을 수 없습니다. 화면을 다시 열어 주세요.');
+        }
+        compile.savePersonDraft(teamId, week, key, userId, draft);
       }),
 
     saveSummary: (manager, { week: requested, kindId, ...draft }) =>
       edit(manager, requested, ({ teamId, week, model }) => {
         assertKind(model, kindId);
-        compile.saveDraft(teamId, week, 'kind', kindId, { ...draft, issue: '' });
+        compile.saveKindDraft(teamId, week, kindId, { ...draft, issue: '' });
       }),
 
     setKind: (manager, { week: requested, key, kindId }) =>

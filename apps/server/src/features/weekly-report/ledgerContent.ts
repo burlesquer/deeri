@@ -1,4 +1,4 @@
-import type { WeeklyReportEntryDto, WeeklyReportLedgerDto } from '@deeri/shared';
+import { joinEntryTexts, type WeeklyReportEntryDto, type WeeklyReportLedgerDto } from '@deeri/shared';
 import { isEnded, type CollectionView } from '../collections/book.js';
 import type { LedgerStore } from '../collections/ledgerStore.js';
 import type { TeamRepository } from '../teams/repository.js';
@@ -56,19 +56,22 @@ export function createWeeklyLedgerReader({ teams, entries, compile }: ReaderDeps
   };
 }
 
-/** 최종 엑셀에 들어갈 것: 프로젝트가 있는 구분의 요약과, 따로 둔 프로젝트의 글 */
+/** 최종 엑셀에 들어갈 것: 프로젝트가 있는 구분의 요약과, 프로젝트마다 사람별로 고친 글 */
 function finalContentOf(model: CompileModel): Pick<FinalLedgerInput, 'kinds' | 'projects'> {
   const kindName = new Map(model.kinds.map((kind) => [kind.id, kind.name]));
   return {
     kinds: model.summaries
       .filter(isUsed)
       .map(({ kindId, draft }) => ({ name: kindName.get(kindId) ?? '', now: draft?.now ?? '', next: draft?.next ?? '' })),
-    projects: model.projects.map(({ name, entries: written, draft }) => ({
+    projects: model.projects.map(({ name, people }) => ({
       name,
-      people: [...new Map(written.map((entry) => [entry.userId, entry.personName])).values()],
-      now: draft?.now ?? '',
-      next: draft?.next ?? '',
-      issue: draft?.issue ?? '',
+      rows: people.map(({ personName, entries: written, draft }) => ({
+        name: personName,
+        ...(draft ?? joinEntryTexts(written)),
+        // 진행상태는 팀원이 적은 그대로다.
+        status: written[0]?.status ?? null,
+        progress: written[0]?.progress ?? null,
+      })),
     })),
   };
 }
