@@ -1,3 +1,4 @@
+import { WHY } from '../../why';
 import { AlertMark } from '../../../shared/ui/AlertMark';
 import { Button } from '../../../shared/ui/Button';
 import type { StatusCard } from './status-card';
@@ -32,6 +33,7 @@ export function CollectionCard({ card, onOpen }: CollectionCardProps) {
           <Button
             variant={card.status === 'pending' ? 'primary' : 'default'}
             disabled={onOpen === null}
+            why={WHY.loading}
             onClick={() => onOpen?.()}
           >
             {card.button}

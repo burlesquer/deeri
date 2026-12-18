@@ -28,6 +28,9 @@ import type {
   AsanaVerifyInput,
 } from './asana';
 import type { AssetsApi } from './assets-api';
+import type { CollectionAdminApi, CollectionMemberRefInput } from './collection-payloads';
+import type { WeeklyReportApi } from './weekly-report-api';
+import type { PanelViewerInput } from './payloads';
 import type { HolidaysApi } from './holidays-api';
 import type { ParkingApi } from './parking-api';
 import type { TeamSpaceApi } from './team-space-api';
@@ -62,10 +65,13 @@ import type {
   WelfareCalendarDto,
   WelfareCaptureDto,
   WelfareCaptureImageDto,
+  WelfareCollectionMemberDto,
+  WelfareCollectionRequest,
   WelfareCollectStatusDto,
   WelfareCreditDto,
   WelfareCreditRequest,
   WelfareLedgerStatusDto,
+  WeeklyReportManagerAssignRequest,
   WelfareManagerAssignRequest,
   WelfareMonthQuery,
   WelfareOverviewDto,
@@ -162,9 +168,11 @@ export interface DeeriApi {
     assignAssetManager(input: AssetManagerAssignRequest): Promise<Result<TeamDto>>;
     /** 관리자만: 팀원(자신 포함) 한 명을 주차 관리자로 지정한다. 내 완장도 바로 바뀐다. */
     assignParkingManager(input: ParkingManagerAssignRequest): Promise<Result<TeamDto>>;
+    /** 관리자만: 팀원(자신 포함) 한 명을 주간보고서 관리자로 지정한다. 내 완장도 바로 바뀐다. */
+    assignWeeklyReportManager(input: WeeklyReportManagerAssignRequest): Promise<Result<TeamDto>>;
   };
   /** 복리후생비. 팀이 있어야 하고, 계정 조회/인증과 요약 말고는 우리카드 인증을 마쳐야 쓸 수 있다. */
-  welfare: {
+  welfare: CollectionAdminApi<WelfareCollectionRequest, WelfareLedgerStatusDto> & {
     /** 메뉴의 느낌표와 잠금에 쓰는 요약 */
     overview(): Promise<Result<WelfareOverviewDto>>;
     /** 서버의 계정 상태에 이 PC의 상태(인증 중, 마지막 실패, 저장 여부)를 덧씌운 값 */
@@ -186,11 +194,11 @@ export interface DeeriApi {
     calendar(input: WelfareMonthQuery): Promise<Result<WelfareCalendarDto>>;
     capture(input: WelfareMonthQuery): Promise<Result<WelfareCaptureDto>>;
     captureImage(input: WelfareMonthQuery): Promise<Result<WelfareCaptureImageDto>>;
-    /** 캡처에 서명한다. 되돌릴 수 없다. */
+    /** 캡처에 서명한다. 관리자가 취합을 요청한 뒤에만 할 수 있고, 되돌릴 수 없다. */
     signCapture(input: WelfareSignInput): Promise<Result<WelfareCaptureDto>>;
     alarms(): Promise<Result<WelfareAlarmsDto>>;
     setAlarms(input: WelfareAlarmsDto): Promise<Result<WelfareAlarmsDto>>;
-    /** 아래는 복후비 관리자만 */
+    /** 아래는 복후비 관리자만(취합을 다루는 CollectionAdminApi도 같다) */
     adminMembers(): Promise<Result<WelfareAdminMembersDto>>;
     setPrevBalance(input: WelfarePrevBalanceInput): Promise<Result<WelfareAdminMembersDto>>;
     /** 인증한 팀원 모두의 전월 잔액을 0원으로 맞춘다(이미 넣은 값도 덮어쓴다). */
@@ -205,8 +213,10 @@ export interface DeeriApi {
     setSlackToken(input: WelfareSlackTokenRequest): Promise<Result<WelfareSlackDto>>;
     /** 팀 봇 토큰을 지우고 기본 봇으로 돌아간다. */
     clearSlackToken(): Promise<Result<WelfareSlackDto>>;
-    /** 그 달 장부를 지금 받을 수 있는지와, 누구를 기다리고 있는지 */
+    /** 그 달의 취합과, 장부에 들어갈 사람들의 서명·캡처 상태 */
     ledgerStatus(input: WelfareMonthQuery): Promise<Result<WelfareLedgerStatusDto>>;
+    /** 그 취합에서 한 사람이 서명한 캡처 */
+    collectionMember(input: CollectionMemberRefInput): Promise<Result<WelfareCollectionMemberDto>>;
     /** 월별 장부를 받아 저장 창을 띄우고 고른 자리에 쓴다. 파일은 메인 프로세스가 쓴다. */
     downloadLedger(input: WelfareMonthQuery): Promise<Result<LedgerSaveResult>>;
     /** 화면에서 복후비 상태를 바꿨음을 알린다: 펫 메뉴의 느낌표와 잠금이 다시 계산된다. */
@@ -215,6 +225,8 @@ export interface DeeriApi {
   };
   /** 팀 자산. 팀이 있어야 쓸 수 있다. (모양은 assets-api.ts) */
   assets: AssetsApi;
+  /** 주간보고서. 팀이 있어야 쓸 수 있다. (모양은 weekly-report-api.ts) */
+  weeklyReport: WeeklyReportApi;
   /** 주차 할인권. 팀이 있어야 쓸 수 있다. (모양은 parking-api.ts) */
   parking: ParkingApi;
   /** 팀 게시판과 팀 일정. 팀이 있어야 쓸 수 있다. (모양은 team-space-api.ts) */
@@ -330,6 +342,8 @@ export interface DeeriApi {
     onCut(listener: (cut: { x: number; y: number }) => void): Unsubscribe;
     /** 패널 창이 닫혔다(X, Esc, 앱이 닫은 경우 모두). 메뉴를 보던 자리로 다시 펼치는 데 쓴다. */
     onPanelHidden(listener: () => void): Unsubscribe;
+    /** 패널이 캐릭터에게 시킨 말(꺼진 버튼을 눌렀을 때의 까닭). 말풍선으로 띄운다. */
+    onTold(listener: (text: string) => void): Unsubscribe;
   };
   panel: {
     close(): void;
@@ -337,8 +351,10 @@ export interface DeeriApi {
     onNavigate(listener: (location: PanelLocation) => void): Unsubscribe;
     /** 화면 내용의 높이를 알려 창 높이를 맞춘다. */
     fitHeight(height: number): void;
-    /** 캡처를 크게 보는 동안 창을 넓고 높게 한다. false면 원래 크기로 돌아간다. */
-    setViewer(on: boolean): void;
+    /** 넓은 화면(캡처 크게 보기, 주간보고서)을 쓰는 동안 창을 넓고 높게 한다. 높이를 주면 그 높이로 하고, false면 원래 크기로 돌아간다. */
+    setViewer(on: PanelViewerInput): void;
+    /** 캐릭터가 말풍선으로 말하게 한다: 꺼진 버튼을 눌렀을 때 그 까닭(common/pet-bubble.ts의 길이 안에서). */
+    tellPet(text: string): void;
   };
   clipboard: {
     copy(text: string): Promise<Result<Done>>;

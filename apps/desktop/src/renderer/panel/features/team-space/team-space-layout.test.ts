@@ -95,10 +95,13 @@ describe('post view budget', () => {
 });
 
 describe('post form budget', () => {
-  it('sizes the textarea for the longest wrapped body, so it never scrolls', () => {
-    expect(charsPerLine(TEXTAREA_TEXT_WIDTH)).toBe(23);
-    expect(postTextareaRows()).toBe(worstWrappedLines(L.postBodyMax, L.postBodyLinesMax, 23));
-    expect(postTextareaRows()).toBeGreaterThanOrEqual(L.postBodyLinesMax);
+  it('shows exactly the lines a post may have, and wraps no later than the post view', () => {
+    expect(postTextareaRows()).toBe(L.postBodyLinesMax);
+    expect(TEXTAREA_TEXT_WIDTH).toBeLessThanOrEqual(POST_BODY_TEXT_WIDTH);
+  });
+
+  it('still holds every post written under the earlier limits (110 characters, 7 line breaks)', () => {
+    expect(worstWrappedLines(110, 7, charsPerLine(TEXTAREA_TEXT_WIDTH))).toBeLessThanOrEqual(L.postBodyLinesMax);
   });
 
   it('fits the whole form and an error inside the window cap', () => {

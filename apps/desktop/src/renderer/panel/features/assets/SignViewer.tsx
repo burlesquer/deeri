@@ -1,3 +1,4 @@
+import { WHY } from '../../why';
 import type { AssetDto } from '@deeri/shared';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '../../../shared/ui/Button';
@@ -8,11 +9,10 @@ import { SignaturePad } from '../welfare/SignaturePad';
 import { AssetSheet } from './AssetSheet';
 import { useAssets, useAssetsRequest } from './assets-context';
 import { collectionName } from './format';
-import { sheetAssetIds, signedStateText } from './sheet';
+import { sheetAssetIds } from './sheet';
 import { SheetViewer } from './SheetViewer';
 
 const NO_STROKES: Strokes = [];
-const ignore = (): void => undefined;
 const SIGN_STATE_TEXT = '서명 필요: 목록 위에 서명을 그려 주세요';
 const CLOSED_STATE_TEXT = '서명할 수 없습니다';
 const SIGN_CONFIRM_MESSAGE =
@@ -30,7 +30,7 @@ export interface SignViewerProps {
 
 /**
  * 서명: 자산 확인서 위에 직접 그린다. 캡처 서명(CaptureViewer)과 같은 흐름이다:
- * 다시 그리기 / 서명 완료 → 한 번 묻고 → 보낸 뒤에는 서명이 얹힌 확인서를 그대로 보여 준다.
+ * 다시 그리기 / 서명 완료 → 한 번 묻고 → 보낸 뒤에는 닫는다. 서명한 확인서는 카드에서 다시 본다.
  */
 export function SignViewer({ assets, byline, onListChanged, onClose }: SignViewerProps) {
   const { overview, setOverview, changed } = useAssets();
@@ -39,8 +39,6 @@ export function SignViewer({ assets, byline, onListChanged, onClose }: SignViewe
   const [closedMessage, setClosedMessage] = useState<string | null>(null);
   /** 목록이 달라져 서명을 받지 못했다는 서버의 설명. 다시 서명할 수 있다. */
   const [listMessage, setListMessage] = useState<string | null>(null);
-  /** 방금 서명을 마친 때. 서명 전이면 null */
-  const [signedAt, setSignedAt] = useState<string | null>(null);
   const signing = useAssetsRequest();
 
   // 서명하는 사이 받을 수 없게 됐다(ASSET_SUBMIT_CLOSED: 기한이 지났거나 이미 서명했다): 서명 면을 내리고 서버의 설명을 보여 준 뒤,
@@ -79,11 +77,9 @@ export function SignViewer({ assets, byline, onListChanged, onClose }: SignViewe
       window.deeri.assets.confirm({ strokes: strokes.map((stroke) => [...stroke]), assetIds: sheetAssetIds(assets) }),
     );
     if (!updated) return;
-    setConfirming(false);
-    setListMessage(null);
     // 서명하면 카드가 바뀌고 느낌표가 사라진다. 펫 메뉴는 메인 프로세스가 새로 맞춘다.
     setOverview(updated);
-    setSignedAt(updated.confirmedAt ?? new Date().toISOString());
+    onClose();
   };
 
   const closeConfirm = (): void => {
@@ -91,10 +87,9 @@ export function SignViewer({ assets, byline, onListChanged, onClose }: SignViewe
     setConfirming(false);
   };
 
-  const signed = signedAt !== null;
-  const signable = !signed && closedMessage === null;
+  const signable = closedMessage === null;
   const name = overview.collection ? collectionName(overview.collection) : '취합';
-  const stateText = signed ? signedStateText(signedAt) : signable ? SIGN_STATE_TEXT : CLOSED_STATE_TEXT;
+  const stateText = signable ? SIGN_STATE_TEXT : CLOSED_STATE_TEXT;
 
   return (
     <SheetViewer
@@ -105,10 +100,10 @@ export function SignViewer({ assets, byline, onListChanged, onClose }: SignViewe
       actions={
         signable && (
           <>
-            <Button size="small" disabled={strokes.length === 0} onClick={() => setStrokes(NO_STROKES)}>
+            <Button size="small" disabled={strokes.length === 0} why={WHY.noStrokes} onClick={() => setStrokes(NO_STROKES)}>
               다시 그리기
             </Button>
-            <Button size="small" variant="primary" disabled={!canSubmitSignature(strokes)} onClick={() => setConfirming(true)}>
+            <Button size="small" variant="primary" disabled={!canSubmitSignature(strokes)} why={WHY.signFirst} onClick={() => setConfirming(true)}>
               서명 완료
             </Button>
           </>
@@ -130,7 +125,6 @@ export function SignViewer({ assets, byline, onListChanged, onClose }: SignViewe
     >
       <AssetSheet byline={byline} assets={assets} signing={signable}>
         {signable && <SignaturePad strokes={strokes} onChange={setStrokes} disabled={signing.busy} />}
-        {signed && <SignaturePad strokes={strokes} onChange={ignore} disabled label="내 서명" />}
       </AssetSheet>
     </SheetViewer>
   );

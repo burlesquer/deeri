@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ASSET_SLACK_COPY, WELFARE_SLACK_COPY } from './slack-copy';
+import { ASSET_SLACK_COPY, WEEKLY_REPORT_SLACK_COPY, WELFARE_SLACK_COPY } from './slack-copy';
 
 describe('slack copy', () => {
   it('keeps the welfare wording about alarms', () => {
@@ -9,6 +9,16 @@ describe('slack copy', () => {
     );
     expect(WELFARE_SLACK_COPY.errorWarning('token_revoked')).toBe(
       '이 봇으로 알림을 보내지 못했습니다: token_revoked; 재인증해 주세요.',
+    );
+  });
+
+  it('talks about the reminder for weekly reports', () => {
+    expect(WEEKLY_REPORT_SLACK_COPY.defaultBotNote).toBe(
+      '팀 봇을 등록하면 그 봇 이름으로 제출 알림이 갑니다. 복후비·자산 토큰과 따로 저장됩니다.',
+    );
+    expect(WEEKLY_REPORT_SLACK_COPY.clearConfirm).toContain('기본 봇(TMT 봇)으로 제출 알림을 보낼까요?');
+    expect(WEEKLY_REPORT_SLACK_COPY.errorWarning('token_revoked')).toBe(
+      '이 봇으로 제출 알림을 보내지 못했습니다: token_revoked; 재인증해 주세요.',
     );
   });
 

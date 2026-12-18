@@ -6,8 +6,8 @@ import {
   type MailplugLine,
   type MailplugPerson,
 } from '../../../../common/mailplug';
-import { dayLabel, formatAmount, leaveLabel, type LeaveDay } from '../../../../common/mailplug-leave';
-import { restLabel, type RestDay } from '../../../../common/rest-days';
+import { formatAmount, leaveLabel, type LeaveDay } from '../../../../common/mailplug-leave';
+import type { DayMark } from '../../../shared/calendar/MonthCalendar';
 
 /** 연차 화면의 계산. (순수 함수) */
 export type DocFilter = 'all' | LeaveState;
@@ -71,19 +71,26 @@ export const monthInReach = (month: string, thisMonth: string): boolean =>
 /** '2026.12.10 10:12' → '10:12' */
 export const timeOf = (dateTime: string): string => dateTime.slice(-5);
 
-const MINE_LABELS = { approve: ', 내 휴가(승인)', wait: ', 내 휴가(결재 대기)' } as const;
+const MINE_MARKS = {
+  approve: { label: ', 내 휴가(승인)', corner: 'filled' },
+  wait: { label: ', 내 휴가(결재 대기)', corner: 'dashed' },
+} as const;
 
-/** 현황 달력 칸을 읽어 주는 말: 25일 오늘, 쉬는 날(성탄절), 2명 휴가, 내 휴가(승인) */
-export function leaveCellLabel(cell: { day: number; today: boolean; rest: RestDay; info: LeaveDay | null }): string {
-  return [
-    `${cell.day}일${cell.today ? ' 오늘' : ''}`,
-    restLabel(cell.rest),
-    cell.info ? `, ${cell.info.count}명 휴가` : '',
-    cell.info?.mine ? MINE_LABELS[cell.info.mine] : '',
-  ].join('');
+/** 현황 달력의 칸: 쉬는 사람 수와 내 휴가 모서리 표시. 쉬는 사람이 없으면 null */
+export function leaveMark(info: LeaveDay | null): DayMark | null {
+  if (!info) return null;
+  const mine = info.mine ? MINE_MARKS[info.mine] : null;
+  return { text: `${info.count}명`, label: `${info.count}명 휴가${mine?.label ?? ''}`, corner: mine?.corner ?? null };
 }
 
-/** 고른 날의 목록 제목: '12.24(목) · 개발팀 2명'. 공휴일이면 날짜 뒤에 이름: '12.25(금) · 성탄절 · 개발팀 0명' */
-export function leaveDayHeading(day: string, holiday: string | null, department: string, count: number): string {
-  return [dayLabel(day), holiday, `${department ? `${department} ` : ''}${count}명`].filter(Boolean).join(' · ');
-}
+/** 고른 날의 인원: '개발팀 2명'. 소속을 모르면 '2명' */
+export const leaveCount = (department: string, count: number): string => `${department ? `${department} ` : ''}${count}명`;
+
+const DAY_ROWS = 2;
+const DAY_ROWS_WITH_PROBLEM = 1;
+
+/**
+ * 고른 날의 휴가를 한 쪽에 몇 줄 보여 줄지. 달력이 커서 두 줄만 두고, 오류 안내가 떠 있는 동안에는 한 줄로 줄인다:
+ * 여섯 주인 달에 안내까지 떠도 창(최대 800px)에 스크롤이 생기지 않게 한다.
+ */
+export const dayRows = (problem: string | null): number => (problem ? DAY_ROWS_WITH_PROBLEM : DAY_ROWS);

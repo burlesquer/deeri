@@ -1,5 +1,6 @@
 import type { AssetOverviewDto, TeamSpaceOverviewDto, UserDto, WelfareOverviewDto } from '@deeri/shared';
 import { describe, expect, it } from 'vitest';
+import { PET_MENU_MAX_CHIPS } from '../../common/pet-layout';
 import { PANEL_ROUTES } from '../../common/routes';
 import { NEEDS_BALANCE_NOTICE, NEEDS_REVERIFY_NOTICE, NEEDS_VERIFY_NOTICE } from '../../common/welfare-access';
 import {
@@ -22,6 +23,8 @@ import {
   ASSETS_ALERT_LABEL,
   ASSETS_MENU_ID,
   assetsMenuItems,
+  weeklyReportMenuItems,
+  WEEKLY_REPORT_ALERT_LABEL,
   welfareMenuItems,
   BOARD_ALERT_LABEL,
   NEEDS_TEAM_SPACE_HINT,
@@ -48,7 +51,7 @@ const solo: UserDto = {
 
 const teamUser = (role: 'admin' | 'member', welfareManager = false): UserDto => ({
   ...solo,
-  team: { id: 't1', department: '보안연구소', name: '디자인팀', code: 'ABC234', role, welfareManager, assetManager: false, parkingManager: false },
+  team: { id: 't1', department: '보안연구소', name: '디자인팀', code: 'ABC234', role, welfareManager, assetManager: false, parkingManager: false, weeklyReportManager: false },
 });
 
 const NO_BADGES = { account: false, transactions: false, capture: false, members: false };
@@ -58,6 +61,7 @@ const overview = (patch: Partial<WelfareOverviewDto> = {}): WelfareOverviewDto =
   isManager: false,
   balanceReady: true,
   badges: NO_BADGES,
+  captureMonth: null,
   ...patch,
 });
 
@@ -78,7 +82,7 @@ describe('menuItemsForUser', () => {
     expect(labels(null)).toEqual(['로그인', '회원가입', '숨기기']);
   });
 
-  const LOGGED_IN_LABELS = ['복리후생비', '아사나', '메일플러그', '자산', '주차', '팀', '내 정보', '숨기기'];
+  const LOGGED_IN_LABELS = ['복리후생비', '아사나', '메일플러그', '자산', '주차', '주간보고서', '팀', '내 정보', '숨기기'];
 
   it('shows the same menu, including team management, to every logged-in user', () => {
     expect(labels(solo)).toEqual(LOGGED_IN_LABELS);
@@ -120,29 +124,89 @@ describe('menuItemsForUser', () => {
     const all = [
       ...menuItemsForUser(manager),
       ...welfareMenuItems(manager, overview({ isManager: true })),
-      ...assetsMenuItems({ ...manager, team: manager.team && { ...manager.team, assetManager: true, parkingManager: false } }, null),
+      ...assetsMenuItems({ ...manager, team: manager.team && { ...manager.team, assetManager: true, parkingManager: false, weeklyReportManager: false } }, null),
+      ...weeklyReportMenuItems({ ...manager, team: manager.team && { ...manager.team, weeklyReportManager: true } }, null),
     ];
 
     for (const item of all) {
       if (item.action.kind === 'panel') expect(routes).toContain(item.action.route);
-      else expect(['hide', 'welfare', 'asana', MAILPLUG_MENU_ID, ASSETS_MENU_ID, 'parking', TEAM_MENU_ID, 'back']).toContain(item.id);
+      else expect(['hide', 'welfare', 'asana', MAILPLUG_MENU_ID, ASSETS_MENU_ID, 'parking', 'weekly-report', TEAM_MENU_ID, 'back']).toContain(item.id);
     }
   });
 
-  it('uses unique ids within each level and never shows more than nine chips', () => {
+  it('uses unique ids within each level and never shows more chips than the pet window has room for', () => {
     const manager = teamUser('admin', true);
     const levels = [
+      menuItemsForUser({ ...manager, operator: true }),
       menuItemsForUser(manager),
       welfareMenuItems(manager, overview({ isManager: true })),
       teamMenuItems(manager, 3, null),
-      assetsMenuItems({ ...manager, team: manager.team && { ...manager.team, assetManager: true, parkingManager: false } }, null),
+      assetsMenuItems({ ...manager, team: manager.team && { ...manager.team, assetManager: true, parkingManager: false, weeklyReportManager: false } }, null),
+      weeklyReportMenuItems({ ...manager, team: manager.team && { ...manager.team, weeklyReportManager: true } }, null),
     ];
 
     for (const items of levels) {
       const ids = items.map((item) => item.id);
       expect(new Set(ids).size).toBe(ids.length);
-      expect(items.length).toBeLessThanOrEqual(9);
+      expect(items.length).toBeLessThanOrEqual(PET_MENU_MAX_CHIPS);
     }
+  });
+});
+
+describe('the 주간보고서 chip', () => {
+  const chip = (user: UserDto): MenuItem => byLabel(menuItemsForUser(user), '주간보고서');
+
+  it('opens the same sub-menu for anyone in a team, manager or not', () => {
+    const manager = teamUser('member');
+    const reportManager: UserDto = { ...manager, team: manager.team && { ...manager.team, weeklyReportManager: true } };
+
+    for (const user of [teamUser('member'), teamUser('admin'), reportManager]) {
+      expect(chip(user)).toEqual({
+        id: 'weekly-report',
+        label: '주간보고서',
+        icon: 'report',
+        action: { kind: 'submenu', level: 'weeklyReport' },
+        disabled: false,
+        lockReason: null,
+        hint: null,
+        badge: null,
+      });
+    }
+  });
+
+  it('is locked without a team, and the character says why like the other team menus', () => {
+    expect(chip(solo)).toMatchObject({ disabled: true, lockReason: 'no-team', hint: NEEDS_TEAM_HINT, badge: null });
+    expect(menuStep(chip(solo))).toEqual({ kind: 'say', itemId: 'weekly-report', reason: 'no-team' });
+  });
+});
+
+describe('the 주간보고서 sub-menu', () => {
+  const member = teamUser('member');
+  const manager: UserDto = { ...member, team: member.team && { ...member.team, weeklyReportManager: true } };
+  const overview = (badge: boolean) => ({ isManager: false, managerNickname: '은행', badge });
+
+  it('gives members writing and status, and the manager collecting and settings too', () => {
+    expect(weeklyReportMenuItems(member, null).map((item) => item.label)).toEqual(['작성', '현황', '뒤로 가기']);
+    expect(weeklyReportMenuItems(manager, null).map((item) => item.label)).toEqual([
+      '작성',
+      '현황',
+      '취합',
+      '관리자 설정',
+      '뒤로 가기',
+    ]);
+  });
+
+  it('marks 작성 and the main chip while a requested report is unsigned', () => {
+    const mark = { kind: 'alert', label: WEEKLY_REPORT_ALERT_LABEL };
+    expect(byLabel(weeklyReportMenuItems(member, overview(true)), '작성').badge).toEqual(mark);
+    expect(byLabel(weeklyReportMenuItems(member, overview(false)), '작성').badge).toBeNull();
+    const main = menuItems({ user: member, level: 'main', requestCount: 0, overview: null, weeklyReport: overview(true) });
+    expect(byLabel(main, '주간보고서').badge).toEqual(mark);
+  });
+
+  it('falls back to the main menu when the user leaves the team', () => {
+    expect(effectiveLevel('weeklyReport', solo)).toBe('main');
+    expect(effectiveLevel('weeklyReport', member)).toBe('weeklyReport');
   });
 });
 
@@ -336,7 +400,7 @@ describe('teamMenuItems', () => {
 
 describe('welfareMenuItems', () => {
   const MEMBER_LABELS = ['사용내역', '알림', '계정', '뒤로 가기'];
-  const MANAGER_LABELS = ['사용내역', '알림', '계정', '다운로드', '관리자 설정', '뒤로 가기'];
+  const MANAGER_LABELS = ['사용내역', '알림', '계정', '취합', '관리자 설정', '뒤로 가기'];
   const member = teamUser('member');
   const manager = teamUser('member', true);
 
@@ -393,21 +457,21 @@ describe('welfareMenuItems', () => {
       expect(NEEDS_BALANCE_NOTICE).toBe('복후비 관리자가 전월 잔액을 입력하면 쓸 수 있습니다.');
     });
 
-    it('verified manager waiting for their own balance: 다운로드 and 관리자 설정 stay enabled', () => {
+    it('verified manager waiting for their own balance: 취합 and 관리자 설정 stay enabled', () => {
       const items = welfareMenuItems(
         manager,
         overview({ isManager: true, balanceReady: false, badges: { ...NO_BADGES, members: true } }),
       );
 
-      expect(enabled(items)).toEqual(['계정', '다운로드', '관리자 설정', '뒤로 가기']);
+      expect(enabled(items)).toEqual(['계정', '취합', '관리자 설정', '뒤로 가기']);
       expect(byLabel(items, '사용내역').hint).toBe(NEEDS_BALANCE_NOTICE);
       // 관리자 자신에게는 말풍선이 "내 전월 잔액을 먼저 입력해 주세요"라고 한다.
       expect(byLabel(items, '사용내역').lockReason).toBe('own-balance-missing');
-      expect(byLabel(items, '다운로드').hint).toBeNull();
-      expect(byLabel(items, '다운로드').lockReason).toBeNull();
+      expect(byLabel(items, '취합').hint).toBeNull();
+      expect(byLabel(items, '취합').lockReason).toBeNull();
     });
 
-    it('never locks 다운로드 because another member has no balance yet', () => {
+    it('never locks 취합 because another member has no balance yet', () => {
       const items = welfareMenuItems(
         manager,
         overview({ isManager: true, balanceReady: true, badges: { ...NO_BADGES, members: true } }),
@@ -445,7 +509,7 @@ describe('welfareMenuItems', () => {
     it('explains every locked chip with the re-verify hint, whatever the balance state', () => {
       const items = welfareMenuItems(manager, overview({ ...blocked, isManager: true, balanceReady: false }));
 
-      for (const label of ['사용내역', '알림', '다운로드', '관리자 설정']) {
+      for (const label of ['사용내역', '알림', '취합', '관리자 설정']) {
         expect(byLabel(items, label)).toMatchObject({ disabled: true, lockReason: 'blocked', hint: NEEDS_REVERIFY_NOTICE });
       }
     });
@@ -476,10 +540,10 @@ describe('welfareMenuItems', () => {
       expect(badgeOf('관리자 설정', { transactions: true })).toBeNull();
     });
 
-    it('never marks 알림, 다운로드 or 뒤로 가기', () => {
+    it('never marks 알림, 취합 or 뒤로 가기', () => {
       const all = { account: true, transactions: true, capture: true, members: true };
 
-      for (const label of ['알림', '다운로드', '뒤로 가기']) expect(badgeOf(label, all)).toBeNull();
+      for (const label of ['알림', '취합', '뒤로 가기']) expect(badgeOf(label, all)).toBeNull();
     });
   });
 });
@@ -597,15 +661,6 @@ describe('asana menu', () => {
     expect(invalid.badge).toEqual({ kind: 'alert', label: '아사나 재인증이 필요합니다' });
   });
 
-  it('brings a hidden asana chip back when I newly attend a meeting', () => {
-    const prefs = { hidden: [ASANA_MENU_ID], order: [] };
-    const shown = (asanaNews: number): readonly string[] =>
-      names(menuItems({ user: solo, level: 'main', requestCount: 0, overview: null, asana: 'verified', asanaNews, prefs }));
-
-    expect(shown(0)).not.toContain('아사나');
-    expect(shown(1)).toContain('아사나');
-  });
-
   it('marks the account chip and the asana chip with an alert until verified', () => {
     for (const status of ['none', 'invalid'] as const) {
       expect(byLabel(asanaMenuItems(status), '계정').badge?.kind).toBe('alert');
@@ -674,13 +729,14 @@ describe('mailplug menu', () => {
 
 describe('assets menu', () => {
   const member = teamUser('member');
-  const manager: UserDto = { ...member, team: member.team && { ...member.team, assetManager: true, parkingManager: false } };
+  const manager: UserDto = { ...member, team: member.team && { ...member.team, assetManager: true, parkingManager: false, weeklyReportManager: false } };
   const assets = (patch: Partial<AssetOverviewDto> = {}): AssetOverviewDto => ({
     isManager: false,
     managerNickname: '바기',
     collection: null,
     myStatus: null,
     confirmedAt: null,
+    askedAgain: false,
     badge: false,
     ...patch,
   });

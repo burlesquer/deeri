@@ -1,3 +1,4 @@
+import { WHY, whyProps } from '../../why';
 import { useEffect, useState } from 'react';
 import {
   EMPTY_LINE,
@@ -15,6 +16,8 @@ import { estimateSpendSec, formatAmount, leaveLabel, periodLabel } from '../../.
 import { yearsBetween } from '../../../../common/rest-days';
 import { useHolidays } from '../../../shared/hooks/useHolidays';
 import { fieldErrors } from '../../../../common/validation';
+import { DateField } from '../../../shared/picker/DateField';
+import { PickerArea, PickerCover } from '../../../shared/picker/PickerGroup';
 import { Button } from '../../../shared/ui/Button';
 import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog';
 import { ErrorNotice } from '../../../shared/ui/ErrorNotice';
@@ -150,7 +153,7 @@ export function LeaveForm({ navigate, annual, forms, onClose, onDone }: LeaveFor
               key={entry}
               aria-selected={entry === kind}
               aria-pressed={entry === kind}
-              disabled={entry !== 'full' && form?.half === false}
+              {...whyProps(entry !== 'full' && form?.half === false, WHY.leaveFullOnly)}
               onClick={() => setKind(entry)}
             >
               {KIND_TITLES[entry]}
@@ -158,65 +161,68 @@ export function LeaveForm({ navigate, annual, forms, onClose, onDone }: LeaveFor
           ))}
         </div>
       </div>
-      <div className="field-pair">
-        <TextField
-          label={half ? '날짜' : '시작일'}
-          type="date"
-          value={from}
-          onChange={(value) => {
-            setFrom(value);
-            if (value > to) setTo(value);
-          }}
-          error={errors['from']}
-        />
-        {!half && <TextField label="마지막일" type="date" value={to} min={from} onChange={setTo} error={errors['to']} />}
-      </div>
-      <TextField
-        label="사유"
-        value={reason}
-        onChange={setReason}
-        maxLength={MAILPLUG_LIMITS.reasonMax}
-        hint={`${reason.length} / ${MAILPLUG_LIMITS.reasonMax}`}
-        error={errors['reason']}
-        autoComplete="off"
-      />
-      <section className="stack stack-tight" aria-label="결재선">
-        <ListHead title={lineSummary(line)}>
-          <Button size="small" busy={lining.busy && !picking} busyLabel="불러오는 중" onClick={() => void openPicker()}>
-            고르기
-          </Button>
-        </ListHead>
-        <LineBox line={line} />
-        {(errors['approvers'] ?? errors['references']) && (
-          <p className="field-error" role="alert">
-            {errors['approvers'] ?? errors['references']}
-          </p>
-        )}
-        <div className="verify-actions">
-          <p className="verify-stored">{saved ? '저장한 결재선 있음' : '저장한 결재선 없음'}</p>
-          <Button size="small" disabled={!saved || saved.approvers.length + saved.references.length === 0} onClick={() => saved && setLine(saved)}>
-            불러오기
-          </Button>
-          <Button size="small" disabled={lining.busy} onClick={() => void saveLine()}>
-            결재선 저장
-          </Button>
+      <PickerArea>
+        <div className="field-pair">
+          <DateField
+            label={half ? '날짜' : '시작일'}
+            value={from}
+            onChange={(value) => {
+              setFrom(value);
+              if (value > to) setTo(value);
+            }}
+            error={errors['from']}
+          />
+          {!half && <DateField label="마지막일" value={to} min={from} onChange={setTo} error={errors['to']} />}
         </div>
-        {lineNotice && <Notice>{lineNotice}</Notice>}
-        <ErrorNotice error={lining.error} />
-      </section>
-      {problem && <Notice tone="error">{problem}</Notice>}
-      <div className="verify-actions mp-submit">
-        <p className="mp-small">
-          사용 {formatAmount(spendSec)}
-          {restSec !== null && ` · 신청 후 남는 연차 ${formatAmount(restSec)}`}
-        </p>
-        <Button onClick={guard.requestClose} disabled={applying.busy}>
-          취소
-        </Button>
-        <Button variant="primary" onClick={review}>
-          신청
-        </Button>
-      </div>
+        <PickerCover>
+          <TextField
+            label="사유"
+            value={reason}
+            onChange={setReason}
+            maxLength={MAILPLUG_LIMITS.reasonMax}
+            hint={`${reason.length} / ${MAILPLUG_LIMITS.reasonMax}`}
+            error={errors['reason']}
+            autoComplete="off"
+          />
+          <section className="stack stack-tight" aria-label="결재선">
+            <ListHead title={lineSummary(line)}>
+              <Button size="small" busy={lining.busy && !picking} busyLabel="불러오는 중" onClick={() => void openPicker()}>
+                고르기
+              </Button>
+            </ListHead>
+            <LineBox line={line} />
+            {(errors['approvers'] ?? errors['references']) && (
+              <p className="field-error" role="alert">
+                {errors['approvers'] ?? errors['references']}
+              </p>
+            )}
+            <div className="verify-actions">
+              <p className="verify-stored">{saved ? '저장한 결재선 있음' : '저장한 결재선 없음'}</p>
+              <Button size="small" disabled={!saved || saved.approvers.length + saved.references.length === 0} onClick={() => saved && setLine(saved)}>
+                불러오기
+              </Button>
+              <Button size="small" disabled={lining.busy} onClick={() => void saveLine()}>
+                결재선 저장
+              </Button>
+            </div>
+            {lineNotice && <Notice>{lineNotice}</Notice>}
+            <ErrorNotice error={lining.error} />
+          </section>
+          {problem && <Notice tone="error">{problem}</Notice>}
+          <div className="verify-actions mp-submit">
+            <p className="mp-small">
+              사용 {formatAmount(spendSec)}
+              {restSec !== null && ` · 신청 후 남는 연차 ${formatAmount(restSec)}`}
+            </p>
+            <Button onClick={guard.requestClose} disabled={applying.busy}>
+              취소
+            </Button>
+            <Button variant="primary" onClick={review}>
+              신청
+            </Button>
+          </div>
+        </PickerCover>
+      </PickerArea>
       <ConfirmDialog
         open={confirming !== null}
         title="이대로 신청할까요?"

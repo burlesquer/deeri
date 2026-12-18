@@ -1,3 +1,4 @@
+import { WHY, whyProps } from '../../why';
 import { useState } from 'react';
 import { floorLabel, REPEAT_WEEKS_MAX, type AsanaRepeat, type AsanaRepeatDay } from '../../../../common/asana';
 import {
@@ -112,7 +113,7 @@ export function RepeatForm({ navigate, slot, value, onApply, onCancel }: RepeatF
                   className="repeat-day"
                   aria-pressed={repeat.weekdays.includes(weekday)}
                   // 첫 날의 요일은 뺄 수 없다.
-                  disabled={weekday === firstWeekday}
+                  {...whyProps(weekday === firstWeekday, WHY.repeatFirstDay)}
                   onClick={() => change(toggleWeekday(repeat, weekday, day))}
                 >
                   {weekdayName(weekday)}
@@ -168,6 +169,7 @@ export function RepeatForm({ navigate, slot, value, onApply, onCancel }: RepeatF
           variant="primary"
           // 예약할 수 있는 날이 하나도 없으면 적용할 것이 없다.
           disabled={weekly && (!current || load.data === null || freeCount === 0)}
+          why={load.data === null ? WHY.loading : WHY.repeatNoDay}
           onClick={() => onApply(weekly ? repeat : null)}
         >
           적용

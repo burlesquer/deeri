@@ -1,15 +1,25 @@
 import type {
+  AssetCollectionDetailDto,
   AssetConfirmRequest,
   AssetItemRequest,
   AssetMemberRequest,
   AssetOptionsRequest,
+  AssetTeamDto,
+  CollectionRequest,
   WelfareSlackTokenRequest,
 } from '@deeri/shared';
+import type { AssetSignatureInput } from '../../common/assets-payloads';
+import type { CollectionMemberRefInput, CollectionRefInput } from '../../common/collection-payloads';
 import type { ApiClient } from './client';
+import { collectionMemberPath, createCollectionEndpoints } from './collection-endpoints';
 import {
+  assetCollectionDetailDtoSchema,
+  assetCollectionMemberDtoSchema,
   assetLedgerDtoSchema,
   assetListDtoSchema,
   assetMemberDetailDtoSchema,
+  assetMyCollectionsDtoSchema,
+  assetMySheetDtoSchema,
   assetOptionsDtoSchema,
   assetOverviewDtoSchema,
   assetSignatureDtoSchema,
@@ -17,9 +27,10 @@ import {
 } from './assets-dto';
 import { welfareSlackDtoSchema } from './welfare-dto';
 
-/** 관리대장 파일은 응답이 크고, 봇 토큰 등록과 취합 알림은 서버가 슬랙을 실제로 불러 보느라 오래 걸린다. */
+/** 관리대장 파일은 응답이 크고, 봇 토큰 등록은 서버가 슬랙을 실제로 불러 보느라 오래 걸린다. */
 const SLOW_REQUEST_TIMEOUT_MS = 30_000;
 
+const COLLECTIONS = '/assets/admin/collections';
 const itemPath = (id: string): string => `/assets/items/${encodeURIComponent(id)}`;
 
 /** 팀 자산 엔드포인트. 목록은 @deeri/shared assets.ts 맨 위의 문서 주석을 따른다. */
@@ -43,8 +54,23 @@ export function createAssetEndpoints(client: ApiClient) {
     assetDeleteItem: (id: string) => client.request({ method: 'DELETE', path: itemPath(id), ...list }),
     assetConfirm: (body: AssetConfirmRequest) =>
       client.request({ method: 'POST', path: '/assets/confirm', body, ...overview }),
-    assetSignature: () =>
-      client.request({ method: 'GET', path: '/assets/signature', schema: assetSignatureDtoSchema, auth: true }),
+    assetMyCollections: () =>
+      client.request({ method: 'GET', path: '/assets/collections', schema: assetMyCollectionsDtoSchema, auth: true }),
+    assetMySheet: ({ id }: CollectionRefInput) =>
+      client.request({
+        method: 'GET',
+        path: `/assets/collections/${encodeURIComponent(id)}`,
+        schema: assetMySheetDtoSchema,
+        auth: true,
+      }),
+    assetSignature: ({ collectionId }: AssetSignatureInput) =>
+      client.request({
+        method: 'GET',
+        path: '/assets/signature',
+        ...(collectionId ? { query: { collectionId } } : {}),
+        schema: assetSignatureDtoSchema,
+        auth: true,
+      }),
     assetTeam: () => client.request({ method: 'GET', path: '/assets/admin/team', ...team }),
     assetMember: ({ userId }: AssetMemberRequest) =>
       client.request({
@@ -54,8 +80,18 @@ export function createAssetEndpoints(client: ApiClient) {
         schema: assetMemberDetailDtoSchema,
         auth: true,
       }),
-    assetSendCollection: () =>
-      client.request({ method: 'POST', path: '/assets/admin/collection', ...team, timeoutMs: SLOW_REQUEST_TIMEOUT_MS }),
+    assetCollections: createCollectionEndpoints<CollectionRequest, AssetTeamDto, AssetCollectionDetailDto>(
+      client,
+      COLLECTIONS,
+      { view: assetTeamDtoSchema, detail: assetCollectionDetailDtoSchema },
+    ),
+    assetCollectionMember: (input: CollectionMemberRefInput) =>
+      client.request({
+        method: 'GET',
+        path: collectionMemberPath(COLLECTIONS, input),
+        schema: assetCollectionMemberDtoSchema,
+        auth: true,
+      }),
     assetLedger: () =>
       client.request({
         method: 'GET',

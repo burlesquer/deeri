@@ -1,0 +1,242 @@
+/* 날짜·시간 칸과 그 아래에 펼쳐지는 목록. 브라우저가 그리는 창은 글꼴과 색을 바꿀 수 없어 쓰지 않는다. */
+.pick-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* 펼친 창이 아래 내용을 덮는 줄: 같은 칸에 겹쳐 놓아, 둘 중 큰 쪽의 높이가 된다. */
+.pick-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.pick-stage > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.pick-stage > .pick-slot {
+  z-index: 1;
+  align-self: start;
+}
+
+.pick-slot:empty {
+  display: none;
+}
+
+/* ---------- 칸 ---------- */
+.pick-box {
+  display: flex;
+  height: var(--control-height);
+  background: var(--paper);
+  border: var(--border);
+}
+
+.pick-box[data-open],
+.pick-box:focus-within:has(.pick-input:focus-visible) {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.pick-box[data-invalid] {
+  box-shadow: inset 0 -4px 0 var(--ink);
+}
+
+.pick-box[data-disabled] {
+  border: var(--border-disabled);
+}
+
+.pick-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0 0 0 var(--space-2);
+  background: none;
+  border: 0;
+  user-select: text;
+}
+
+.pick-input:focus-visible {
+  outline: none;
+}
+
+.pick-input::placeholder {
+  color: var(--ink);
+  opacity: 1;
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+}
+
+.pick-toggle {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  padding: 0;
+  background: none;
+  color: var(--ink);
+  border: 0;
+  cursor: pointer;
+  --icon-fill: var(--paper);
+}
+
+.pick-toggle:disabled {
+  cursor: default;
+}
+
+.pick-toggle:focus-visible {
+  outline: 2px dashed var(--ink);
+  outline-offset: -4px;
+}
+
+.pick-box[data-compact] {
+  height: var(--control-height-small);
+}
+
+.pick-box[data-compact] > .pick-input {
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+}
+
+/* ---------- 펼친 목록 ---------- */
+.pick-list {
+  /* 딱딱한 그림자 자리. 오른쪽은 비우지 않는다: 덮인 버튼의 그림자가 그 틈으로 보인다. */
+  margin-bottom: var(--space-1);
+  background: var(--paper);
+  border: var(--border);
+  box-shadow: var(--shadow);
+}
+
+/* 달 넘기기 */
+.pick-month {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  height: 35px;
+  border-bottom: var(--border);
+}
+
+/* 더 넘길 달이 없는 화살표 */
+.pick-month .pager-btn[aria-disabled='true'],
+.pick-month .pager-btn[aria-disabled='true']:hover {
+  background: var(--paper);
+  color: var(--ink);
+  border-style: dashed;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.pick-month-title {
+  min-width: 84px;
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+  text-align: center;
+}
+
+.pick-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+  line-height: 20px;
+  text-align: center;
+}
+
+.pick-grid {
+  display: grid;
+}
+
+.pick-cell {
+  height: 28px;
+  padding: 0;
+  background: var(--paper);
+  color: var(--ink);
+  border: 0;
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+  white-space: nowrap;
+}
+
+button.pick-cell {
+  cursor: pointer;
+}
+
+.pick-cell:hover:is(button):not(:disabled),
+.pick-cell[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.pick-cell:focus-visible {
+  outline: 2px dashed var(--ink);
+  outline-offset: -2px;
+}
+
+.pick-cell:hover:focus-visible,
+.pick-cell[aria-pressed='true']:focus-visible {
+  outline-color: var(--paper);
+}
+
+/* 고를 수 없는 날: 다른 달력과 같은 취소선 */
+.pick-cell:disabled {
+  cursor: default;
+}
+
+.pick-cell:disabled .pick-day {
+  text-decoration: line-through;
+}
+
+/* 쉬는 날은 숫자만 검은 바탕, 오늘은 밑줄. 칸이 뒤집히면(고름, 올려 둠) 함께 뒤집어 계속 보이게 한다. */
+.pick-day {
+  display: inline-block;
+  padding: 2px 3px;
+}
+
+.pick-day[data-today] {
+  border-bottom: 2px solid currentColor;
+}
+
+.pick-day[data-rest] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.pick-cell:hover:not(:disabled) .pick-day[data-rest],
+.pick-cell[aria-pressed='true'] .pick-day[data-rest] {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+/* 쉬는 날이 오늘이면 밑줄이 검은 바탕에 묻히지 않게 한 칸 띄운다. */
+.pick-day[data-rest][data-today] {
+  padding-bottom: 1px;
+  border-bottom: 0;
+  text-decoration: underline;
+}
+
+.pick-empty {
+  display: block;
+  width: 100%;
+  border-top: var(--border);
+}
+
+/* 시, 분: 왼쪽에 이름을 두고 여섯 칸씩 두 줄 */
+.pick-part {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  border-top: var(--border);
+}
+
+.pick-part-name {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+}

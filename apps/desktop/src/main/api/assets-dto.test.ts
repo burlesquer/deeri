@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  assetCollectionDetailDtoSchema,
+  assetCollectionMemberDtoSchema,
   assetLedgerDtoSchema,
   assetListDtoSchema,
   assetMemberDetailDtoSchema,
+  assetMyCollectionsDtoSchema,
+  assetMySheetDtoSchema,
   assetOptionsDtoSchema,
   assetOverviewDtoSchema,
   assetSignatureDtoSchema,
@@ -10,7 +14,8 @@ import {
 } from './assets-dto';
 
 const AT = '2026-12-09T00:00:00.000Z';
-const COLLECTION = { id: 'c1', requestedAt: AT, deadline: '2026-12-11T12:00:00.000Z', active: true };
+const PAST = { id: 'c1', scope: '', requestedAt: AT, deadline: '2026-12-11T12:00:00.000Z', state: 'ended', open: true, total: 2, signed: 1 };
+const COLLECTION = { ...PAST, state: 'active', active: true };
 
 const OVERVIEW = {
   isManager: true,
@@ -18,6 +23,7 @@ const OVERVIEW = {
   collection: COLLECTION,
   myStatus: 'pending',
   confirmedAt: null,
+  askedAgain: false,
   badge: true,
 };
 
@@ -41,6 +47,8 @@ const MEMBER = {
   character: { body: 0, hat: 0, face: 0, neck: 0 },
   status: 'confirmed',
   confirmedAt: AT,
+  askedAgain: false,
+  listChanged: true,
   assetCount: 3,
   sharedCount: 0,
 };
@@ -100,6 +108,23 @@ describe('asset response schemas', () => {
     expect(assetSignatureDtoSchema.safeParse({ ...signature, assets: null }).success).toBe(true);
     expect(assetSignatureDtoSchema.safeParse({ ...signature, assets: undefined }).success).toBe(false);
     expect(assetSignatureDtoSchema.safeParse({ ...signature, assets: [{ ...ASSET, category: 1 }] }).success).toBe(false);
+  });
+
+  it('accepts my past collections and what each person signed then', () => {
+    const { assetCount: _assets, sharedCount: _shared, confirmedAt: _confirmed, ...member } = MEMBER;
+    const person = { ...member, status: 'signed', signedAt: AT, left: true };
+    const signature = { userId: 'u1', signedAt: AT, strokes: [[{ x: 0, y: 1 }]], assets: [ASSET] };
+    const detail = { collection: PAST, members: [{ ...person, assetCount: 3, sharedCount: 1 }], ledgers: ['main'] };
+
+    expect(assetMyCollectionsDtoSchema.safeParse({ collections: [{ ...PAST, status: 'deemed', signedAt: null }] }).success).toBe(true);
+    expect(assetMyCollectionsDtoSchema.safeParse({ collections: [PAST] }).success).toBe(false);
+    expect(assetMySheetDtoSchema.safeParse({ signature, assets: [ASSET] }).success).toBe(true);
+    expect(assetMySheetDtoSchema.safeParse({ signature: null, assets: null }).success).toBe(true);
+    expect(assetMySheetDtoSchema.safeParse({ signature: null }).success).toBe(false);
+    expect(assetCollectionDetailDtoSchema.safeParse(detail).success).toBe(true);
+    expect(assetCollectionDetailDtoSchema.safeParse({ ...detail, members: [{ ...person, assetCount: null, sharedCount: null }] }).success).toBe(true);
+    expect(assetCollectionMemberDtoSchema.safeParse({ collection: PAST, member: person, signature, deemedAssets: null }).success).toBe(true);
+    expect(assetCollectionMemberDtoSchema.safeParse({ collection: PAST, member: person, signature: null, deemedAssets: [ASSET] }).success).toBe(true);
   });
 
   it('needs a file body for the ledger', () => {

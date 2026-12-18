@@ -9,6 +9,7 @@ import {
   teamLeaveSchema,
   teamSearchQuerySchema,
   teamUpdateSchema,
+  weeklyReportManagerAssignSchema,
   welfareManagerAssignSchema,
   type UserDto,
 } from '@deeri/shared';
@@ -125,6 +126,13 @@ export function registerTeamIpc(router: IpcRouter, ctx: IpcContext): void {
       await refreshMe();
       ctx.parking.changed();
     }
+    return result;
+  });
+
+  // 주간보고서 관리자 지정: 내가 맡거나 내려놓았을 수 있으므로 내 정보를 새로 받아, 펫의 빨간 완장이 바로 바뀐다.
+  router.handle(IPC.teamWeeklyReportManager, weeklyReportManagerAssignSchema, async (input) => {
+    const result = await session.guard(() => endpoints.assignWeeklyReportManager(input));
+    if (result.ok || STALE_STATE_CODES.includes(result.error.code) || result.error.code === 'FORBIDDEN') await refreshMe();
     return result;
   });
 

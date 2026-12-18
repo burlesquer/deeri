@@ -16,6 +16,7 @@ const plan = (patch: Partial<WelfareCollectPlanDto> = {}): WelfareCollectPlanDto
   blocked: false,
   today: '2026-12-09',
   collectMonths: ['2026-12'],
+  backfillMonths: [],
   captureMonths: [],
   knownApprovalNos: {},
   ...patch,

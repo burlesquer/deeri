@@ -3,15 +3,23 @@ import {
   assetItemSchema,
   assetMemberSchema,
   assetOptionsSchema,
+  collectionRequestSchema,
   welfareSlackTokenSchema,
 } from '@deeri/shared';
 import { NEEDS_TEAM_FOR_ASSETS_NOTICE } from '../../common/assets-access';
 import { assetLedgerFileName } from '../../common/assets-file-name';
-import { assetItemUpdateSchema, assetRefSchema, type AssetLedgerSaveResult } from '../../common/assets-payloads';
+import {
+  assetItemUpdateSchema,
+  assetRefSchema,
+  assetSignatureInputSchema,
+  type AssetLedgerSaveResult,
+} from '../../common/assets-payloads';
+import { collectionMemberRefSchema, collectionRefSchema } from '../../common/collection-payloads';
 import { sanitizeFileName } from '../../common/file-name';
-import { IPC } from '../../common/ipc';
+import { ASSET_COLLECTION_CHANNELS, IPC } from '../../common/ipc';
 import { noPayloadSchema } from '../../common/payloads';
 import { fail, ok, type ClientErrorCode, type Result } from '../../common/result';
+import { COLLECTION_STALE_CODES, registerCollectionIpc } from './collections';
 import { refreshMe, type IpcContext } from './context';
 import type { IpcRouter } from './router';
 import { SAVE_FAILED_MESSAGE, saveXlsx } from './save-xlsx';
@@ -22,8 +30,8 @@ const STALE_ROLE_CODES: readonly ClientErrorCode[] = ['NOT_IN_TEAM', 'FORBIDDEN'
 const OVERVIEW_STALE_CODES: readonly ClientErrorCode[] = [
   ...STALE_ROLE_CODES,
   'ASSET_SUBMIT_CLOSED',
-  'ASSET_COLLECTION_ACTIVE',
   'ASSET_LEDGER_NOT_READY',
+  ...COLLECTION_STALE_CODES,
 ];
 
 /** 팀 자산. 서버에 그대로 전하고, 느낌표가 바뀌는 일이 생기면 두 창에 알린다. */
@@ -70,13 +78,27 @@ export function registerAssetsIpc(router: IpcRouter, ctx: IpcContext): void {
 
   // 서명: 내 느낌표가 사라진다.
   router.handle(IPC.assetsConfirm, assetConfirmSchema, (input) => callAndNotify(() => endpoints.assetConfirm(input)));
-  router.handle(IPC.assetsSignature, noPayloadSchema, () => call(() => endpoints.assetSignature()));
+  router.handle(IPC.assetsMyCollections, noPayloadSchema, () => call(() => endpoints.assetMyCollections()));
+  router.handle(IPC.assetsMySheet, collectionRefSchema, (input) => call(() => endpoints.assetMySheet(input)));
+  router.handle(IPC.assetsSignature, assetSignatureInputSchema, (input) => call(() => endpoints.assetSignature(input)));
 
   router.handle(IPC.assetsAdminTeam, noPayloadSchema, () => call(() => endpoints.assetTeam()));
   router.handle(IPC.assetsAdminMember, assetMemberSchema, (input) => call(() => endpoints.assetMember(input)));
-  // 취합 알림: 자산 관리자 자신도 대상이므로 내 느낌표도 바뀐다.
-  router.handle(IPC.assetsAdminCollectionSend, noPayloadSchema, () =>
-    callAndNotify(() => endpoints.assetSendCollection()),
+  registerCollectionIpc(router, {
+    channels: ASSET_COLLECTION_CHANNELS,
+    endpoints: endpoints.assetCollections,
+    requestSchema: collectionRequestSchema,
+    call,
+    callAndNotify,
+    saving: {
+      panel,
+      title: () => '지난 자산 관리대장 저장',
+      fallbackName: () => assetLedgerFileName(session.getUser()?.team),
+      logTag: 'assets-past-ledger-save',
+    },
+  });
+  router.handle(IPC.assetsAdminCollectionMember, collectionMemberRefSchema, (input) =>
+    call(() => endpoints.assetCollectionMember(input)),
   );
 
   // 관리대장 엑셀: 서버에서 받아, 저장 창에서 고른 자리에 메인 프로세스가 쓴다. (복후비 장부와 같은 길)

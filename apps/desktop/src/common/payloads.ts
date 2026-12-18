@@ -56,8 +56,13 @@ export const petMenuChipsSchema = z.number().int().nonnegative().max(PET_MENU_CH
 /** 고정한 메뉴가 보고 있는 단계의 이름(common/pet-pin.ts). 아는 단계인지는 펫 창이 읽을 때 가린다. */
 export const petMenuLevelSchema = z.string().min(1).max(PET_MENU_LEVEL_MAX_LENGTH);
 
-/** 캡처를 크게 보는 동안 패널을 넓고 높게 할지 */
-export const panelViewerSchema = z.boolean();
+/** 넓은 화면을 쓰는 동안 패널을 넓고 높게 할지. 높이를 따로 정할 수 있다(실제 크기는 메인이 작업 영역 안으로 맞춘다). */
+export const panelViewerSchema = z.union([
+  z.boolean(),
+  // narrow: 폭은 그대로 두고 높이만 맞춘다 (자산 확인서)
+  z.object({ height: z.number().int().min(320).max(900), narrow: z.literal(true).optional() }),
+]);
+export type PanelViewerInput = z.infer<typeof panelViewerSchema>;
 
 /** 월 캡처 서명: 어느 달인지와 획들. (서버에는 month가 쿼리로, 획이 본문으로 간다.) */
 export const welfareSignInputSchema = welfareSignSchema.extend({ month: welfareMonthSchema });

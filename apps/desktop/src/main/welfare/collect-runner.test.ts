@@ -1,11 +1,11 @@
-import type { CollectorFailure, UserDto, WelfareAccountDto, WelfareCollectPlanDto } from '@deeri/shared';
+import type { CollectorCollectMonthsRequest, CollectorCollectMonthsResult, CollectorFailure, CollectorMonthHandler, UserDto, WelfareAccountDto, WelfareCollectPlanDto } from '@deeri/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { fail, ok, type Result } from '../../common/result';
 import { createCollectRunner, type CollectApi } from './collect-runner';
 import { COLLECT_INTERVAL_MS } from './collect-steps';
 import type { StoredCredentials } from './credential-vault';
 
-const TEAM = { id: 't1', department: '보안연구소', name: '디자인팀', code: 'ABC234', role: 'member', welfareManager: false, assetManager: false, parkingManager: false } as const;
+const TEAM = { id: 't1', department: '보안연구소', name: '디자인팀', code: 'ABC234', role: 'member', welfareManager: false, assetManager: false, parkingManager: false, weeklyReportManager: false } as const;
 const USER: UserDto = {
   id: 'u1',
   loginId: 'deekee',
@@ -25,6 +25,7 @@ const PLAN: WelfareCollectPlanDto = {
   blocked: false,
   today: '2026-12-09',
   collectMonths: ['2026-12'],
+  backfillMonths: [],
   captureMonths: ['2026-11'],
   knownApprovalNos: { '2026-12': ['9999'] },
 };
@@ -56,6 +57,11 @@ function setup(overrides: { plan?: Result<WelfareCollectPlanDto>; stored?: Store
     collect: vi.fn(async (request: { month: string }) => {
       calls.push(`collect:${request.month}`);
       return { ok: true as const, items: [ITEM] } as { ok: true; items: (typeof ITEM)[] } | CollectorFailure;
+    }),
+    collectMonths: vi.fn(async (request: CollectorCollectMonthsRequest, onMonth: CollectorMonthHandler): Promise<CollectorCollectMonthsResult> => {
+      calls.push('login');
+      for (const { month } of request.months) if (!(await onMonth(month, [ITEM]))) break;
+      return { ok: true };
     }),
     capture: vi.fn(async (request: { month: string }) => {
       calls.push(`capture:${request.month}`);
@@ -315,5 +321,85 @@ describe('createCollectRunner', () => {
     state.now += 1;
     await runner.runIfDue();
     expect(api.plan).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('filling old months', () => {
+  const OLD = ['2026-11', '2026-10', '2026-09'];
+  // 서버는 예전 앱을 위해 collectMonths에도 옛 달을 두 개 붙여 보낸다.
+  const plan = ok({ ...PLAN, collectMonths: ['2026-12', '2026-11', '2026-10'], captureMonths: [], backfillMonths: OLD });
+
+  it('does this month first, then every old month with one login, and refreshes the screens once at the end', async () => {
+    const { runner, calls, collector, onChanged } = setup({ plan });
+
+    await runner.run();
+
+    expect(calls).toEqual(['collect:2026-12', 'upload:2026-12', 'login', 'upload:2026-11', 'upload:2026-10', 'upload:2026-09']);
+    expect(collector.collect).toHaveBeenCalledTimes(1);
+    expect(collector.collectMonths).toHaveBeenCalledTimes(1);
+    expect(onChanged).toHaveBeenCalledTimes(2);
+  });
+
+  it('is not started when this month failed', async () => {
+    const { runner, collector } = setup({ plan });
+    collector.collect.mockResolvedValueOnce(failure('SITE_ERROR'));
+
+    await runner.run();
+
+    expect(collector.collectMonths).not.toHaveBeenCalled();
+  });
+
+  it('stops between months when cancelled, keeping what was uploaded', async () => {
+    const { runner, api, calls } = setup({ plan });
+    api.upload.mockImplementation(async ({ month }) => {
+      calls.push(`upload:${month}`);
+      if (month === '2026-11') runner.cancel();
+      return ok({ newCount: 0, deferred: false });
+    });
+
+    await runner.run();
+
+    expect(calls).toEqual(['collect:2026-12', 'upload:2026-12', 'login', 'upload:2026-11']);
+    expect(api.reportFailure).not.toHaveBeenCalled();
+  });
+
+  it('stops when an upload does not reach the server', async () => {
+    const { runner, api } = setup({ plan });
+    api.upload.mockResolvedValueOnce(ok({ newCount: 0, deferred: false })).mockResolvedValueOnce(fail('NETWORK', 'offline') as never);
+
+    await runner.run();
+
+    expect(api.upload).toHaveBeenCalledTimes(2);
+  });
+
+  it('reports a month the server refuses and carries on with the rest', async () => {
+    const { runner, api } = setup({ plan });
+    api.upload.mockResolvedValueOnce(ok({ newCount: 0, deferred: false })).mockResolvedValueOnce(fail('WELFARE_UPLOAD_REJECTED', 'twice') as never);
+
+    await runner.run();
+
+    expect(api.reportFailure).toHaveBeenCalledTimes(1);
+    expect(api.reportFailure).toHaveBeenCalledWith({ reason: 'SITE_ERROR', detail: 'upload refused: WELFARE_UPLOAD_REJECTED', month: '2026-11' });
+    expect(api.upload.mock.calls.map(([body]) => body.month)).toEqual(['2026-12', '2026-11', '2026-10', '2026-09']);
+  });
+
+  it('tells the server which month failed', async () => {
+    const { runner, collector, api } = setup({ plan });
+    collector.collectMonths.mockResolvedValueOnce({ ...failure('SITE_ERROR'), month: '2026-10' });
+
+    await runner.run();
+
+    expect(api.reportFailure).toHaveBeenCalledWith({ reason: 'SITE_ERROR', detail: 'x'.repeat(300), month: '2026-10' });
+  });
+
+  it('keeps quiet about a site error before the first month, but never about a failed login', async () => {
+    const { runner, collector, api } = setup({ plan });
+    collector.collectMonths.mockResolvedValueOnce({ ...failure('SITE_ERROR'), month: null });
+    await runner.run();
+    expect(api.reportFailure).not.toHaveBeenCalled();
+
+    collector.collectMonths.mockResolvedValueOnce({ ...failure('LOGIN_FAILED'), month: null });
+    await runner.run();
+    expect(api.reportFailure).toHaveBeenCalledWith({ reason: 'LOGIN_FAILED', detail: 'x'.repeat(300) });
   });
 });

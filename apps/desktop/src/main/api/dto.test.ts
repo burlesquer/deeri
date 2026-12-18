@@ -10,7 +10,7 @@ const USER = {
   name: '홍길동',
   slackId: 'U012AB3CD',
   character: CHARACTER,
-  team: { id: 't1', department: '보안연구소', name: '플랫폼팀', code: 'ABC234', role: 'admin', welfareManager: false, assetManager: false, parkingManager: false },
+  team: { id: 't1', department: '보안연구소', name: '플랫폼팀', code: 'ABC234', role: 'admin', welfareManager: false, assetManager: false, parkingManager: false, weeklyReportManager: false },
   pendingJoin: null,
   operator: false,
 };
@@ -21,7 +21,7 @@ const MEMBER = {
   slackId: 'U012AB3CD',
   role: 'admin',
   welfareManager: false,
-  assetManager: false, parkingManager: false,
+  assetManager: false, parkingManager: false, weeklyReportManager: false,
   character: CHARACTER,
   joinedAt: AT,
 };
@@ -52,6 +52,14 @@ describe('userDtoSchema', () => {
     expect(userDtoSchema.safeParse({ ...USER, operator: 'yes' }).success).toBe(false);
   });
 
+  it('reads the weekly report manager flag, and treats a server that does not send it yet as not holding the role', () => {
+    const teamWith = (team: object) => userDtoSchema.safeParse({ ...USER, team }).data?.team?.weeklyReportManager;
+
+    expect(teamWith({ ...USER.team, weeklyReportManager: true })).toBe(true);
+    expect(teamWith(without(USER.team, 'weeklyReportManager'))).toBe(false);
+    expect(userDtoSchema.safeParse({ ...USER, team: { ...USER.team, weeklyReportManager: 'yes' } }).success).toBe(false);
+  });
+
   it('carries the department of the team a join request is waiting on', () => {
     const pendingJoin = { teamId: 't9', teamDepartment: '보안연구소', teamName: '플랫폼팀', requestedAt: AT };
 
@@ -66,6 +74,12 @@ describe('teamDtoSchema', () => {
   it('parses the department and each member’s real name', () => {
     expect(teamDtoSchema.parse(TEAM)).toEqual(TEAM);
     expect(teamDtoSchema.safeParse({ ...TEAM, members: [{ ...MEMBER, name: null }] }).success).toBe(true);
+  });
+
+  it('reads a member from a server that does not send the weekly report manager yet', () => {
+    const legacy = { ...TEAM, members: [without(MEMBER, 'weeklyReportManager')] };
+
+    expect(teamDtoSchema.parse(legacy)).toEqual(TEAM);
   });
 
   it('rejects a team without a department or a member without the name field', () => {

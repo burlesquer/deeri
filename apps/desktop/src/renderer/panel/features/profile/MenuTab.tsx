@@ -1,3 +1,4 @@
+import { WHY } from '../../why';
 import type { UserDto } from '@deeri/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -28,7 +29,7 @@ const moveKey = (id: string, by: MoveBy): string => `${id}:${by}`;
 
 /**
  * 내 정보 › 메뉴: 처음 메뉴에서 보일 칩을 고르고 순서를 바꾼다. 저장 버튼 없이 바꾸는 즉시 이 PC에 저장되고 펫 메뉴가 따라온다.
- * 숨긴 칩도 확인할 것이 생기면 그동안만 다시 보인다(규칙은 pet/menu-items.ts).
+ * 숨긴 칩은 확인할 것이 생겨도 보이지 않는다.
  */
 export function MenuTab({ user }: { user: UserDto }) {
   const items = useMemo(() => customMenuItems(user), [user]);
@@ -127,7 +128,7 @@ export function MenuTab({ user }: { user: UserDto }) {
       <p className="menu-note">
         보일 메뉴를 고르고 순서를 바꿉니다. 바꾸면 바로 적용됩니다.
         <br />
-        숨긴 메뉴도 확인할 것이 생기면 그동안만 다시 보입니다.
+        숨긴 메뉴는 확인할 것이 생겨도 보이지 않습니다.
       </p>
       <ul className="menu-rows" aria-label="처음 메뉴" ref={list}>
         {ordered.map((entry, index) => {
@@ -191,7 +192,7 @@ export function MenuTab({ user }: { user: UserDto }) {
         <span className="menu-note">
           보임 {ordered.length - hiddenCount}개 · 숨김 {hiddenCount}개
         </span>
-        <Button disabled={!ready || isDefaultMenu(items, shown)} onClick={() => save(() => DEFAULT_MENU_PREFS)}>
+        <Button disabled={!ready || isDefaultMenu(items, shown)} why={ready ? WHY.menuDefault : WHY.loading} onClick={() => save(() => DEFAULT_MENU_PREFS)}>
           처음대로
         </Button>
       </div>

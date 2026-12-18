@@ -1,0 +1,186 @@
+/* 취합 화면(주간보고서·자산·복후비가 함께 쓴다). 카드는 복리후생비의 것을, 줄은 팀 관리의 팀원 줄을 쓴다. */
+
+/* 이름이 글자 중간에서 끊기지 않게 한다. */
+.collect-notes {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+/* 알림 상자: 진행 중인 취합, 서명을 기다리는 지난주 */
+.collect-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: var(--border);
+}
+
+.collect-notice > .alert-mark {
+  margin-top: 3px;
+}
+
+/* 카드의 「회수」: 나머지 버튼과 떨어뜨려 왼쪽 끝에 둔다. */
+.collect-recall {
+  margin-right: auto;
+}
+
+/* 취합의 상태: 진행 중은 검게 채우고, 회수됨은 점선으로 두른다. */
+.collect-badge {
+  flex: none;
+  padding: 0 6px;
+  border: 2px solid currentColor;
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+  line-height: 1.5;
+}
+
+.collect-badge[data-state='active'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+.collect-badge[data-state='recalled'] {
+  border-style: dashed;
+}
+
+/* 뒤집힌 줄 위에서는 채운 표시도 뒤집는다. */
+.member-open:hover .collect-badge[data-state='active'],
+.member-open:focus-visible .collect-badge[data-state='active'] {
+  background: var(--paper);
+  border-color: var(--paper);
+  color: var(--ink);
+}
+
+/* 화면 맨 위 한 줄: 보고 있는 주·취합·달과, 앞뒤로 넘기는 화살표 */
+.period-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 24px;
+}
+
+.period-nav-title {
+  font-size: var(--text-body);
+  font-weight: normal;
+  white-space: nowrap;
+}
+
+/* 취합 화면: 화살표는 왼쪽 끝, 「취합 목록」은 오른쪽 끝 */
+.period-nav-collect {
+  /* 버튼의 딱딱한 그림자 자리 */
+  padding: 0 3px 3px 0;
+}
+
+.period-nav-text {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.period-nav-position {
+  min-width: 44px;
+}
+
+/* 서명을 요청할 사람 고르기 */
+.ask-rows {
+  border: var(--border);
+}
+
+/* 쪽이 바뀌어도 창의 높이가 그대로이게 한다. */
+.ask-rows[data-paged] {
+  min-height: calc(var(--page-rows) * 40px + 6px);
+}
+
+.ask-rows > li + li {
+  border-top: 1px solid var(--ink);
+}
+
+.ask-rows .check-row {
+  height: 40px;
+  padding: 0 var(--space-2);
+}
+
+.ask-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ask-state {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* 「모두 선택」: 네모가 아래 줄들의 네모와 나란하다(바깥 테두리 3px + 줄의 안쪽 여백). */
+.ask-all {
+  padding-left: calc(3px + var(--space-2));
+}
+
+/* 고를 수 없는 사람(복후비: 캡처가 없다): 네모 대신 X */
+.ask-blocked {
+  cursor: default;
+}
+
+.ask-cross {
+  flex: none;
+  width: 16px;
+  text-align: center;
+}
+
+.ask-none {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* 상태로 거르기: 한 줄로 붙은 칸 */
+.ask-filters {
+  display: flex;
+  margin-bottom: var(--space-2);
+  border: var(--border);
+}
+
+.ask-filters > button {
+  flex: 1 1 auto;
+  height: 32px;
+  padding: 0 var(--space-1);
+  background: var(--paper);
+  border: 0;
+  color: var(--ink);
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ask-filters > button + button {
+  border-left: 1px solid var(--ink);
+}
+
+.ask-filters > button:hover,
+.ask-filters > button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.ask-filters > button:focus-visible {
+  outline: 2px dashed currentColor;
+  outline-offset: -5px;
+}
+
+/* 팀원 목록 아래 오른쪽: 엑셀·정리 버튼 */
+.sign-rows-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  /* 버튼의 딱딱한 그림자 자리 */
+  padding: 0 3px 3px 0;
+}

@@ -29,6 +29,7 @@ import {
 import { registerAsanaIpc } from './ipc/asana';
 import { registerMailplugIpc } from './ipc/mailplug';
 import { registerAssetsIpc } from './ipc/assets';
+import { registerWeeklyReportIpc } from './ipc/weekly-report';
 import { createHolidayService } from './holidays/service';
 import { createHolidayStore } from './holidays/store';
 import { registerHolidaysIpc } from './ipc/holidays';
@@ -187,6 +188,7 @@ function start(): void {
     broadcast: () => broadcast(pet, panel, IPC.welfareChanged),
   });
   const assets = { changed: () => broadcast(pet, panel, IPC.assetsChanged) };
+  const weeklyReport = { changed: () => broadcast(pet, panel, IPC.weeklyReportChanged) };
   const teamSpace = { changed: () => broadcast(pet, panel, IPC.teamSpaceChanged) };
   const support = { os: clientOsOf(process.platform), changed: () => broadcast(pet, panel, IPC.supportChanged) };
   const welfareDriver = resolveWelfareDriver(process.env['DEERI_WELFARE_DRIVER'], app.isPackaged);
@@ -299,12 +301,13 @@ function start(): void {
     markSeen: (gid) => session.guard(() => endpoints.asanaMeetingSeen(gid)),
     onChanged: () => broadcast(pet, panel, IPC.asanaChanged),
   });
-  const ctx = { endpoints, session, vault, pet, panel, welfare, assets, teamSpace, support, welfareLocal: local, asana, asanaNews, mailplug, parking, menuPrefs, holidays };
+  const ctx = { endpoints, session, vault, pet, panel, welfare, assets, weeklyReport, teamSpace, support, welfareLocal: local, asana, asanaNews, mailplug, parking, menuPrefs, holidays };
   registerAuthIpc(router, ctx);
   registerTeamIpc(router, ctx);
   registerMeIpc(router, ctx);
   registerWelfareIpc(router, ctx);
   registerAssetsIpc(router, ctx);
+  registerWeeklyReportIpc(router, ctx);
   registerTeamSpaceIpc(router, ctx);
   registerSupportIpc(router, ctx);
   registerAsanaIpc(router, ctx);

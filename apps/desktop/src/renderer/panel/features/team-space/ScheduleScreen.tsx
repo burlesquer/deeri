@@ -1,41 +1,18 @@
 import type { ScheduleEntryDto, ScheduleMonthDto } from '@deeri/shared';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { yearOfMonth } from '../../../../common/rest-days';
+import { MonthCalendar } from '../../../shared/calendar/MonthCalendar';
 import { useHolidays } from '../../../shared/hooks/useHolidays';
-import { AlertMark } from '../../../shared/ui/AlertMark';
 import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog';
-import { WEEKDAY_LABELS } from '../welfare/calendar';
 import { kstToday, monthOf, shiftMonth } from '../welfare/dates';
 import { LoadGuard, MonthNav } from '../welfare/parts';
 import { DayEntries } from './DayEntries';
-import { cellLabel, entriesOn, initialDay, monthSummary, scheduleCells, type ScheduleCell } from './schedule-calendar';
+import { entriesOn, initialDay, monthSummary, scheduleMark } from './schedule-calendar';
 import { ScheduleForm } from './ScheduleForm';
 import { useTeamSpaceLoad, useTeamSpaceRequest } from './team-space-context';
 
 type ScheduleView = { kind: 'calendar' } | { kind: 'add' } | { kind: 'edit'; entry: ScheduleEntryDto };
 const CALENDAR: ScheduleView = { kind: 'calendar' };
-
-function DayCell({ cell, selected, onSelect }: { cell: ScheduleCell; selected: boolean; onSelect: (date: string) => void }) {
-  return (
-    <button
-      type="button"
-      className="cal-day"
-      data-today={cell.isToday || undefined}
-      data-rest={cell.rest.rest || undefined}
-      aria-pressed={selected}
-      aria-label={cellLabel(cell)}
-      onClick={() => onSelect(cell.date)}
-    >
-      <span className="cal-day-number">{cell.day}</span>
-      {cell.count > 0 && (
-        <span className="cal-day-total space-day-total" aria-hidden="true">
-          {cell.hasNew && <AlertMark label="새 일정" />}
-          {cell.count}건
-        </span>
-      )}
-    </button>
-  );
-}
 
 /**
  * 새 일정의 기준 시각: 화면을 연 뒤 처음 받은 달의 seenAt. 화면이 보이는 동안은 바꾸지 않는다.
@@ -86,10 +63,6 @@ export function ScheduleScreen() {
   const entries = data?.month === month ? data.entries : [];
   // 공휴일을 받지 못했어도 달력은 그대로 뜨고 주말만 표시된다.
   const holidays = useHolidays([yearOfMonth(month)]);
-  const weeks = useMemo(
-    () => scheduleCells(month, entries, today, baseline, holidays),
-    [month, entries, today, baseline, holidays],
-  );
   const dayEntries = entriesOn(entries, selected);
 
   const moveMonth = (delta: -1 | 1): void => {
@@ -125,22 +98,14 @@ export function ScheduleScreen() {
         {data && monthSummary(entries, baseline)}
       </MonthNav>
       <LoadGuard empty={data === null} loading={loading} error={error} onRetry={reload}>
-        <div className="cal" role="group" aria-label="달력">
-          {WEEKDAY_LABELS.map((weekday) => (
-            <span className="cal-weekday" key={weekday} aria-hidden="true">
-              {weekday}
-            </span>
-          ))}
-          {weeks.flatMap((week, weekIndex) =>
-            week.map((cell, dayIndex) =>
-              cell ? (
-                <DayCell key={cell.date} cell={cell} selected={cell.date === selected} onSelect={setSelected} />
-              ) : (
-                <span className="cal-blank" key={`blank-${weekIndex}-${dayIndex}`} />
-              ),
-            ),
-          )}
-        </div>
+        <MonthCalendar
+          month={month}
+          today={today}
+          holidays={holidays}
+          selected={selected}
+          onSelect={setSelected}
+          markOf={(date) => scheduleMark(entries, date, baseline)}
+        />
         <DayEntries
           date={selected}
           holiday={holidays.get(selected) ?? null}

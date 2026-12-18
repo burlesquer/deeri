@@ -65,7 +65,6 @@ export function pendingCheck(request: Unsure): CheckKind | null {
 
 /** 낸 사람에게는 「처리 중」으로 보인다. */
 export const APPLYING_STATE_LABEL = '처리 중';
-export const APPLYING_CANCEL_NOTE = '주차 관리자가 처리하고 있어 취소할 수 없습니다.';
 
 export interface CheckCopy {
   /** 주차 관리자의 상태 칩과 느낌표가 읽는 말 */

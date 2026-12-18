@@ -30,6 +30,7 @@ import { useSpeechBubble } from './useSpeechBubble';
 import { useAsanaStatus } from './useAsanaStatus';
 import { useMailplugStatus } from './useMailplugStatus';
 import { useAssetsOverview } from './useAssetsOverview';
+import { useWeeklyReportOverview } from './useWeeklyReportOverview';
 import { useParkingOverview } from './useParkingOverview';
 import { useMenuPrefs } from './useMenuPrefs';
 import { useSupportOverview } from './useSupportOverview';
@@ -54,6 +55,8 @@ export function PetApp() {
   const refreshMailplug = mailplug.refresh;
   const assets = useAssetsOverview(user);
   const refreshAssets = assets.refresh;
+  const weeklyReport = useWeeklyReportOverview(user);
+  const refreshWeeklyReport = weeklyReport.refresh;
   const parking = useParkingOverview(user);
   const refreshParking = parking.refresh;
   const teamSpace = useTeamSpaceOverview(user);
@@ -120,12 +123,13 @@ export function PetApp() {
         asanaNews: asana.newMeetings,
         mailplug: mailplug.status,
         assets: assets.overview,
+        weeklyReport: weeklyReport.overview,
         parking: parking.overview,
         teamSpace: teamSpace.overview,
         support: support.overview,
         prefs,
       }),
-    [user, shownLevel, requestCount, welfare.overview, asana.status, asana.newMeetings, mailplug.status, assets.overview, parking.overview, teamSpace.overview, support.overview, prefs],
+    [user, shownLevel, requestCount, welfare.overview, asana.status, asana.newMeetings, mailplug.status, assets.overview, weeklyReport.overview, parking.overview, teamSpace.overview, support.overview, prefs],
   );
 
   /** 메뉴를 열 때만 묻는다. 뒤에서 주기적으로 묻지 않는다. */
@@ -138,10 +142,11 @@ export function PetApp() {
     refreshAsana();
     refreshMailplug();
     refreshAssets();
+    refreshWeeklyReport();
     refreshParking();
     refreshTeamSpace();
     refreshSupport();
-  }, [refreshWelfare, refreshAsana, refreshMailplug, refreshAssets, refreshParking, refreshTeamSpace, refreshSupport]);
+  }, [refreshWelfare, refreshAsana, refreshMailplug, refreshAssets, refreshWeeklyReport, refreshParking, refreshTeamSpace, refreshSupport]);
 
   // 패널이 닫히면(X, Esc, 로그인 뒤 앱이 닫은 경우 모두) 메뉴를 보던 단계로 다시 펼친다.
   // 펼칠 때는 평소 메뉴를 열 때처럼 배지와 잠금을 새로 받고, 초점은 옮기지 않는다(focusFirst는 false인 채다).
@@ -201,6 +206,7 @@ export function PetApp() {
         if (step.level === 'asana') refreshAsana();
         if (step.level === 'mailplug') refreshMailplug();
         if (step.level === 'assets') refreshAssets();
+        if (step.level === 'weeklyReport') refreshWeeklyReport();
         if (step.level === 'parking') refreshParking();
         if (step.level === 'team') refreshTeamSpace();
         return;
@@ -216,7 +222,7 @@ export function PetApp() {
       remember({ type: 'left' });
       if (step.action.kind === 'hide') window.deeri.pet.hide();
     },
-    [refreshWelfare, refreshAsana, refreshMailplug, refreshAssets, refreshParking, refreshTeamSpace, say, dismiss, remember, shownLevel, menuPinned],
+    [refreshWelfare, refreshAsana, refreshMailplug, refreshAssets, refreshWeeklyReport, refreshParking, refreshTeamSpace, say, dismiss, remember, shownLevel, menuPinned],
   );
 
   const menuSide = useMenuSide(open, items.length);

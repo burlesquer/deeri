@@ -18,9 +18,10 @@ export const ADMIN_ROLE_LABEL = '관리자';
 export const WELFARE_ROLE_LABEL = '복후비 관리자';
 export const ASSET_ROLE_LABEL = '자산 관리자';
 export const PARKING_ROLE_LABEL = '주차 관리자';
+export const REPORT_ROLE_LABEL = '주간보고서 관리자';
 
 /**
- * 팀원 줄에 완장 배지 뒤로 붙이는 역할 이름. 완장과 같은 순서로 잇는다: "관리자, 복후비 관리자, 자산 관리자, 주차 관리자".
+ * 팀원 줄에 완장 배지 뒤로 붙이는 역할 이름. 완장과 같은 순서로 잇는다: "관리자, 복후비 관리자, 자산 관리자, 주차 관리자, 주간보고서 관리자".
  * 맡은 것이 없으면 null
  */
 export function memberRoleLabel(member: {
@@ -28,12 +29,14 @@ export function memberRoleLabel(member: {
   welfareManager: boolean;
   assetManager: boolean;
   parkingManager: boolean;
+  weeklyReportManager: boolean;
 }): string | null {
   const roles = [
     ...(member.role === 'admin' ? [ADMIN_ROLE_LABEL] : []),
     ...(member.welfareManager ? [WELFARE_ROLE_LABEL] : []),
     ...(member.assetManager ? [ASSET_ROLE_LABEL] : []),
     ...(member.parkingManager ? [PARKING_ROLE_LABEL] : []),
+    ...(member.weeklyReportManager ? [REPORT_ROLE_LABEL] : []),
   ];
   return roles.length > 0 ? roles.join(', ') : null;
 }
@@ -56,7 +59,17 @@ export const assetAssignConfirmMessage = (nickname: string, current: string | nu
 export const parkingAssignConfirmMessage = (nickname: string, current: string | null): string =>
   assignConfirmMessage(PARKING_ROLE_LABEL, nickname, current);
 
+/** 주간보고서 관리자 지정 확인 창 문구 */
+export const reportAssignConfirmMessage = (nickname: string, current: string | null): string =>
+  assignConfirmMessage(REPORT_ROLE_LABEL, nickname, current);
+
 /** 팀원 목록의 둘째 줄에 완장 배지와 짝지어 쓰는 짧은 역할 이름 (완장과 같은 순서) */
-export const SHORT_ROLE_LABELS = { admin: '관리자', welfare: '복후비', asset: '자산', parking: '주차' } as const;
+export const SHORT_ROLE_LABELS = {
+  admin: '관리자',
+  welfare: '복후비',
+  asset: '자산',
+  parking: '주차',
+  report: '주간보고',
+} as const;
 /** 맡은 역할이 없는 팀원의 둘째 줄 */
 export const PLAIN_MEMBER_LABEL = '팀원';

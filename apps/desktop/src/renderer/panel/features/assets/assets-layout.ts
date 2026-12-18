@@ -8,16 +8,15 @@ import type { StatusCard } from './status-card';
 
 /**
  * 현황: 목록(제목 26 + 줄) + 추가 버튼 줄(35) + 오류 상자 여유(42).
- * 취합 카드가 있으면 그만큼 줄인다: 서명 카드(작은 글 세 줄과 버튼)는 약 170px,
- * 서명 완료 카드(작은 글 두 줄과 버튼)는 약 150px, 서명 기한 지남 카드(버튼 없음)는 약 80px이다.
+ * 취합이 있으면 맨 위 취합 이름 줄(24)과 카드만큼 줄인다: 서명 카드(작은 글 세 줄과 버튼)는 약 170px,
+ * 서명 완료·자동 서명 카드(작은 글과 버튼)는 약 150px이다.
  */
 export function assetPageRows(card: StatusCard['status'] | null): number {
   if (card === 'pending') return 5;
-  if (card === 'confirmed') return 6;
-  return card === 'deemed' ? 7 : 9;
+  return card === null ? 9 : 6;
 }
 
-/** 취합: 취합 카드(글 두 줄과 버튼 줄, 약 150px) + 결과 안내 한 줄 + 팀원 줄(52px) */
+/** 취합: 취합 이름 줄(24) + 취합 카드(글 세 줄과 버튼 줄, 약 150px) + 결과 안내 한 줄 + 팀원 줄(52px) */
 export const TEAM_MEMBER_ROWS = 6;
 
 /** 관리자 설정 > 항목 관리: 탭 줄 아래에 구분과 용도 두 목록, 안내 한 줄이 한 화면에 들어간다. (슬랙 봇 카드는 토큰 관리 탭) */

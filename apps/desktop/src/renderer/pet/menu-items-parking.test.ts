@@ -32,6 +32,7 @@ const inTeam = (parkingManager: boolean): UserDto => ({
     welfareManager: false,
     assetManager: false,
     parkingManager,
+    weeklyReportManager: false,
   },
 });
 const member = inTeam(false);

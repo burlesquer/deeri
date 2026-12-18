@@ -1,10 +1,13 @@
 import type {
   CollectorCaptureRequest,
   CollectorCaptureResult,
+  CollectorCollectMonthsRequest,
+  CollectorCollectMonthsResult,
   CollectorCollectRequest,
   CollectorCollectResult,
   CollectorCredentials,
   CollectorFailure,
+  CollectorMonthHandler,
   UserDto,
   WelfareAccountDto,
   WelfareCaptureUpload,
@@ -16,7 +19,7 @@ import type {
 } from '@deeri/shared';
 import type { Result } from '../../common/result';
 import { maskCardLoginId } from '../../common/welfare-account';
-import { blocksUntilReverify, isRunDue, planSteps, type CollectStep } from './collect-steps';
+import { blocksUntilReverify, isRunDue, planBackfill, planSteps, type BackfillMonth, type CollectStep } from './collect-steps';
 import type { CredentialVault, StoredCredentials } from './credential-vault';
 
 /** 수집 결과를 서버에 올리는 호출들. 모두 세션 가드를 거친 것이어야 한다. */
@@ -33,6 +36,7 @@ export interface CollectRunnerOptions {
   vault: Pick<CredentialVault, 'load' | 'save' | 'remove'>;
   collector: {
     collect(request: CollectorCollectRequest): Promise<CollectorCollectResult>;
+    collectMonths(request: CollectorCollectMonthsRequest, onMonth: CollectorMonthHandler): Promise<CollectorCollectMonthsResult>;
     capture(request: CollectorCaptureRequest): Promise<CollectorCaptureResult>;
   };
   api: CollectApi;
@@ -54,6 +58,8 @@ export interface CollectRunner {
 }
 
 const FAILURE_DETAIL_MAX = 300;
+/** 같은 내용을 다시 올려도 서버가 또 받지 않을 오류 */
+const REFUSED_UPLOAD_CODES: readonly string[] = ['WELFARE_UPLOAD_REJECTED', 'VALIDATION'];
 const toCredentials = ({ loginId, password, cardSuffix }: StoredCredentials): CollectorCredentials => ({
   loginId,
   password,
@@ -85,11 +91,12 @@ export function createCollectRunner(options: CollectRunnerOptions): CollectRunne
     blocked.add(userId);
   };
 
-  const reportFailure = async (userId: string, failure: CollectorFailure): Promise<void> => {
+  const reportFailure = async (userId: string, failure: CollectorFailure, month?: string): Promise<void> => {
     if (!stillOwner(userId)) return;
     const reported = await api.reportFailure({
       reason: failure.reason,
       detail: failure.detail.slice(0, FAILURE_DETAIL_MAX),
+      ...(month === undefined ? {} : { month }),
     });
     if (blocksUntilReverify(reported.ok ? reported.data : null)) block(userId);
     onChanged();
@@ -146,6 +153,38 @@ export function createCollectRunner(options: CollectRunnerOptions): CollectRunne
     return false;
   };
 
+  /**
+   * 옛 내역 채우기: 한 번 로그인해서 이어서 가져오고, 한 달을 읽을 때마다 올린다.
+   * 중간에 멈춰도 올린 달은 남고, 남은 달은 다음 실행의 계획에 다시 들어온다.
+   */
+  const runBackfill = async (
+    userId: string,
+    months: readonly BackfillMonth[],
+    credentials: CollectorCredentials,
+    today: string,
+  ): Promise<void> => {
+    let uploadedAny = false;
+    const result = await collector.collectMonths({ credentials, months, today }, async (month, items) => {
+      if (!stillOwner(userId)) return false;
+      const uploaded = await api.upload({ month, items });
+      handleRefusal(userId, uploaded);
+      uploadedAny ||= uploaded.ok;
+      if (!uploaded.ok && REFUSED_UPLOAD_CODES.includes(uploaded.error.code)) {
+        // 알려야 서버가 이 달을 뒤로 미루고, 두 번이면 그만둔다. 알리지 않으면 매시간 이 달에서 막힌다.
+        const refused: CollectorFailure = { ok: false, reason: 'SITE_ERROR', detail: `upload refused: ${uploaded.error.code}` };
+        await reportFailure(userId, refused, month);
+        return stillOwner(userId);
+      }
+      return uploaded.ok && stillOwner(userId);
+    });
+    // 보던 화면이 달마다 다시 그려지지 않게 끝나고 한 번만 알린다.
+    if (uploadedAny) onChanged();
+    if (result.ok) return;
+    // 어느 달도 시작하기 전의 사이트 오류는 알릴 것이 없다: 이번 달은 방금 수집됐고 다음 정시에 다시 한다.
+    if (result.reason === 'SITE_ERROR' && result.month === null) return;
+    await reportFailure(userId, result, result.reason === 'SITE_ERROR' ? (result.month ?? undefined) : undefined);
+  };
+
   /** 인증 성공을 서버에 아직 알리지 못했으면 먼저 알린다. 알렸으면(이미 알렸으면) true */
   const ensureReported = async (userId: string, stored: StoredCredentials): Promise<boolean> => {
     if (stored.reported) return true;
@@ -182,6 +221,8 @@ export function createCollectRunner(options: CollectRunnerOptions): CollectRunne
       if (!stillOwner(user.id)) return;
       if (!(await runStep(user.id, step, credentials, plan.data.today))) return;
     }
+    const backfill = planBackfill(plan.data);
+    if (backfill.length > 0 && stillOwner(user.id)) await runBackfill(user.id, backfill, credentials, plan.data.today);
   };
 
   const run = async (): Promise<void> => {

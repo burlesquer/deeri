@@ -17,10 +17,12 @@ import type {
   TeamLeaveRequest,
   VerificationConfirm,
   VerificationRequest,
+  WeeklyReportManagerAssignRequest,
 } from '@deeri/shared';
 import type { TeamSearchInput } from '../../common/payloads';
 import { createAsanaMeetingEndpoints } from './asana-meetings-endpoints';
 import { createAssetEndpoints } from './assets-endpoints';
+import { createWeeklyReportEndpoints } from './weekly-report-endpoints';
 import { createParkingEndpoints } from './parking-endpoints';
 import { createHolidayEndpoints } from './holidays-endpoints';
 import { createOperatorEndpoints } from './operator-endpoints';
@@ -148,9 +150,19 @@ export function createEndpoints(client: ApiClient) {
         schema: teamDtoSchema,
         auth: true,
       }),
+    /** 주간보고서 관리자 지정. 팀 관리자만 할 수 있고, 바뀐 팀을 돌려준다. */
+    assignWeeklyReportManager: (body: WeeklyReportManagerAssignRequest) =>
+      client.request({
+        method: 'POST',
+        path: '/teams/mine/weekly-report-manager',
+        body,
+        schema: teamDtoSchema,
+        auth: true,
+      }),
     ...createWelfareEndpoints(client),
     ...createParkingEndpoints(client),
     ...createAssetEndpoints(client),
+    ...createWeeklyReportEndpoints(client),
     ...createTeamSpaceEndpoints(client),
     ...createOperatorEndpoints(client),
     ...createHolidayEndpoints(client),

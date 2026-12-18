@@ -1,13 +1,15 @@
 import {
   welfareAlarmsSchema,
+  welfareCollectionRequestSchema,
   welfareCreditSchema,
   welfareMonthQuerySchema,
   welfareSlackTokenSchema,
   welfareTransactionsQuerySchema,
   welfareVerifySchema,
 } from '@deeri/shared';
+import { collectionMemberRefSchema } from '../../common/collection-payloads';
 import { ledgerFileName, sanitizeFileName } from '../../common/file-name';
-import { IPC } from '../../common/ipc';
+import { IPC, WELFARE_COLLECTION_CHANNELS } from '../../common/ipc';
 import {
   noPayloadSchema,
   welfarePrevBalanceInputSchema,
@@ -18,15 +20,19 @@ import { fail, ok, type ClientErrorCode, type Result } from '../../common/result
 import { NEEDS_TEAM_NOTICE } from '../../common/welfare-access';
 import type { WelfareAccountView } from '../../common/welfare-account';
 import { VERIFY_IN_PROGRESS_MESSAGE } from '../welfare/verify-service';
+import { COLLECTION_STALE_CODES, registerCollectionIpc } from './collections';
 import { refreshMe, type IpcContext } from './context';
 import type { IpcRouter } from './router';
 import { SAVE_FAILED_MESSAGE, saveXlsx } from './save-xlsx';
 
 /** 화면이 알고 있는 내 소속이나 역할이 서버와 어긋났다는 뜻의 오류. 이때는 /me를 다시 받는다. */
 const STALE_ROLE_CODES: readonly ClientErrorCode[] = ['NOT_IN_TEAM', 'FORBIDDEN'];
-/** 펫 메뉴의 잠금이 서버와 어긋났다는 뜻의 오류. 이때는 요약(overview)을 다시 받게 한다. */
+/** 펫 메뉴의 잠금이나 취합 상태가 서버와 어긋났다는 뜻의 오류. 이때는 요약(overview)을 다시 받게 한다. */
 const MENU_STALE_CODES: readonly ClientErrorCode[] = [
   ...STALE_ROLE_CODES,
+  ...COLLECTION_STALE_CODES,
+  'WELFARE_CAPTURE_SIGN_CLOSED',
+  'WELFARE_LEDGER_NOT_READY',
   'WELFARE_NOT_VERIFIED',
   'WELFARE_REVERIFY_REQUIRED',
   'WELFARE_BALANCE_PENDING',
@@ -46,6 +52,13 @@ export function registerWelfareIpc(router: IpcRouter, ctx: IpcContext): void {
     if (result.ok) return result;
     if (STALE_ROLE_CODES.includes(result.error.code)) await refreshMe(ctx);
     if (MENU_STALE_CODES.includes(result.error.code)) welfare.changed();
+    return result;
+  };
+
+  /** 성공하면 느낌표가 달라질 수 있는 요청: 두 창이 요약을 다시 받게 한다. */
+  const callAndNotify = async <T>(request: () => Promise<Result<T>>): Promise<Result<T>> => {
+    const result = await call(request);
+    if (result.ok) welfare.changed();
     return result;
   };
 
@@ -148,6 +161,22 @@ export function registerWelfareIpc(router: IpcRouter, ctx: IpcContext): void {
 
   router.handle(IPC.welfareLedgerStatus, welfareMonthQuerySchema, ({ month }) =>
     call(() => endpoints.welfareLedgerStatus(month)),
+  );
+  registerCollectionIpc(router, {
+    channels: WELFARE_COLLECTION_CHANNELS,
+    endpoints: endpoints.welfareCollections,
+    requestSchema: welfareCollectionRequestSchema,
+    call,
+    callAndNotify,
+    saving: {
+      panel,
+      title: () => '지난 장부 엑셀 저장',
+      fallbackName: () => '복리후생비_장부.xlsx',
+      logTag: 'welfare-past-ledger-save',
+    },
+  });
+  router.handle(IPC.welfareAdminCollectionMember, collectionMemberRefSchema, (input) =>
+    call(() => endpoints.welfareCollectionMember(input)),
   );
   // 장부 엑셀: 서버에서 받아, 저장 창에서 고른 자리에 메인 프로세스가 쓴다. 렌더러는 파일에 닿지 않는다.
   router.handle(IPC.welfareLedgerDownload, welfareMonthQuerySchema, async ({ month }): Promise<Result<LedgerSaveResult>> => {

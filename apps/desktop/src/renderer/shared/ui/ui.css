@@ -17,30 +17,32 @@
 
 .btn-primary,
 .btn[aria-pressed='true'],
-.btn:hover:not(:disabled) {
+.btn:hover:not(:disabled, [aria-disabled='true']) {
   background: var(--ink);
   color: var(--paper);
   --icon-fill: var(--ink);
 }
 
-.btn-primary:hover:not(:disabled) {
+.btn-primary:hover:not(:disabled, [aria-disabled='true']) {
   background: var(--paper);
   color: var(--ink);
   --icon-fill: var(--paper);
 }
 
-.btn:active:not(:disabled) {
+.btn:active:not(:disabled, [aria-disabled='true']) {
   transform: translate(2px, 2px);
   box-shadow: 2px 2px 0 var(--ink);
 }
 
-.btn:disabled {
+.btn:disabled,
+.btn[aria-disabled='true'] {
   border: var(--border-disabled);
   box-shadow: none;
   cursor: not-allowed;
 }
 
-.btn-primary:disabled {
+.btn-primary:disabled,
+.btn-primary[aria-disabled='true'] {
   background: var(--paper);
   color: var(--ink);
 }
@@ -64,17 +66,18 @@
   text-underline-offset: 4px;
 }
 
-.btn-link:hover:not(:disabled) {
+.btn-link:hover:not(:disabled, [aria-disabled='true']) {
   background: var(--ink);
   color: var(--paper);
 }
 
-.btn-link:active:not(:disabled) {
+.btn-link:active:not(:disabled, [aria-disabled='true']) {
   transform: none;
   box-shadow: none;
 }
 
-.btn-link:disabled {
+.btn-link:disabled,
+.btn-link[aria-disabled='true'] {
   border: 0;
   text-decoration-style: dashed;
 }
@@ -145,6 +148,85 @@
 .field-select:disabled {
   cursor: default;
   opacity: 1;
+}
+
+/*
+ * 펼친 목록도 앱의 모양으로 그린다. select는 그대로 두고(키보드, 화면 낭독기 동작이 그대로다)
+ * 브라우저가 그리던 목록 창만 우리 것으로 바꾼다.
+ */
+.field-select,
+.field-select::picker(select) {
+  appearance: base-select;
+}
+
+/*
+ * 닫힌 칸: 긴 글은 꺾지 않고 화살표 앞에서 자른다(전과 같다).
+ * 화살표는 바탕 그림으로 둔다: 글을 자르는 자리(안쪽 여백) 밖에 있어도 잘리지 않는다. 색은 --ink와 같은 값이다.
+ */
+.field-select {
+  display: flex;
+  align-items: center;
+  padding-right: calc(var(--space-3) * 2 + 9px);
+  white-space: nowrap;
+  overflow: clip;
+  overflow-clip-margin: content-box;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='5' shape-rendering='crispEdges'%3E%3Cpath fill='%23111111' d='M0 0h9v1H0zM1 1h7v1H1zM2 2h5v1H2zM3 3h3v1H3zM4 4h1v1H4z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right var(--space-3) center;
+}
+
+.field-select:open {
+  outline: 3px dashed var(--ink);
+  outline-offset: 2px;
+}
+
+/* 브라우저의 화살표는 뺀다. */
+.field-select::picker-icon {
+  display: none;
+}
+
+.field-select::picker(select) {
+  /* 칸의 초점 테두리와 겹치지 않게 띄운다. */
+  margin: var(--space-2) 0;
+  padding: 0;
+  /* 일곱 줄까지 보이고, 더 길면 전처럼 목록 안에서 넘긴다. */
+  max-height: 202px;
+  /* 이름이 길어도 창 밖으로 나가지 않는다. */
+  max-width: calc(100vw - var(--space-4));
+  background: var(--paper);
+  color: var(--ink);
+  border: var(--border);
+  border-radius: 0;
+  box-shadow: var(--shadow);
+}
+
+.field-select option {
+  min-height: 28px;
+  padding: var(--space-1) var(--space-3);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+  /* 목록의 긴 이름은 꺾어서 다 보여 준다. */
+  white-space: normal;
+  cursor: pointer;
+}
+
+/* 지금 값은 뒤집힌 색, 가리키는 줄은 점선: 둘이 다른 줄일 때도 구분된다. */
+.field-select option:checked {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.field-select option:hover:not(:disabled),
+.field-select option:focus-visible {
+  outline: 2px dashed currentColor;
+  outline-offset: -4px;
+}
+
+/* 고른 줄은 뒤집힌 색으로 알린다. 브라우저의 체크 표시는 뺀다. */
+.field-select option::checkmark {
+  display: none;
 }
 
 .field-input::placeholder {

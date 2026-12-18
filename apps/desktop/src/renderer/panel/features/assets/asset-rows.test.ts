@@ -1,6 +1,6 @@
 import type { AssetDto } from '@deeri/shared';
 import { describe, expect, it } from 'vitest';
-import { assetRow, countText, mineTitle, scopeOf } from './asset-rows';
+import { assetRow, countText, mineTitle, pastTitle, scopeOf } from './asset-rows';
 
 const asset = (patch: Partial<AssetDto> = {}): AssetDto => ({
   id: 'a1',
@@ -64,6 +64,14 @@ describe('mineTitle', () => {
 
   it('counts shared assets apart for the asset manager', () => {
     expect(mineTitle([asset(), SHARED, { ...SHARED, id: 's2' }])).toBe('내 자산 1건 · 공용 2건');
+  });
+});
+
+describe('pastTitle', () => {
+  it('counts what that collection kept, and gives no count when nothing was kept', () => {
+    expect(pastTitle([asset(), SHARED])).toBe('취합한 자산 1건 · 공용 1건');
+    expect(pastTitle([])).toBe('취합한 자산 0건');
+    expect(pastTitle(null)).toBe('취합한 자산');
   });
 });
 

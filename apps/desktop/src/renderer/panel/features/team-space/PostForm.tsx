@@ -9,10 +9,9 @@ import { FormTitle } from '../../../shared/ui/FormTitle';
 import { Switch } from '../../../shared/ui/Switch';
 import { TextField } from '../../../shared/ui/TextField';
 import { useTeamSpaceRequest } from './team-space-context';
-import { postTextareaRows } from './team-space-layout';
+import { postTextareaRows, TEXTAREA_TEXT_WIDTH } from './team-space-layout';
 import { TextArea } from './TextArea';
 import {
-  cleanBodyInput,
   cleanLineInput,
   counterText,
   postFormErrors,
@@ -20,9 +19,13 @@ import {
   type PostFormErrors,
   type PostFormValues,
 } from './text-limits';
+import { countVisibleLines, fitInput } from './visible-lines';
 
 const L = TEAM_SPACE_LIMITS;
 const TITLE_ID = 'space-post-form-title';
+/** 입력칸에 보이는 줄 수. 글 보기는 이보다 넓어서 줄이 더 늘지 않는다. */
+const bodyLines = (body: string): number => countVisibleLines(body, TEXTAREA_TEXT_WIDTH);
+const BODY_LIMITS = { chars: L.postBodyMax, lines: L.postBodyLinesMax, countLines: bodyLines };
 const EMPTY: PostFormValues = { title: '', body: '', notice: false };
 
 export interface PostFormProps {
@@ -33,7 +36,7 @@ export interface PostFormProps {
   onSaved: (post: BoardPostDto) => void;
 }
 
-/** 글쓰기·글 수정. 제목과 내용은 서버와 같은 제한(글자 수, 줄 수)을 입력하는 동안에도 지킨다. */
+/** 글쓰기·글 수정. 제목과 내용의 제한(글자 수, 보이는 줄 수)을 입력하는 동안에도 지킨다. */
 export function PostForm({ current, onClose, onSaved }: PostFormProps) {
   const [initial] = useState<PostFormValues>(() =>
     current ? { title: current.title, body: current.body, notice: current.notice } : EMPTY,
@@ -84,10 +87,10 @@ export function PostForm({ current, onClose, onSaved }: PostFormProps) {
           <TextArea
             label={`내용 (${L.postBodyLinesMax}줄까지)`}
             value={values.body}
-            onChange={(text) => change({ body: cleanBodyInput(text) })}
+            onChange={(text) => change({ body: fitInput(values.body, text, BODY_LIMITS) })}
             rows={postTextareaRows()}
             maxLength={L.postBodyMax}
-            hint={`${counterText(values.body, L.postBodyMax)} · ${values.body.split('\n').length} / ${L.postBodyLinesMax}줄`}
+            hint={`${counterText(values.body, L.postBodyMax)} · ${bodyLines(values.body)} / ${L.postBodyLinesMax}줄`}
             error={errors.body}
             disabled={busy}
           />

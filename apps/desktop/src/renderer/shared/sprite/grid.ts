@@ -1,6 +1,6 @@
 /**
- * 스프라이트 팔레트. 완장의 네 색(팀 관리자의 노랑 Y, 복후비 관리자의 초록 G, 자산 관리자의 파랑 B, 주차 관리자의 보라 P)만 색이고
- * 나머지는 엄격한 1비트다. 값은 tokens.css의 --accent / --welfare / --asset / --parking과 같아야 한다.
+ * 스프라이트 팔레트. 완장의 다섯 색(팀 관리자의 노랑 Y, 복후비 관리자의 초록 G, 자산 관리자의 파랑 B, 주차 관리자의 보라 P, 주간보고서 관리자의 빨강 R)만 색이고
+ * 나머지는 엄격한 1비트다. 값은 tokens.css의 --accent / --welfare / --asset / --parking / --report와 같아야 한다.
  */
 export const INK = '#111111';
 export const PAPER = '#ffffff';
@@ -13,7 +13,18 @@ export const ASSET = '#1a5fe0';
 /** 노랑·초록·파랑과 헷갈리지 않는 보라 */
 export const PARKING = '#9b30e0';
 
-const PALETTE: Readonly<Record<string, string>> = { K: INK, W: PAPER, Y: ACCENT, G: WELFARE, B: ASSET, P: PARKING };
+/** 다른 완장 색과 헷갈리지 않는 빨강 */
+export const REPORT = '#e5342b';
+
+const PALETTE: Readonly<Record<string, string>> = {
+  K: INK,
+  W: PAPER,
+  Y: ACCENT,
+  G: WELFARE,
+  B: ASSET,
+  P: PARKING,
+  R: REPORT,
+};
 const TRANSPARENT = '.';
 
 export const SPRITE_COLUMNS = 16;

@@ -1,5 +1,6 @@
 import { BrowserWindow, screen } from 'electron';
 import { IPC } from '../../common/ipc';
+import type { PanelViewerInput } from '../../common/payloads';
 import type { PanelLocation, PanelRoute } from '../../common/routes';
 import { APP_ICON_PATH, APP_NAME } from '../app-identity';
 import { fitPanelBounds, viewerBounds, type Rect } from './geometry';
@@ -27,8 +28,8 @@ export interface PanelWindow {
   open(route: PanelRoute, notice?: string | null): void;
   hide(): void;
   getLocation(): PanelLocation;
-  /** 캡처를 크게 보는 동안 창을 넓고 높게 한다. 끄면(또는 창을 숨기거나 다른 화면을 열면) 원래 크기로 돌아간다. */
-  setViewer(on: boolean): void;
+  /** 넓은 화면을 쓰는 동안 창을 넓고 높게 한다(높이를 주면 그 높이로). 끄면(또는 창을 숨기거나 다른 화면을 열면) 원래 크기로 돌아간다. */
+  setViewer(on: PanelViewerInput): void;
   /** 화면 내용의 높이(CSS px, 제목 띠 포함)에 창 높이를 맞춘다. */
   fitHeight(contentHeight: number): void;
   /** 앱 종료 시 닫기를 숨김으로 바꾸지 않도록 한다. */
@@ -154,7 +155,14 @@ export function createPanelWindow(onHidden: () => void = () => undefined): Panel
       const bounds = window.getBounds();
       const area = screen.getDisplayMatching(bounds).workArea;
       viewer = { restore: bounds, pendingHeight: null };
-      window.setBounds(viewerBounds(bounds, area, PANEL_VIEWER_SIZE));
+      if (on !== true && on.narrow) {
+        // 제자리에서 높이만 맞춘다. 아래로 넘치면 위로 올린다.
+        const fixed = { min: on.height, max: on.height };
+        window.setBounds({ ...fitPanelBounds(on.height, bounds, area, fixed), width: PANEL_WINDOW_SIZE.width });
+        return;
+      }
+      const wanted = on === true ? PANEL_VIEWER_SIZE : { ...PANEL_VIEWER_SIZE, height: on.height };
+      window.setBounds(viewerBounds(area, wanted));
     },
     fitHeight(contentHeight) {
       if (!window || window.isDestroyed()) return;

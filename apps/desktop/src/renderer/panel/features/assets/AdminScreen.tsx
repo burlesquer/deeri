@@ -1,3 +1,4 @@
+import { WHY } from '../../why';
 import { ASSET_LIMITS, type AssetOptionsDto } from '@deeri/shared';
 import { useState, type CSSProperties, type FormEvent } from 'react';
 import { paginate } from '../../../shared/paginate';
@@ -7,12 +8,13 @@ import { ErrorNotice } from '../../../shared/ui/ErrorNotice';
 import { ListHead } from '../../../shared/ui/ListHead';
 import { Pager } from '../../../shared/ui/Pager';
 import { tabId, tabPanelId, Tabs, type TabItem } from '../../../shared/ui/Tabs';
+import { AutoCollectionTab, type AutoCollectionCopy } from '../collections/AutoCollectionTab';
 import { LoadGuard } from '../welfare/parts';
 import { ASSET_SLACK_COPY } from '../welfare/slack-copy';
 import { SlackTokenTab, type SlackTokenSource } from '../welfare/SlackTokenTab';
 import { useAssetsLoad, useAssetsRequest } from './assets-context';
 import { OPTION_ROWS } from './assets-layout';
-import { addOption, canRemoveOption, OPTION_LAST_MESSAGE, removeOption } from './option-lists';
+import { addOption, canRemoveOption, removeOption } from './option-lists';
 import '../welfare/welfare.css';
 import './assets.css';
 
@@ -77,8 +79,8 @@ function OptionList({ noun, placeholder, items, busy, onSave }: OptionListProps)
               variant="link"
               className="assets-option-remove"
               aria-label={`${noun} ${item} 삭제`}
-              title={removable ? undefined : OPTION_LAST_MESSAGE}
               disabled={busy || !removable}
+              why={busy ? undefined : WHY.optionLast}
               onClick={() => setRemoving(item)}
             >
               삭제
@@ -169,21 +171,38 @@ function TokenTab() {
   return <SlackTokenTab slack={slack} source={SLACK_SOURCE} copy={ASSET_SLACK_COPY} useSlackRequest={useAssetsRequest} />;
 }
 
-type AdminTab = 'options' | 'token';
+const AUTO_COPY: AutoCollectionCopy = { description: '정한 때마다 자산 취합을 요청합니다.' };
+
+/** 취합: 정한 때마다 자동으로 요청한다. */
+function CollectTab() {
+  const auto = useAssetsLoad(() => window.deeri.assets.autoCollection());
+  return (
+    <AutoCollectionTab
+      auto={auto}
+      save={(input) => window.deeri.assets.saveAutoCollection(input)}
+      copy={AUTO_COPY}
+      useAutoRequest={useAssetsRequest}
+    />
+  );
+}
+
+type AdminTab = 'options' | 'collect' | 'token';
 
 const TABS: readonly TabItem<AdminTab>[] = [
   { id: 'options', label: '항목 관리' },
+  { id: 'collect', label: '취합' },
   { id: 'token', label: '토큰 관리' },
 ];
 
-/** 관리자 설정 (자산 관리자): 항목 관리 / 토큰 관리. 복후비의 관리자 설정과 같은 탭 구성이다. */
+/** 관리자 설정 (자산 관리자): 항목 관리 / 취합 / 토큰 관리. 복후비의 관리자 설정과 같은 탭 구성이다. */
 export function AdminScreen() {
   const [tab, setTab] = useState<AdminTab>('options');
   return (
     <div className="stack stack-tight">
-      <Tabs label="관리자 설정" tabs={TABS} value={tab} onChange={setTab} columns={2} />
+      <Tabs label="관리자 설정" tabs={TABS} value={tab} onChange={setTab} columns={3} />
       <div role="tabpanel" id={tabPanelId(tab)} aria-labelledby={tabId(tab)}>
         {tab === 'options' && <OptionsTab />}
+        {tab === 'collect' && <CollectTab />}
         {tab === 'token' && <TokenTab />}
       </div>
     </div>

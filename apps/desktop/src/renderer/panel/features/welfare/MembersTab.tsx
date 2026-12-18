@@ -1,3 +1,4 @@
+import { WHY } from '../../why';
 import type { WelfareAdminMemberDto, WelfareAdminMembersDto } from '@deeri/shared';
 import { useState, type CSSProperties, type FormEvent } from 'react';
 import { NETWORK_ERROR_MESSAGE, type ClientError } from '../../../../common/result';
@@ -48,6 +49,8 @@ function MemberRow({ member, onSaved, onError }: MemberRowProps) {
 
   const save = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
+    // 꺼진 「저장」은 제출 버튼이 아니어서, 입력칸에서 Enter를 누르면 여기로 온다.
+    if (!member.verified || unchanged) return;
     if (amount === null) return onError({ code: 'VALIDATION', message: SIGNED_AMOUNT_INVALID_MESSAGE });
     onError(null);
     const outcome: { error: ClientError } = { error: { code: 'NETWORK', message: NETWORK_ERROR_MESSAGE } };
@@ -87,7 +90,7 @@ function MemberRow({ member, onSaved, onError }: MemberRowProps) {
           title={member.verified ? OVERSPENT_HINT : UNVERIFIED_HINT}
           disabled={!member.verified || saving.busy}
         />
-        <Button type="submit" size="small" busy={saving.busy} busyLabel="저장" disabled={!member.verified || unchanged}>
+        <Button type="submit" size="small" busy={saving.busy} busyLabel="저장" disabled={!member.verified || unchanged} why={member.verified ? WHY.unchanged : undefined}>
           저장
         </Button>
       </form>
@@ -130,7 +133,7 @@ function ZeroBalances({ disabled, onDone }: ZeroBalancesProps) {
 
   return (
     <>
-      <Button size="small" disabled={disabled} onClick={() => setOpen(true)}>
+      <Button size="small" disabled={disabled} why={WHY.noVerifiedMember} onClick={() => setOpen(true)}>
         {ZERO_BALANCES_LABEL}
       </Button>
       <ConfirmDialog

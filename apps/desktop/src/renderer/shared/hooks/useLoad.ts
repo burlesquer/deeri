@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ClientError, Result } from '../../../common/result';
+import { createLoadGate } from './load-gate';
 import { usePanelShown } from './usePanelShown';
 import type { RequestState } from './useRequest';
 
@@ -37,11 +38,18 @@ export function useLoad<T>(
   const latestKey = useRef(key);
   latestKey.current = key;
 
+  const [gate] = useState(createLoadGate);
+
   const load = useCallback(async (): Promise<void> => {
     const asked = latestKey.current;
-    const loaded = await run(() => latestFetcher.current());
-    if (loaded !== null && latestKey.current === asked) setState({ key: asked, data: loaded });
-  }, [run]);
+    const isFresh = gate.ask(asked);
+    const loaded = await run(async (): Promise<Result<T | null>> => {
+      const result = await latestFetcher.current();
+      // 이미 지나간 요청은 실패했어도 지금 화면에 오류를 띄우지 않는다.
+      return isFresh(latestKey.current) ? result : { ok: true, data: null };
+    });
+    if (loaded !== null && isFresh(latestKey.current)) setState({ key: asked, data: loaded });
+  }, [run, gate]);
 
   useEffect(() => {
     void load();
@@ -50,7 +58,13 @@ export function useLoad<T>(
     if (refreshOnShown) void load();
   });
 
-  const setData = useCallback((data: T): void => setState({ key: latestKey.current, data }), []);
+  const setData = useCallback(
+    (data: T): void => {
+      gate.supersede();
+      setState({ key: latestKey.current, data });
+    },
+    [gate],
+  );
 
   return {
     // 다른 key의 자료를 잠깐이라도 지금 것처럼 보여 주지 않는다.

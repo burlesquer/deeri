@@ -46,7 +46,8 @@ export function useDiscardGuard({ dirty, busy = false, onClose, enabled = true }
         key: event.key,
         defaultPrevented: event.defaultPrevented,
         isComposing: event.isComposing,
-        modalOpen: document.querySelector('dialog[open]') !== null,
+        // 펼친 날짜·시간 목록도 폼보다 먼저 접힌다.
+        modalOpen: document.querySelector('dialog[open], .pick-list') !== null,
       };
       if (!shouldFormTakeEscape(context)) return;
       event.preventDefault();

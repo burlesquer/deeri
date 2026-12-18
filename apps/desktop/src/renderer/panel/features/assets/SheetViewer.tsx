@@ -1,8 +1,11 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { usePanelHidden } from '../../../shared/hooks/usePanelVisibility';
 import { CloseButton } from '../../../shared/ui/CloseButton';
 import { useViewerEscape } from './useViewerEscape';
 import './assets.css';
+
+/** 확인서를 보는 동안의 패널 창 높이. 종이의 높이(assets.css의 .asset-sheet)가 여기에 맞춰져 있다. */
+const VIEWER_HEIGHT = 700;
 
 export interface SheetViewerProps {
   /** 화면 낭독기에 읽어 줄 뷰어 이름 */
@@ -24,11 +27,15 @@ export interface SheetViewerProps {
 
 /**
  * 자산 확인서를 보여 주는 덮개. 복후비의 캡처 뷰어와 같은 모양(위에 상태 글과 버튼과 ✕, 아래는 세로 스크롤)이다.
- * 캡처 뷰어와 달리 패널 창을 키우지 않는다: 확인서는 창 너비에 맞춰 그려지고, 서명할 때와 볼 때 너비가 같아야 한다.
+ * 캡처 뷰어와 달리 패널 창을 넓히지 않고 높이만 정해 둔다: 확인서는 창에 맞춰 그려지고, 서명할 때와 볼 때 종이 크기가 같아야 한다.
  */
 export function SheetViewer({ label, state, actions, notice, escapePaused = false, onClose, children, dialog }: SheetViewerProps) {
   // 패널을 숨기면 뷰어도 닫는다. 그리던 서명은 남기지 않는다.
   usePanelHidden(onClose);
+  useEffect(() => {
+    window.deeri.panel.setViewer({ height: VIEWER_HEIGHT, narrow: true });
+    return () => window.deeri.panel.setViewer(false);
+  }, []);
   useViewerEscape(onClose, escapePaused);
 
   return (

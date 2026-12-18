@@ -22,7 +22,7 @@ export const CAPTURE_STATE_LABELS: Readonly<Record<WelfareCollectStatusMemberDto
   none: '없음',
   unsigned: '서명 전',
   signed: '서명 완료',
-  deemed: '서명 기한 지남',
+  deemed: '자동 서명',
 };
 
 const MINUTE_MS = 60_000;
@@ -50,6 +50,20 @@ export function lastCollectedText(lastCollectedAt: string | null, now: Date): st
 export const lastErrorText = (lastError: WelfareCollectStatusMemberDto['lastError']): string | null =>
   lastError ? `${FAILURE_REASON_LABELS[lastError.reason]} (${kstDateTime(lastError.at)})` : null;
 
-/** "11월 캡처: 서명 전" */
-export const captureText = (captureMonth: string, state: WelfareCollectStatusMemberDto['lastMonthCapture']): string =>
-  `${monthNumber(captureMonth)}월 캡처: ${CAPTURE_STATE_LABELS[state]}`;
+/** 그 달 취합의 대상인지. none: 취합을 요청하지 않았다 / others: 요청한 뒤에 들어와 대상이 아니다 */
+export type CaptureRequest = 'target' | 'others' | 'none';
+
+const UNASKED_LABELS: Readonly<Record<Exclude<CaptureRequest, 'target'>, string>> = {
+  none: '있음 (취합 요청 전)',
+  others: '있음 (서명 대상 아님)',
+};
+
+/** "11월 캡처: 서명 전". 요청받지 않은 캡처(서버는 deemed로 준다)를 기한이 지난 것처럼 적지 않는다. */
+export function captureText(
+  captureMonth: string,
+  state: WelfareCollectStatusMemberDto['lastMonthCapture'],
+  request: CaptureRequest,
+): string {
+  const label = state === 'deemed' && request !== 'target' ? UNASKED_LABELS[request] : CAPTURE_STATE_LABELS[state];
+  return `${monthNumber(captureMonth)}월 캡처: ${label}`;
+}

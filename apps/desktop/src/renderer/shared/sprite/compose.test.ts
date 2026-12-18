@@ -18,19 +18,19 @@ import {
   NECKS,
 } from './parts';
 
-const BOTH: ArmbandFlags = { admin: true, welfare: true, asset: false, parking: false };
-const ADMIN_ONLY: ArmbandFlags = { admin: true, welfare: false, asset: false, parking: false };
-const WELFARE_ONLY: ArmbandFlags = { admin: false, welfare: true, asset: false, parking: false };
-const ASSET_ONLY: ArmbandFlags = { admin: false, welfare: false, asset: true, parking: false };
-const ALL_THREE: ArmbandFlags = { admin: true, welfare: true, asset: true, parking: false };
+const BOTH: ArmbandFlags = { admin: true, welfare: true, asset: false, parking: false, report: false };
+const ADMIN_ONLY: ArmbandFlags = { admin: true, welfare: false, asset: false, parking: false, report: false };
+const WELFARE_ONLY: ArmbandFlags = { admin: false, welfare: true, asset: false, parking: false, report: false };
+const ASSET_ONLY: ArmbandFlags = { admin: false, welfare: false, asset: true, parking: false, report: false };
+const ALL_THREE: ArmbandFlags = { admin: true, welfare: true, asset: true, parking: false, report: false };
 const ARMBAND_COMBINATIONS: readonly ArmbandFlags[] = [
   NO_ARMBANDS,
   ADMIN_ONLY,
   WELFARE_ONLY,
   ASSET_ONLY,
   BOTH,
-  { admin: true, welfare: false, asset: true, parking: false },
-  { admin: false, welfare: true, asset: true, parking: false },
+  { admin: true, welfare: false, asset: true, parking: false, report: false },
+  { admin: false, welfare: true, asset: true, parking: false, report: false },
   ALL_THREE,
 ];
 
@@ -332,11 +332,11 @@ describe('armbandsFor', () => {
   });
 
   it('maps the team role and the two manager flags independently', () => {
-    expect(armbandsFor({ role: 'admin', welfareManager: false, assetManager: false, parkingManager: false })).toEqual(ADMIN_ONLY);
-    expect(armbandsFor({ role: 'member', welfareManager: true, assetManager: false, parkingManager: false })).toEqual(WELFARE_ONLY);
-    expect(armbandsFor({ role: 'member', welfareManager: false, assetManager: true, parkingManager: false })).toEqual(ASSET_ONLY);
-    expect(armbandsFor({ role: 'admin', welfareManager: true, assetManager: false, parkingManager: false })).toEqual(BOTH);
-    expect(armbandsFor({ role: 'admin', welfareManager: true, assetManager: true, parkingManager: false })).toEqual(ALL_THREE);
-    expect(armbandsFor({ role: 'member', welfareManager: false, assetManager: false, parkingManager: false })).toEqual(NO_ARMBANDS);
+    expect(armbandsFor({ role: 'admin', welfareManager: false, assetManager: false, parkingManager: false, weeklyReportManager: false })).toEqual(ADMIN_ONLY);
+    expect(armbandsFor({ role: 'member', welfareManager: true, assetManager: false, parkingManager: false, weeklyReportManager: false })).toEqual(WELFARE_ONLY);
+    expect(armbandsFor({ role: 'member', welfareManager: false, assetManager: true, parkingManager: false, weeklyReportManager: false })).toEqual(ASSET_ONLY);
+    expect(armbandsFor({ role: 'admin', welfareManager: true, assetManager: false, parkingManager: false, weeklyReportManager: false })).toEqual(BOTH);
+    expect(armbandsFor({ role: 'admin', welfareManager: true, assetManager: true, parkingManager: false, weeklyReportManager: false })).toEqual(ALL_THREE);
+    expect(armbandsFor({ role: 'member', welfareManager: false, assetManager: false, parkingManager: false, weeklyReportManager: false })).toEqual(NO_ARMBANDS);
   });
 });

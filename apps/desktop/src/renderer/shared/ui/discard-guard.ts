@@ -26,7 +26,7 @@ export interface FormEscapeContext {
   defaultPrevented: boolean;
   /** 한글 조합 중인지: 이때의 Esc는 조합을 취소하는 키다 */
   isComposing: boolean;
-  /** 확인 창이 열려 있는지: 그때의 Esc는 그 창을 닫는다 */
+  /** 폼보다 먼저 닫힐 것(확인 창, 펼친 날짜·시간 목록)이 열려 있는지: 그때의 Esc는 그것을 닫는다 */
   modalOpen: boolean;
 }
 

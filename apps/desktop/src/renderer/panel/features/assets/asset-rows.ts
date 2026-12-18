@@ -42,6 +42,14 @@ export function mineTitle(assets: readonly AssetDto[]): string {
   return shared > 0 ? `${mine} · ${SHARED_LABEL} ${shared}건` : mine;
 }
 
+/** 지난 취합의 목록 제목: "취합한 자산 2건 · 공용 1건". 저장된 목록이 없으면(null) 건수를 적지 않는다. */
+export function pastTitle(assets: readonly AssetDto[] | null): string {
+  if (assets === null) return '취합한 자산';
+  const shared = assets.filter(isShared).length;
+  const mine = `취합한 자산 ${assets.length - shared}건`;
+  return shared > 0 ? `${mine} · ${SHARED_LABEL} ${shared}건` : mine;
+}
+
 /** "자산 6건 (공용 2건)". 공용 수는 전체에 포함된 수다. */
 export const countText = (total: number, shared: number): string =>
   shared > 0 ? `자산 ${total}건 (${SHARED_LABEL} ${shared}건)` : `자산 ${total}건`;

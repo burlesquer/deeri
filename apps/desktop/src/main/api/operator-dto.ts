@@ -139,7 +139,7 @@ export const operatorTeamPageDtoSchema: z.ZodType<OperatorTeamPageDto> = z.objec
   ...page,
 });
 
-export const operatorTeamMemberPageDtoSchema: z.ZodType<OperatorTeamMemberPageDto> = z.object({
+export const operatorTeamMemberPageDtoSchema: z.ZodType<OperatorTeamMemberPageDto, z.ZodTypeDef, unknown> = z.object({
   team: z.object({ department: z.string(), name: z.string() }),
   items: z.array(
     z.object({

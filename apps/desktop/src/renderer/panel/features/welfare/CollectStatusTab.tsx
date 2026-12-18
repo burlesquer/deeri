@@ -26,10 +26,13 @@ const FIRST_PAGE = 1;
 interface StatusRowProps {
   member: WelfareCollectStatusMemberDto;
   captureMonth: string;
+  /** 그 달의 취합을 요청했는지 */
+  requested: boolean;
   now: Date;
 }
 
-function StatusRow({ member, captureMonth, now }: StatusRowProps) {
+function StatusRow({ member, captureMonth, requested, now }: StatusRowProps) {
+  const unasked = requested ? 'others' : 'none';
   const error = lastErrorText(member.lastError);
   return (
     <li className="collect-member">
@@ -57,7 +60,7 @@ function StatusRow({ member, captureMonth, now }: StatusRowProps) {
             오류: {error}
           </p>
         )}
-        <p>{captureText(captureMonth, member.lastMonthCapture)}</p>
+        <p>{captureText(captureMonth, member.lastMonthCapture, member.signStatus === null ? unasked : 'target')}</p>
       </div>
     </li>
   );
@@ -86,7 +89,13 @@ export function CollectStatusTab() {
             style={{ '--page-rows': COLLECT_STATUS_PAGE_SIZE } as CSSProperties}
           >
             {paged.items.map((member) => (
-              <StatusRow key={member.userId} member={member} captureMonth={data.captureMonth} now={now} />
+              <StatusRow
+                key={member.userId}
+                member={member}
+                captureMonth={data.captureMonth}
+                requested={data.collection !== null}
+                now={now}
+              />
             ))}
           </ul>
           <p className="welfare-small">확인 {kstDateTime(data.checkedAt)} · 수집은 각자의 PC에서 Deeri가 켜져 있을 때 합니다.</p>

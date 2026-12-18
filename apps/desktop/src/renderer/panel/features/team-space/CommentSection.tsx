@@ -125,7 +125,7 @@ export function CommentSection({ post, onPost }: CommentSectionProps) {
         <span className="space-counter" aria-hidden="true">
           {counterText(text, TEAM_SPACE_LIMITS.commentMax)}
         </span>
-        <Button type="submit" size="small" variant="primary" busy={busy} busyLabel="등록 중" disabled={full}>
+        <Button type="submit" size="small" variant="primary" busy={busy} busyLabel="등록" disabled={full}>
           등록
         </Button>
       </form>

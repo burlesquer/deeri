@@ -82,7 +82,7 @@ const stay = (route: PanelRoute): PanelLocation => ({ route, notice: null });
  * 요청한 화면을 실제로 열 화면으로 바꾼다.
  * 팀이 없으면 팀 관리로, 잠겼거나(재인증 필요) 인증 전이면 계정으로, 관리자 전용인데 관리자가 아니면 사용내역으로,
  * 전월 잔액이 아직 없는데 사용내역·알림을 열면 계정(관리자는 관리자 설정)으로 보낸다.
- * 다운로드와 관리자 설정은 전월 잔액과 상관없이 열린다.
+ * 취합과 관리자 설정은 전월 잔액과 상관없이 열린다.
  */
 export function resolveWelfareRoute(route: PanelRoute, access: WelfareAccess): PanelLocation {
   if (!isWelfareRoute(route)) return stay(route);

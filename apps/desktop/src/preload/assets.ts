@@ -1,5 +1,6 @@
 import type { AssetsApi } from '../common/assets-api';
-import { IPC, type IpcChannel } from '../common/ipc';
+import { ASSET_COLLECTION_CHANNELS, IPC, type IpcChannel } from '../common/ipc';
+import { createCollectionAdminApi } from './collections';
 
 export interface AssetsBridge {
   invoke: <T>(channel: IpcChannel, payload?: unknown) => Promise<T>;
@@ -17,11 +18,14 @@ export function createAssetsApi({ invoke, send, subscribe }: AssetsBridge): Asse
     updateItem: (input) => invoke(IPC.assetsItemUpdate, input),
     removeItem: (input) => invoke(IPC.assetsItemDelete, input),
     confirm: (input) => invoke(IPC.assetsConfirm, input),
-    signature: () => invoke(IPC.assetsSignature),
+    myCollections: () => invoke(IPC.assetsMyCollections),
+    mySheet: (input) => invoke(IPC.assetsMySheet, input),
+    signature: (input) => invoke(IPC.assetsSignature, input),
     setOptions: (input) => invoke(IPC.assetsOptionsSet, input),
     team: () => invoke(IPC.assetsAdminTeam),
     member: (input) => invoke(IPC.assetsAdminMember, input),
-    sendCollection: () => invoke(IPC.assetsAdminCollectionSend),
+    ...createCollectionAdminApi(invoke, ASSET_COLLECTION_CHANNELS),
+    collectionMember: (input) => invoke(IPC.assetsAdminCollectionMember, input),
     downloadLedger: () => invoke(IPC.assetsAdminLedgerDownload),
     slack: () => invoke(IPC.assetsAdminSlackGet),
     setSlackToken: (input) => invoke(IPC.assetsAdminSlackSet, input),

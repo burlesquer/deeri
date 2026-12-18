@@ -3,7 +3,7 @@ import { z } from 'zod';
 /**
  * 처음 메뉴 개인화: 어떤 칩을 숨기고 어떤 순서로 쌓을지. (순수 계산)
  * 이 PC에 계정별로 저장한다(main/menu-prefs-store.ts). 내 정보와 숨기기는 대상이 아니다: 항상 맨 아래에 남는다.
- * 칩이 늘거나 없어져도 저장해 둔 값이 깨지지 않도록, 모르는 id는 무시하고 새 칩은 맨 끝에 붙인다.
+ * 칩이 늘거나 없어져도 저장해 둔 값이 깨지지 않도록, 모르는 id는 무시하고 새 칩은 기본 순서에서 바로 앞인 칩 아래에 넣는다.
  */
 const MENU_ID_MAX_LENGTH = 40;
 const MENU_ID_LIMIT = 32;
@@ -34,25 +34,27 @@ interface HasId {
   readonly id: string;
 }
 
-/** 기본 순서의 칩들을 저장해 둔 순서로 늘어놓는다. 순서에 없는 칩(새로 생긴 칩)은 기본 순서대로 맨 끝에 온다. */
+/**
+ * 기본 순서의 칩들을 저장해 둔 순서로 늘어놓는다.
+ * 순서에 없는 칩(새로 생긴 칩)은 기본 순서에서 바로 앞인 칩의 아래에 온다: 순서를 저장해 둔 사람도 새 메뉴를 제자리에서 본다.
+ */
 export function orderMenu<T extends HasId>(items: readonly T[], prefs: MenuPrefs): readonly T[] {
   const rank = new Map(prefs.order.map((id, index) => [id, index]));
   const known = items.filter((entry) => rank.has(entry.id));
-  const added = items.filter((entry) => !rank.has(entry.id));
-  return [...[...known].sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0)), ...added];
+  const saved: readonly T[] = [...known].sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0));
+  return items.reduce((placed, entry, index) => {
+    if (rank.has(entry.id)) return placed;
+    // 앞 칩은 저장된 것이거나 방금 넣은 것이라 항상 있다. 기본 순서의 첫 칩이면 맨 위(0)로 간다.
+    const at = placed.findIndex((other) => other.id === items[index - 1]?.id) + 1;
+    return [...placed.slice(0, at), entry, ...placed.slice(at)];
+  }, saved);
 }
 
 export const isMenuHidden = (prefs: MenuPrefs, id: string): boolean => prefs.hidden.includes(id);
 
-/**
- * 메뉴에 실제로 보일 칩들. 숨긴 칩은 빠지지만, 확인할 것이 생긴 칩(calls)은 그동안만 다시 보인다.
- */
-export function arrangeMenu<T extends HasId>(
-  items: readonly T[],
-  prefs: MenuPrefs,
-  calls: (item: T) => boolean,
-): readonly T[] {
-  return orderMenu(items, prefs).filter((entry) => !isMenuHidden(prefs, entry.id) || calls(entry));
+/** 메뉴에 실제로 보일 칩들. 숨긴 칩은 확인할 것(느낌표나 숫자)이 생겨도 보이지 않는다. */
+export function arrangeMenu<T extends HasId>(items: readonly T[], prefs: MenuPrefs): readonly T[] {
+  return orderMenu(items, prefs).filter((entry) => !isMenuHidden(prefs, entry.id));
 }
 
 /** 지금 있는 칩만 남겨 다시 적는다: 순서는 전부 채우고, 숨김에서는 없어진 칩을 뺀다. */

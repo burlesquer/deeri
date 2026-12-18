@@ -66,24 +66,19 @@ describe('fitPanelBounds', () => {
 
 describe('viewerBounds', () => {
   const WANTED = { width: 1040, height: 900 };
-  const BOUNDS: Rect = { x: 700, y: 200, width: 460, height: 500 };
 
-  it('widens around the centre of the panel and keeps it inside the work area', () => {
-    expect(viewerBounds(BOUNDS, PRIMARY, WANTED)).toEqual({ x: 410, y: 140, width: 1040, height: 900 });
-  });
-
-  it('pulls the window back from the edge of the display', () => {
-    expect(viewerBounds({ ...BOUNDS, x: 1440, y: 0 }, PRIMARY, WANTED)).toMatchObject({ x: 880, y: 0 });
-    expect(viewerBounds({ ...BOUNDS, x: 0 }, PRIMARY, WANTED).x).toBe(0);
+  it('sits in the middle of the work area', () => {
+    expect(viewerBounds(PRIMARY, WANTED)).toEqual({ x: 440, y: 70, width: 1040, height: 900 });
+    expect(viewerBounds(PRIMARY, { width: 1040, height: 600 })).toEqual({ x: 440, y: 220, width: 1040, height: 600 });
   });
 
   it('shrinks to a small work area instead of overflowing it', () => {
     const laptop: Rect = { x: 0, y: 0, width: 1024, height: 720 };
 
-    expect(viewerBounds({ ...BOUNDS, x: 300, y: 100 }, laptop, WANTED)).toEqual({ x: 0, y: 0, width: 1024, height: 720 });
+    expect(viewerBounds(laptop, WANTED)).toEqual({ x: 0, y: 0, width: 1024, height: 720 });
   });
 
   it('stays on the display the panel is on', () => {
-    expect(viewerBounds({ ...BOUNDS, x: 2400, y: 40 }, SECOND, WANTED)).toEqual({ x: 2110, y: 40, width: 1040, height: 900 });
+    expect(viewerBounds(SECOND, WANTED)).toEqual({ x: 2040, y: 42, width: 1040, height: 900 });
   });
 });

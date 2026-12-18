@@ -1,11 +1,11 @@
 /*
- * 팀 게시판·팀 일정. 틀은 팀원 화면(team.css)과 복후비 목록·달력(welfare.css)의 것을 그대로 쓰고, 여기에는 그 둘에 없는 것만 둔다.
+ * 팀 게시판·팀 일정. 틀은 팀원 화면(team.css)과 복후비 목록(welfare.css)의 것을 그대로 쓰고, 여기에는 그 둘에 없는 것만 둔다.
  * 높이 예산은 team-space-layout.ts와 맞춰져 있다: 치수를 바꾸면 그쪽도 바꾼다.
  * (team.css와 welfare.css는 TeamSpaceGate가 함께 불러온다.)
  */
 
-.space-screen {
-  /* 글 내용과 입력칸의 한 줄 높이 (team-space-layout.ts의 TEXT_LINE_HEIGHT) */
+:root {
+  /* 글 내용과 입력칸의 한 줄 높이 (team-space-layout.ts의 TEXT_LINE_HEIGHT). 팀 화면 밖의 공지 보기도 같은 상자를 쓰므로 :root에 둔다. */
   --space-text-line: 21px;
 }
 
@@ -147,10 +147,19 @@
   height: var(--control-height-small);
 }
 
+/* 가장 긴 글자 수(22 / 22)의 폭으로 고정한다: 글자를 적어도 입력칸의 폭이 바뀌지 않는다. */
 .space-counter {
   flex: none;
+  width: 48px;
+  text-align: right;
+  white-space: nowrap;
   font-family: var(--font-small);
   font-size: var(--text-small);
+}
+
+/* 등록하는 동안에도 버튼 폭을 지킨다: 점 대신 점선 테두리(비활성)로만 알린다. */
+.space-comment-form .btn-dots {
+  display: none;
 }
 
 /* ---------- 글쓰기 ---------- */
@@ -166,12 +175,6 @@
 }
 
 /* ---------- 일정 ---------- */
-.space-day-total {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
 /* 고른 날의 일정 한 줄: 내용은 줄이고 때는 그대로 둔다. */
 .space-entry-meta > .space-entry-title {
   flex: 0 1 auto;
@@ -184,16 +187,6 @@
 .member-meta > span.space-entry-when:last-child {
   flex: none;
   overflow: visible;
-}
-
-/* 일정 폼: 날짜 둘, 시간 둘을 한 줄에 나란히. 한쪽에만 오류가 나도 위를 맞춘다. */
-.space-field-pair {
-  align-items: flex-start;
-}
-
-.space-field-pair > .field {
-  flex: 1;
-  min-width: 0;
 }
 
 /* 목록 제목 줄 오른쪽의 작은 버튼(글쓰기, 내 일정 추가): 딱딱한 그림자 자리를 둔다. */

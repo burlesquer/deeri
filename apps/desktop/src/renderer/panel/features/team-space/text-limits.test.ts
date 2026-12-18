@@ -1,7 +1,6 @@
 import { TEAM_SPACE_LIMITS } from '@deeri/shared';
 import { describe, expect, it } from 'vitest';
 import {
-  cleanBodyInput,
   cleanLineInput,
   commentError,
   counterText,
@@ -25,27 +24,6 @@ describe('cleanLineInput', () => {
 
   it('cuts at the limit when one is given', () => {
     expect(cleanLineInput('가나다라', 3)).toBe('가나다');
-  });
-});
-
-describe('cleanBodyInput', () => {
-  it('normalises line breaks and tabs', () => {
-    expect(cleanBodyInput('가\r\n나\t다')).toBe('가\n나 다');
-  });
-
-  it('drops lines beyond the line limit', () => {
-    const lines = Array.from({ length: L.postBodyLinesMax + 2 }, (_, index) => `줄${index}`);
-
-    expect(cleanBodyInput(lines.join('\n')).split('\n')).toHaveLength(L.postBodyLinesMax);
-  });
-
-  it('cuts at the character limit, counting line breaks as characters', () => {
-    expect(cleanBodyInput('가'.repeat(L.postBodyMax + 5))).toHaveLength(L.postBodyMax);
-    expect(cleanBodyInput(`가\n${'나'.repeat(L.postBodyMax)}`)).toHaveLength(L.postBodyMax);
-  });
-
-  it('leaves text within the limits untouched', () => {
-    expect(cleanBodyInput('1. 고기집\n2. 횟집\n')).toBe('1. 고기집\n2. 횟집\n');
   });
 });
 

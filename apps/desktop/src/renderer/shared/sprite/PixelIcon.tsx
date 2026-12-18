@@ -6,6 +6,7 @@ import {
   ARMBAND_BADGE_ASSET,
   ARMBAND_BADGE_COLUMNS,
   ARMBAND_BADGE_PARKING,
+  ARMBAND_BADGE_REPORT,
   ARMBAND_BADGE_ROWS,
   ARMBAND_BADGE_WELFARE,
 } from './parts';
@@ -38,10 +39,12 @@ const BADGE_PATHS: Readonly<Record<ArmbandKind, ReturnType<typeof gridToPaths>>>
   welfare: gridToPaths(ARMBAND_BADGE_WELFARE),
   asset: gridToPaths(ARMBAND_BADGE_ASSET),
   parking: gridToPaths(ARMBAND_BADGE_PARKING),
+  report: gridToPaths(ARMBAND_BADGE_REPORT),
 };
 
 export interface ArmbandBadgeProps {
-  /** admin은 팀 관리자의 노란 완장, welfare는 복후비 관리자의 초록 완장, asset은 자산 관리자의 파란 완장 */
+  /** admin은 팀 관리자의 노란 완장, welfare는 복후비 관리자의 초록 완장, asset은 자산 관리자의 파란 완장,
+   * parking은 주차 관리자의 보라 완장, report는 주간보고서 관리자의 빨간 완장 */
   kind?: ArmbandKind;
   scale?: number;
 }

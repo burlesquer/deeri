@@ -12,10 +12,17 @@ export const AUTOSTART_FIRST_RUN_DELAY_MS = 75_000;
 /** 서버가 이상한 계획을 내려도 한 번에 우리카드에 로그인하는 횟수가 이 이상 늘지 않게 한다. */
 export const MAX_COLLECT_MONTHS_PER_RUN = 3;
 export const MAX_CAPTURE_MONTHS_PER_RUN = 3;
+/** 옛 달은 한 번 로그인해서 이어서 한다. 조회할 수 있는 가장 긴 기간(작년 1월 ~ 이번 달)이 24달이다. */
+export const MAX_BACKFILL_MONTHS_PER_RUN = 24;
 
 export type CollectStep =
   | { kind: 'collect'; month: string; knownApprovalNos: readonly string[] }
   | { kind: 'capture'; month: string };
+
+export interface BackfillMonth {
+  month: string;
+  knownApprovalNos: readonly string[];
+}
 
 const unique = (months: readonly string[]): string[] => [...new Set(months)];
 
@@ -25,7 +32,9 @@ const unique = (months: readonly string[]): string[] => [...new Set(months)];
  */
 export function planSteps(plan: WelfareCollectPlanDto, skippedCaptures: ReadonlySet<string> = new Set()): CollectStep[] {
   if (plan.blocked) return [];
+  // 예전 앱을 위해 collectMonths에도 붙어 온 옛 달은 planBackfill이 맡는다.
   const collects = unique(plan.collectMonths)
+    .filter((month) => !plan.backfillMonths.includes(month))
     .slice(0, MAX_COLLECT_MONTHS_PER_RUN)
     .map((month): CollectStep => ({ kind: 'collect', month, knownApprovalNos: plan.knownApprovalNos[month] ?? [] }));
   const captures = unique(plan.captureMonths)
@@ -33,6 +42,14 @@ export function planSteps(plan: WelfareCollectPlanDto, skippedCaptures: Readonly
     .slice(0, MAX_CAPTURE_MONTHS_PER_RUN)
     .map((month): CollectStep => ({ kind: 'capture', month }));
   return [...collects, ...captures];
+}
+
+/** 이번 달 수집과 캡처가 모두 끝난 뒤, 한 번 로그인해서 이어서 채울 옛 달들 */
+export function planBackfill(plan: WelfareCollectPlanDto): BackfillMonth[] {
+  if (plan.blocked) return [];
+  return unique(plan.backfillMonths)
+    .slice(0, MAX_BACKFILL_MONTHS_PER_RUN)
+    .map((month) => ({ month, knownApprovalNos: plan.knownApprovalNos[month] ?? [] }));
 }
 
 /** 마지막 수집을 시작한 지 한 시간이 지났는지. 한 번도 안 했으면 바로 한다. 시계가 뒤로 갔어도 한다. */

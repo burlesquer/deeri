@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { assetAssignConfirmMessage, memberRoleLabel, parkingAssignConfirmMessage, transferConfirmMessage, welfareAssignConfirmMessage } from './format';
+import { assetAssignConfirmMessage, memberRoleLabel, parkingAssignConfirmMessage, reportAssignConfirmMessage, SHORT_ROLE_LABELS, transferConfirmMessage, welfareAssignConfirmMessage } from './format';
 
-const roles = (role: 'admin' | 'member', welfareManager = false, assetManager = false, parkingManager = false) => ({
+const roles = (role: 'admin' | 'member', welfareManager = false, assetManager = false, parkingManager = false, weeklyReportManager = false) => ({
   role,
   welfareManager,
   assetManager,
   parkingManager,
+  weeklyReportManager,
 });
 
 describe('memberRoleLabel', () => {
@@ -56,5 +57,25 @@ describe('parking manager', () => {
   it('tells who steps down when the role moves', () => {
     expect(parkingAssignConfirmMessage('디키', null)).toBe('디키님을 주차 관리자로 지정할까요?');
     expect(parkingAssignConfirmMessage('디키', '루피')).toContain('루피님은 주차 관리자에서 내려옵니다.');
+  });
+});
+
+describe('weekly report manager', () => {
+  it('comes last in the role label', () => {
+    expect(memberRoleLabel(roles('member', false, false, false, true))).toBe('주간보고서 관리자');
+    expect(memberRoleLabel(roles('admin', true, true, true, true))).toBe(
+      '관리자, 복후비 관리자, 자산 관리자, 주차 관리자, 주간보고서 관리자',
+    );
+  });
+
+  it('goes by a short name next to its badge', () => {
+    expect(SHORT_ROLE_LABELS.report).toBe('주간보고');
+  });
+
+  it('tells who steps down when the role moves', () => {
+    expect(reportAssignConfirmMessage('디키', null)).toBe('디키님을 주간보고서 관리자로 지정할까요?');
+    expect(reportAssignConfirmMessage('디키', '루피')).toBe(
+      '디키님을 주간보고서 관리자로 지정할까요?\n지금 맡고 있는 루피님은 주간보고서 관리자에서 내려옵니다.',
+    );
   });
 });

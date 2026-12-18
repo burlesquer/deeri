@@ -1,12 +1,10 @@
-import { boardCommentSchema, boardPostSchema, TEAM_SPACE_LIMITS, type BoardPostRequest } from '@deeri/shared';
+import { boardCommentSchema, boardPostSchema, type BoardPostRequest } from '@deeri/shared';
 import { fieldErrors, firstError } from '../../../../common/validation';
 
 /**
  * 게시판 입력의 글자 수·줄 수 제한. (순수 계산)
  * 화면에 스크롤이 생기지 않도록 서버와 같은 제한(TEAM_SPACE_LIMITS, 공유 스키마)을 입력하는 동안에도 지킨다.
  */
-const L = TEAM_SPACE_LIMITS;
-
 /** 입력칸 아래의 글자 수 (예: 12 / 30) */
 export const counterText = (value: string, max: number): string => `${value.length} / ${max}`;
 
@@ -14,15 +12,6 @@ export const counterText = (value: string, max: number): string => `${value.leng
 export function cleanLineInput(text: string, max?: number): string {
   const line = text.replace(/\r\n?|\n|\t/g, ' ');
   return max === undefined ? line : line.slice(0, max);
-}
-
-/**
- * 글 내용 입력칸: 줄바꿈을 \n으로, 탭을 빈칸으로 바꾸고(탭은 화면에서 폭이 정해지지 않는다),
- * 줄 수와 글자 수(줄바꿈 포함) 제한을 넘는 부분은 받지 않는다.
- */
-export function cleanBodyInput(text: string): string {
-  const normalized = text.replace(/\r\n?/g, '\n').replace(/\t/g, ' ');
-  return normalized.split('\n').slice(0, L.postBodyLinesMax).join('\n').slice(0, L.postBodyMax);
 }
 
 export interface PostFormValues {

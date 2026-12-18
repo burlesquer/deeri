@@ -47,14 +47,6 @@
   min-width: 0;
 }
 
-.period-input {
-  width: 100%;
-  height: var(--control-height-small);
-  padding: 0 var(--space-2);
-  font-family: var(--font-small);
-  font-size: var(--text-small);
-}
-
 /* ---------- 달 넘기기 ---------- */
 .month-nav {
   display: flex;
@@ -197,122 +189,6 @@
   background: var(--ink);
 }
 
-/* ---------- 캘린더 ---------- */
-.cal {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  border-top: var(--border);
-  border-left: var(--border);
-}
-
-.cal-weekday,
-.cal-blank,
-.cal-day {
-  border-right: var(--border);
-  border-bottom: var(--border);
-}
-
-.cal-weekday {
-  background: var(--ink);
-  color: var(--paper);
-  font-family: var(--font-small);
-  font-size: var(--text-small);
-  line-height: 20px;
-  text-align: center;
-}
-
-.cal-blank {
-  background: url('../../../shared/styles/dither.svg');
-}
-
-.cal-day {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: space-between;
-  height: 38px;
-  padding: 2px 3px;
-  background: var(--paper);
-  color: var(--ink);
-  border-top: 0;
-  border-left: 0;
-  font-family: var(--font-small);
-  font-size: var(--text-small);
-  line-height: 1;
-  cursor: pointer;
-}
-
-.cal-day-total {
-  align-self: flex-end;
-  max-width: 100%;
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-/* 쓴 날: 오른쪽 위 모서리에 검은 칸 */
-.cal-day[data-used]::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 8px;
-  height: 8px;
-  background: currentColor;
-}
-
-/* 오늘: 안쪽 굵은 테두리 */
-.cal-day[data-today] {
-  box-shadow: inset 0 0 0 3px var(--ink);
-}
-
-.cal-day:hover:not(:disabled),
-.cal-day[aria-pressed='true'] {
-  background: var(--ink);
-  color: var(--paper);
-}
-
-.cal-day[data-today]:hover,
-.cal-day[data-today][aria-pressed='true'] {
-  box-shadow: inset 0 0 0 3px var(--ink), inset 0 0 0 5px var(--paper);
-}
-
-.cal-day:focus-visible {
-  outline: 2px dashed var(--ink);
-  outline-offset: -5px;
-}
-
-.cal-day[aria-pressed='true']:focus-visible,
-.cal-day:hover:focus-visible {
-  outline-color: var(--paper);
-}
-
-/*
- * 쉬는 날(토·일·공휴일): 날짜 숫자만 검은 바탕에 흰 글자. 칸이 뒤집힌 상태(고름, 올려 둠)에서는 숫자도 뒤집어 계속 보이게 한다.
- * 팀 일정과 메일플러그 휴가 현황의 달력이 data-rest를 붙인다.
- */
-.cal-day[data-rest] .cal-day-number {
-  margin-left: -3px;
-  padding: 0 3px;
-  background: var(--ink);
-  color: var(--paper);
-}
-
-.cal-day[data-rest]:hover:not(:disabled) .cal-day-number,
-.cal-day[data-rest][aria-pressed='true'] .cal-day-number {
-  background: var(--paper);
-  color: var(--ink);
-}
-
-/* 아직 오지 않은 날 */
-.cal-day:disabled {
-  cursor: default;
-}
-
-.cal-day:disabled .cal-day-number {
-  text-decoration: line-through;
-}
-
 /* ---------- 캡처 ---------- */
 .capture-state {
   display: flex;
@@ -398,4 +274,20 @@
 
 .signature-pad[data-disabled] {
   cursor: default;
+}
+
+/* 자동 서명된 것을 볼 때 서명 대신 얹는 띠. 종이와 함께 스크롤된다. */
+.deemed-mark {
+  position: absolute;
+  top: min(50%, 240px);
+  left: 50%;
+  margin: 0;
+  padding: var(--space-2) var(--space-5);
+  background: var(--ink);
+  color: var(--paper);
+  font-size: var(--text-title);
+  line-height: 1.25;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
 }

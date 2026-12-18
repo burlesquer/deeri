@@ -16,9 +16,9 @@ import { BODIES } from './bodies';
 import { BODY_ROWS, SPRITE_COLUMNS } from './grid';
 import { ARMBAND_COLUMNS } from './parts';
 
-/** 지금의 세 역할 색에, 네 번째 자리까지 채워 보는 색 하나 */
-const FOUR = ['Y', 'G', 'B', 'G'];
-const upTo = (count: number): string[] => FOUR.slice(0, count);
+/** 다섯 역할의 색에, 여섯 번째 자리까지 채워 보는 색 하나 */
+const SIX = ['Y', 'G', 'B', 'P', 'R', 'G'];
+const upTo = (count: number): string[] => SIX.slice(0, count);
 
 describe('armbandsFor / armbandColours', () => {
   it('gives no armband without a team', () => {
@@ -28,11 +28,11 @@ describe('armbandsFor / armbandColours', () => {
   });
 
   const colours = (role: 'admin' | 'member', welfareManager: boolean, assetManager: boolean): string[] =>
-    armbandColours(armbandsFor({ role, welfareManager, assetManager, parkingManager: false }));
+    armbandColours(armbandsFor({ role, welfareManager, assetManager, parkingManager: false, weeklyReportManager: false }));
 
   it('orders the roles admin first, then welfare, then asset', () => {
-    expect(ARMBAND_KINDS).toEqual(['admin', 'welfare', 'asset', 'parking']);
-    expect(ARMBAND_COLOURS).toEqual({ admin: 'Y', welfare: 'G', asset: 'B', parking: 'P' });
+    expect(ARMBAND_KINDS).toEqual(['admin', 'welfare', 'asset', 'parking', 'report']);
+    expect(ARMBAND_COLOURS).toEqual({ admin: 'Y', welfare: 'G', asset: 'B', parking: 'P', report: 'R' });
     expect(colours('admin', true, true)).toEqual(['Y', 'G', 'B']);
     expect(colours('admin', true, false)).toEqual(['Y', 'G']);
     expect(colours('admin', false, true)).toEqual(['Y', 'B']);
@@ -43,24 +43,36 @@ describe('armbandsFor / armbandColours', () => {
     expect(colours('member', false, false)).toEqual([]);
   });
 
+  it('puts the weekly report manager last, in red', () => {
+    const reportOnly = { role: 'member', welfareManager: false, assetManager: false, parkingManager: false, weeklyReportManager: true } as const;
+    const everyRole = { role: 'admin', welfareManager: true, assetManager: true, parkingManager: true, weeklyReportManager: true } as const;
+
+    expect(armbandsFor(reportOnly)).toEqual({ ...NO_ARMBANDS, report: true });
+    expect(armbandColours(armbandsFor(reportOnly))).toEqual(['R']);
+    expect(armbandColours(armbandsFor(everyRole))).toEqual(['Y', 'G', 'B', 'P', 'R']);
+  });
+
   it('reads the asset manager flag into its own armband', () => {
-    expect(armbandsFor({ role: 'member', welfareManager: false, assetManager: true, parkingManager: false })).toEqual({ admin: false, welfare: false, asset: true, parking: false });
-    expect(NO_ARMBANDS).toEqual({ admin: false, welfare: false, asset: false, parking: false });
+    expect(armbandsFor({ role: 'member', welfareManager: false, assetManager: true, parkingManager: false, weeklyReportManager: false })).toEqual({ admin: false, welfare: false, asset: true, parking: false, report: false });
+    expect(NO_ARMBANDS).toEqual({ admin: false, welfare: false, asset: false, parking: false, report: false });
   });
 });
 
 describe('armbandSides', () => {
-  it('fills by count: left only, one each, two on the left, two on each side', () => {
+  it('fills by count, the left arm taking the odd one: up to three on each side', () => {
     expect(armbandSides([])).toEqual({ left: [], right: [] });
     expect(armbandSides(['G'])).toEqual({ left: ['G'], right: [] });
     expect(armbandSides(['Y', 'G'])).toEqual({ left: ['Y'], right: ['G'] });
     expect(armbandSides(['Y', 'G', 'W'])).toEqual({ left: ['Y', 'G'], right: ['W'] });
     expect(armbandSides(['Y', 'G', 'W', 'K'])).toEqual({ left: ['Y', 'G'], right: ['W', 'K'] });
+    expect(armbandSides(upTo(5))).toEqual({ left: ['Y', 'G', 'B'], right: ['P', 'R'] });
+    expect(armbandSides(upTo(6))).toEqual({ left: ['Y', 'G', 'B'], right: ['P', 'R', 'G'] });
   });
 
-  it('ignores anything past the fourth', () => {
-    expect(MAX_ARMBANDS).toBe(4);
-    expect(armbandSides([...FOUR, 'Y'])).toEqual({ left: ['Y', 'G'], right: ['B', 'G'] });
+  it('ignores anything past the sixth, and has room for every role', () => {
+    expect(MAX_ARMBANDS).toBe(6);
+    expect(MAX_ARMBANDS).toBeGreaterThanOrEqual(ARMBAND_KINDS.length);
+    expect(armbandSides([...SIX, 'Y'])).toEqual(armbandSides(SIX));
   });
 });
 
@@ -76,6 +88,11 @@ describe('armbandGrid', () => {
   it('draws two bands as a five-row stack that shares its borders, first on top', () => {
     expect(armbandGrid('left', ['Y', 'G'])).toEqual(['KKKK', 'YYKY', 'KKKK', 'GGKG', 'KKKK']);
     expect(armbandGrid('right', ['Y', 'G'])).toEqual(['KKKK', 'YKYY', 'KKKK', 'GKGG', 'KKKK']);
+  });
+
+  it('draws three bands in the same five rows: the lines between them give way to the third colour', () => {
+    expect(armbandGrid('left', ['Y', 'G', 'B'])).toEqual(['KKKK', 'YYKY', 'GGKG', 'BBKB', 'KKKK']);
+    expect(armbandGrid('right', ['P', 'R', 'G'])).toEqual(['KKKK', 'PKPP', 'RKRR', 'GKGG', 'KKKK']);
   });
 
   it('draws nothing for an empty side', () => {
@@ -99,7 +116,7 @@ describe('layoutArmbands', () => {
   });
 
   it('stacks the first two on the left one row higher when there are three: admin, welfare, then asset alone on the right', () => {
-    const allThree = armbandColours({ admin: true, welfare: true, asset: true, parking: false });
+    const allThree = armbandColours({ admin: true, welfare: true, asset: true, parking: false, report: false });
 
     expect(allThree).toEqual(upTo(3));
     expect(layoutArmbands(allThree, anchors)).toEqual([
@@ -116,7 +133,14 @@ describe('layoutArmbands', () => {
   it('stacks both sides one row higher when there are four', () => {
     expect(layoutArmbands(upTo(4), anchors)).toEqual([
       { side: 'left', x: 2, y: 9, rows: ['KKKK', 'YYKY', 'KKKK', 'GGKG', 'KKKK'] },
-      { side: 'right', x: 10, y: 9, rows: ['KKKK', 'BKBB', 'KKKK', 'GKGG', 'KKKK'] },
+      { side: 'right', x: 10, y: 9, rows: ['KKKK', 'BKBB', 'KKKK', 'PKPP', 'KKKK'] },
+    ]);
+  });
+
+  it('stacks three on the left and the last two on the right for someone holding all five roles', () => {
+    expect(layoutArmbands(upTo(5), anchors)).toEqual([
+      { side: 'left', x: 2, y: 9, rows: ['KKKK', 'YYKY', 'GGKG', 'BBKB', 'KKKK'] },
+      { side: 'right', x: 10, y: 9, rows: ['KKKK', 'PKPP', 'KKKK', 'RKRR', 'KKKK'] },
     ]);
   });
 
@@ -141,7 +165,7 @@ function facePixels(body: (typeof BODIES)[number]): Set<string> {
 }
 
 describe.each(BODIES.map((body, index) => [CHARACTER_PARTS.body[index], body] as const))('armbands on %s', (_name, body) => {
-  it.each([1, 2, 3, 4])('keeps every placement of %i band(s) inside the body grid', (count) => {
+  it.each([1, 2, 3, 4, 5, 6])('keeps every placement of %i band(s) inside the body grid', (count) => {
     for (const band of layoutArmbands(upTo(count), body)) {
       expect(band.x).toBeGreaterThanOrEqual(0);
       expect(band.x + ARMBAND_COLUMNS).toBeLessThanOrEqual(SPRITE_COLUMNS);
@@ -150,7 +174,7 @@ describe.each(BODIES.map((body, index) => [CHARACTER_PARTS.body[index], body] as
     }
   });
 
-  it.each([1, 2, 3, 4])('never covers an eye or mouth pixel with %i band(s)', (count) => {
+  it.each([1, 2, 3, 4, 5, 6])('never covers an eye or mouth pixel with %i band(s)', (count) => {
     const face = facePixels(body);
 
     for (const band of layoutArmbands(upTo(count), body)) {
@@ -162,7 +186,7 @@ describe.each(BODIES.map((body, index) => [CHARACTER_PARTS.body[index], body] as
     }
   });
 
-  it.each([1, 2, 3, 4])('keeps every placement of %i band(s) on the body outline, left and right halves apart', (count) => {
+  it.each([1, 2, 3, 4, 5, 6])('keeps every placement of %i band(s) on the body outline, left and right halves apart', (count) => {
     for (const band of layoutArmbands(upTo(count), body)) {
       const touchesBody = body.rows
         .slice(band.y, band.y + band.rows.length)
@@ -176,9 +200,11 @@ describe.each(BODIES.map((body, index) => [CHARACTER_PARTS.body[index], body] as
 
   it('starts the stacked band one row above the single band', () => {
     const [single] = layoutArmbands(upTo(1), body);
-    const [stack] = layoutArmbands(upTo(3), body);
+    for (const count of [3, 5, 6]) {
+      const [stack] = layoutArmbands(upTo(count), body);
 
-    expect(stack?.y).toBe((single?.y ?? 0) - 1);
-    expect(stack?.rows).toHaveLength(ARMBAND_STACK_ROWS);
+      expect(stack?.y).toBe((single?.y ?? 0) - 1);
+      expect(stack?.rows).toHaveLength(ARMBAND_STACK_ROWS);
+    }
   });
 });

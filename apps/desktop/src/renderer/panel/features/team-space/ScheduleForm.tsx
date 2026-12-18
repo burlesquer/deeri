@@ -1,5 +1,8 @@
 import { TEAM_SPACE_LIMITS, type ScheduleEntryDto } from '@deeri/shared';
 import { useState, type FormEvent } from 'react';
+import { DateField } from '../../../shared/picker/DateField';
+import { PickerArea, PickerCover, PickerGroup } from '../../../shared/picker/PickerGroup';
+import { TimeField } from '../../../shared/picker/TimeField';
 import { Button } from '../../../shared/ui/Button';
 import { ErrorNotice } from '../../../shared/ui/ErrorNotice';
 import { isDirty } from '../../../shared/ui/discard-guard';
@@ -79,57 +82,61 @@ export function ScheduleForm({ date, current, onClose, onSaved }: ScheduleFormPr
             disabled={busy}
             autoFocus
           />
-          <div className="row space-field-pair">
-            <TextField
-              label="시작일"
-              type="date"
-              value={values.startDate}
-              onChange={(startDate) => change({ startDate })}
-              error={errors.startDate}
-              disabled={busy}
-            />
-            <TextField
-              label="종료일 (선택)"
-              type="date"
-              value={values.endDate}
-              onChange={(endDate) => change({ endDate })}
-              error={errors.endDate}
-              disabled={busy}
-            />
-          </div>
-          <Switch
-            label="종일"
-            description="끄면 시작·종료 시간을 적습니다."
-            checked={values.allDay}
-            onChange={(allDay) => change({ allDay })}
-            disabled={busy}
-          />
-          {!values.allDay && (
-            <div className="row space-field-pair">
-              <TextField
-                label="시작 시간"
-                type="time"
-                value={values.startTime}
-                onChange={(startTime) => change({ startTime })}
-                error={errors.startTime}
+          <PickerArea>
+            <div className="field-pair">
+              <DateField
+                label="시작일"
+                value={values.startDate}
+                onChange={(startDate) => change({ startDate })}
+                error={errors.startDate}
                 disabled={busy}
               />
-              <TextField
-                label="종료 시간"
-                type="time"
-                value={values.endTime}
-                onChange={(endTime) => change({ endTime })}
-                error={errors.endTime}
+              <DateField
+                label="종료일 (선택)"
+                value={values.endDate}
+                min={values.startDate}
+                fallback={values.startDate}
+                emptyLabel="종료일 없음"
+                onChange={(endDate) => change({ endDate })}
+                error={errors.endDate}
                 disabled={busy}
               />
             </div>
-          )}
-          <ErrorNotice error={error} />
-          <FormActions onCancel={guard.requestClose} cancelDisabled={busy}>
-            <Button type="submit" size="small" variant="primary" busy={busy} busyLabel="저장 중">
-              저장
-            </Button>
-          </FormActions>
+            <PickerCover>
+              <Switch
+                label="종일"
+                description="끄면 시작·종료 시간을 적습니다."
+                checked={values.allDay}
+                onChange={(allDay) => change({ allDay })}
+                disabled={busy}
+              />
+              {!values.allDay && (
+                <PickerGroup className="field-pair">
+                  <TimeField
+                    label="시작 시간"
+                    value={values.startTime}
+                    onChange={(startTime) => change({ startTime })}
+                    error={errors.startTime}
+                    disabled={busy}
+                  />
+                  <TimeField
+                    label="종료 시간"
+                    value={values.endTime}
+                    fallback={values.startTime}
+                    onChange={(endTime) => change({ endTime })}
+                    error={errors.endTime}
+                    disabled={busy}
+                  />
+                </PickerGroup>
+              )}
+              <ErrorNotice error={error} />
+              <FormActions onCancel={guard.requestClose} cancelDisabled={busy}>
+                <Button type="submit" size="small" variant="primary" busy={busy} busyLabel="저장 중">
+                  저장
+                </Button>
+              </FormActions>
+            </PickerCover>
+          </PickerArea>
         </form>
         {guard.dialog}
       </section>

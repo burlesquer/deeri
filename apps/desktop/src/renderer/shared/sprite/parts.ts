@@ -128,3 +128,11 @@ export const ARMBAND_BADGE_PARKING: Grid = validateGrid(
   ARMBAND_BADGE_COLUMNS,
   ARMBAND_BADGE_ROWS,
 );
+
+/** "주간보고서 관리자" 라벨 옆에 그리는 빨간 완장. 모양은 주장 완장 배지와 같다. */
+export const ARMBAND_BADGE_REPORT: Grid = validateGrid(
+  'armband-badge-report',
+  ARMBAND_BADGE.map((row) => row.replaceAll('Y', 'R')),
+  ARMBAND_BADGE_COLUMNS,
+  ARMBAND_BADGE_ROWS,
+);

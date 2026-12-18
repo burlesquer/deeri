@@ -8,11 +8,16 @@ import type { MenuLevel } from './menu-items';
  */
 export type BubbleState =
   | { phase: 'hidden'; seq: number }
-  | { phase: 'showing' | 'leaving'; seq: number; itemId: string; reason: LockReason };
+  | ({ phase: 'showing' | 'leaving'; seq: number } & BubbleSaying);
+
+/** 하는 말: 잠긴 칩의 이유이거나, 패널이 시킨 말(꺼진 버튼의 까닭)이다. 패널이 시킨 말에는 표시할 칩이 없다. */
+export type BubbleSaying = { itemId: string; reason: LockReason } | { itemId: null; text: string };
 
 export type BubbleEvent =
   /** 잠긴 칩을 눌렀다: 바로 그 이유를 말한다. 이미 말하는 중이면 내용을 바꾸고 처음부터 다시 센다. */
   | { type: 'say'; itemId: string; reason: LockReason }
+  /** 패널의 꺼진 버튼을 눌렀다: 패널이 준 까닭을 말한다. */
+  | { type: 'tell'; text: string }
   /** 보여 줄 시간이 다 됐다. */
   | { type: 'timeout'; seq: number }
   /** 바로 거둔다: 메뉴가 닫혔다, 단계가 바뀌었다, 열린 칩을 골랐다, 펫이 숨거나 끌린다, Esc, 말풍선을 눌렀다. */
@@ -33,6 +38,8 @@ export function reduceBubble(state: BubbleState, event: BubbleEvent): BubbleStat
     case 'say':
       // 떠나는 중이었어도 퇴장을 그만두고 새로 말한다.
       return { phase: 'showing', seq: state.seq + 1, itemId: event.itemId, reason: event.reason };
+    case 'tell':
+      return { phase: 'showing', seq: state.seq + 1, itemId: null, text: event.text };
     case 'timeout':
       return state.phase === 'showing' && event.seq === state.seq ? { ...state, phase: 'leaving' } : state;
     case 'dismiss':

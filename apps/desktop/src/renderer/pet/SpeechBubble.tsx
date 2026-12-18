@@ -1,7 +1,10 @@
 import type { BubbleSide } from '../../common/pet-layout';
 import { gridToPaths, validateGrid } from '../shared/sprite/grid';
-import type { BubbleState } from './bubble-state';
+import type { BubbleSaying, BubbleState } from './bubble-state';
 import { bubbleLines } from './lock-reason';
+
+const linesOf = (saying: BubbleSaying): readonly string[] =>
+  saying.itemId === null ? saying.text.split('\n') : bubbleLines(saying.reason);
 
 const TAIL_COLUMNS = 4;
 const TAIL_ROWS = 7;
@@ -23,7 +26,7 @@ export interface SpeechBubbleProps {
 }
 
 /**
- * 잠긴 칩을 눌렀을 때 캐릭터 옆에 뜨는 말풍선.
+ * 잠긴 칩이나 패널의 꺼진 버튼을 눌렀을 때 캐릭터 옆에 뜨는 말풍선.
  * 알림 영역(role="status")은 항상 있고 그 안의 말풍선만 생겼다 사라진다: 누르는 순간 이유가 읽힌다.
  * 떠 있는 동안에만 마우스를 받는다(data-hit). 떠나는 중에는 이미 눌리지 않는다.
  */
@@ -53,7 +56,7 @@ export function SpeechBubble({ state, side, onDismiss }: SpeechBubbleProps) {
               <path key={path.fill} fill={path.fill} d={path.d} />
             ))}
           </svg>
-          {bubbleLines(state.reason).map((line) => (
+          {linesOf(state).map((line) => (
             <span className="pet-bubble-line" key={line}>
               {line}
             </span>

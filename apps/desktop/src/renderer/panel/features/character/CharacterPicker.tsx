@@ -1,3 +1,4 @@
+import { WHY } from '../../why';
 import { CHARACTER_PARTS, type Character, type CharacterPart } from '@deeri/shared';
 import { useRef, useState } from 'react';
 import { paginate } from '../../../shared/paginate';
@@ -86,7 +87,7 @@ export function CharacterPicker({
             {RANDOM_LABEL}
           </Button>
           {original && (
-            <Button size="small" onClick={() => revertTo(original)} disabled={disabled || sameCharacter(value, original)}>
+            <Button size="small" onClick={() => revertTo(original)} disabled={disabled || sameCharacter(value, original)} why={disabled ? undefined : WHY.characterSame}>
               {REVERT_LABEL}
             </Button>
           )}

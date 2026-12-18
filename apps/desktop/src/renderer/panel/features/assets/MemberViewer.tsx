@@ -1,5 +1,8 @@
-import type { AssetCollectionDto, AssetTeamMemberDto } from '@deeri/shared';
+import type { AssetCollectionDto, AssetTeamMemberDto, CollectionDto, CollectionMemberDto } from '@deeri/shared';
 import { memberLabel } from '../../../../common/team-info';
+import { Notice } from '../../../shared/ui/Notice';
+import { emptyViewText, signStateText } from '../collections/collection-text';
+import { DeemedMark } from '../welfare/DeemedMark';
 import { LoadGuard } from '../welfare/parts';
 import { SignaturePad } from '../welfare/SignaturePad';
 import { AssetSheet } from './AssetSheet';
@@ -51,6 +54,45 @@ export function MemberViewer({ member, team, collection, onClose }: MemberViewer
             )}
           </AssetSheet>
         )}
+      </LoadGuard>
+    </SheetViewer>
+  );
+}
+
+export interface PastMemberViewerProps {
+  collection: CollectionDto;
+  member: Pick<CollectionMemberDto, 'userId' | 'nickname' | 'name' | 'status' | 'signedAt'>;
+  team: SheetBylineInput['team'];
+  onClose: () => void;
+}
+
+/** 목록을 저장하기 전의 오래된 취합 */
+export const NO_LIST_NOTICE = '저장된 목록이 없습니다.';
+
+/** 끝난 취합에서 그 사람의 자산 확인서. 그때의 목록 위에 그때의 서명을 얹는다. 자동 서명이면 그렇다고 적은 띠를 얹는다. */
+export function PastMemberViewer({ collection, member, team, onClose }: PastMemberViewerProps) {
+  const { id } = collection;
+  const { data, loading, error, reload } = useAssetsLoad(
+    () => window.deeri.assets.collectionMember({ id, userId: member.userId }),
+    `${id}:${member.userId}`,
+  );
+  const label = memberLabel(member);
+  const signature = data?.signature ?? null;
+  const assets = signature ? signature.assets : (data?.deemedAssets ?? null);
+  return (
+    <SheetViewer
+      label={`${label}님의 자산 확인서`}
+      state={`${collectionName(collection)} · ${label} · ${signStateText(data?.member ?? member)}`}
+      onClose={onClose}
+    >
+      <LoadGuard empty={data === null} loading={loading} error={error} onRetry={reload}>
+        {assets && (
+          <AssetSheet byline={sheetByline({ team, signer: member, collection })} assets={assets}>
+            {signature && <SignaturePad strokes={signature.strokes} onChange={ignore} disabled label={`${label}님의 서명`} />}
+            {data?.member.status === 'deemed' && <DeemedMark />}
+          </AssetSheet>
+        )}
+        {data && !assets && <Notice>{emptyViewText(data.member.status, NO_LIST_NOTICE)}</Notice>}
       </LoadGuard>
     </SheetViewer>
   );

@@ -30,6 +30,7 @@ import {
   welfareLedgerDtoSchema,
   welfareLedgerStatusDtoSchema,
   welfareOverviewDtoSchema,
+  welfareCollectionMemberDtoSchema,
   welfareCollectPlanDtoSchema,
   welfareCollectResultDtoSchema,
   welfareCollectStatusDtoSchema,
@@ -41,6 +42,8 @@ import {
 const AT = '2026-12-09T01:30:00.000Z';
 const CHARACTER = { body: 1, hat: 2, face: 0, neck: 1 };
 const TX: WelfareTransactionDto = { id: '12345678-2026-12-08', date: '2026-12-08', merchant: '김밥천국', amount: 8500, category: null };
+
+const COLLECTION = { id: 'c1', scope: '2026-11', requestedAt: AT, deadline: AT, state: 'active' as const, open: true, total: 3, signed: 1 };
 
 describe('welfare response schemas', () => {
   it('parses the account in each state', () => {
@@ -94,11 +97,13 @@ describe('welfare response schemas', () => {
       isManager: true,
       balanceReady: true,
       badges: { account: false, transactions: true, capture: false, members: true },
+      captureMonth: null,
     };
     const pending: WelfareOverviewDto = {
       ...sample,
       balanceReady: false,
-      badges: { account: false, transactions: false, capture: false, members: true },
+      badges: { account: false, transactions: false, capture: true, members: true },
+      captureMonth: '2026-11',
     };
     const { balanceReady: _dropped, ...legacy } = sample;
 
@@ -175,10 +180,12 @@ describe('welfare response schemas', () => {
 
   it('parses a month capture: missing, unsigned, signed and deemed', () => {
     const state = { createdAt: AT, signedAt: null, signDeadline: AT };
-    const missing: WelfareCaptureDto = { month: '2026-12', capture: null, hasPrev: true, hasNext: false };
-    const unsigned: WelfareCaptureDto = { month: '2026-11', capture: { ...state, status: 'unsigned' }, hasPrev: true, hasNext: true };
-    const signed: WelfareCaptureDto = { month: '2026-11', capture: { ...state, signedAt: AT, status: 'signed' }, hasPrev: true, hasNext: true };
-    const deemed: WelfareCaptureDto = { month: '2026-11', capture: { ...state, status: 'deemed' }, hasPrev: true, hasNext: true };
+    const asked = { collection: { ...COLLECTION, signStatus: 'pending' as const, askedAgain: true }, managerNickname: '바기' };
+    const notAsked = { collection: null, managerNickname: '바기' };
+    const missing: WelfareCaptureDto = { ...notAsked, month: '2026-12', capture: null, hasPrev: true, hasNext: false };
+    const unsigned: WelfareCaptureDto = { ...asked, month: '2026-11', capture: { ...state, status: 'unsigned' }, hasPrev: true, hasNext: true };
+    const signed: WelfareCaptureDto = { ...asked, month: '2026-11', capture: { ...state, signedAt: AT, status: 'signed' }, hasPrev: true, hasNext: true };
+    const deemed: WelfareCaptureDto = { ...notAsked, month: '2026-11', capture: { ...state, status: 'deemed' }, hasPrev: true, hasNext: true };
 
     for (const sample of [missing, unsigned, signed, deemed]) {
       expect(welfareCaptureDtoSchema.parse(sample)).toEqual(sample);
@@ -187,7 +194,8 @@ describe('welfare response schemas', () => {
 
   it('refuses a capture without a known status or a sign deadline', () => {
     const capture = { createdAt: AT, signedAt: null, status: 'unsigned', signDeadline: AT };
-    const sample = { month: '2026-11', capture, hasPrev: true, hasNext: true };
+    const sample = { month: '2026-11', capture, collection: null, managerNickname: '바기', hasPrev: true, hasNext: true };
+    expect(welfareCaptureDtoSchema.safeParse(sample).success).toBe(true);
     const { signDeadline: _deadline, ...withoutDeadline } = capture;
 
     expect(welfareCaptureDtoSchema.safeParse({ ...sample, capture: { ...capture, status: 'late' } }).success).toBe(false);
@@ -195,14 +203,27 @@ describe('welfare response schemas', () => {
   });
 
   it('parses a capture image and refuses anything that is not plain base64 png data', () => {
-    const sample: WelfareCaptureImageDto = { month: '2026-11', mime: 'image/png', base64: 'iVBORw0KGgo=', width: 1920, height: 5400, signedAt: null, status: 'unsigned', signDeadline: AT };
+    const sample: WelfareCaptureImageDto = { month: '2026-11', mime: 'image/png', base64: 'iVBORw0KGgo=', width: 1920, height: 5400, signedAt: null, status: 'unsigned', signDeadline: AT, strokes: null };
+    const signed = { ...sample, status: 'signed', signedAt: AT, strokes: [[{ x: 0.1, y: 0.9 }]] };
 
     expect(welfareCaptureImageDtoSchema.parse(sample)).toEqual(sample);
+    expect(welfareCaptureImageDtoSchema.parse(signed)).toEqual(signed);
+    expect(welfareCaptureImageDtoSchema.safeParse({ ...signed, strokes: [[{ x: 1.2, y: 0 }]] }).success).toBe(false);
     expect(welfareCaptureImageDtoSchema.safeParse({ ...sample, mime: 'image/svg+xml' }).success).toBe(false);
     expect(welfareCaptureImageDtoSchema.safeParse({ ...sample, base64: 'x" onerror="alert(1)' }).success).toBe(false);
     expect(welfareCaptureImageDtoSchema.safeParse({ ...sample, width: 0 }).success).toBe(false);
     expect(welfareCaptureImageDtoSchema.parse({ ...sample, status: 'deemed' }).status).toBe('deemed');
     expect(welfareCaptureImageDtoSchema.safeParse({ ...sample, status: 'late' }).success).toBe(false);
+  });
+
+  it('parses a capture the manager looks at, and one that is not there', () => {
+    const member = { userId: 'u1', nickname: '디키', name: null, character: CHARACTER, status: 'signed', signedAt: AT, left: false };
+    const capture = { mime: 'image/png', base64: 'aGVsbG8=', width: 100, height: 50, strokes: [[{ x: 0.1, y: 0.9 }]] };
+    const sample = { collection: COLLECTION, member, capture };
+
+    expect(welfareCollectionMemberDtoSchema.parse(sample)).toEqual(sample);
+    expect(welfareCollectionMemberDtoSchema.parse({ ...sample, capture: null }).capture).toBeNull();
+    expect(welfareCollectionMemberDtoSchema.safeParse({ ...sample, capture: { ...capture, base64: 'x" onerror="alert(1)' } }).success).toBe(false);
   });
 
   it('parses the alarms', () => {
@@ -271,10 +292,11 @@ describe('welfare response schemas', () => {
       blocked: false,
       today: '2026-12-09',
       collectMonths: ['2026-12'],
+      backfillMonths: ['2026-11'],
       captureMonths: ['2026-11'],
       knownApprovalNos: { '2026-12': ['11112222', '33334444'] },
     };
-    const blocked: WelfareCollectPlanDto = { blocked: true, today: '2026-12-09', collectMonths: [], captureMonths: [], knownApprovalNos: {} };
+    const blocked: WelfareCollectPlanDto = { blocked: true, today: '2026-12-09', collectMonths: [], backfillMonths: [], captureMonths: [], knownApprovalNos: {} };
 
     expect(welfareCollectPlanDtoSchema.parse(plan)).toEqual(plan);
     expect(welfareCollectPlanDtoSchema.parse(blocked)).toEqual(blocked);
@@ -284,6 +306,9 @@ describe('welfare response schemas', () => {
     const plan = { blocked: false, today: '2026-12-09', collectMonths: ['2026-12'], captureMonths: [], knownApprovalNos: {} };
 
     expect(welfareCollectPlanDtoSchema.safeParse({ ...plan, collectMonths: ['2026-13'] }).success).toBe(false);
+    expect(welfareCollectPlanDtoSchema.safeParse({ ...plan, backfillMonths: ['2026-13'] }).success).toBe(false);
+    // 예전 서버의 계획에는 옛 달이 없다.
+    expect(welfareCollectPlanDtoSchema.parse(plan).backfillMonths).toEqual([]);
     expect(welfareCollectPlanDtoSchema.safeParse({ ...plan, captureMonths: ['../etc'] }).success).toBe(false);
     expect(welfareCollectPlanDtoSchema.safeParse({ ...plan, today: 'today' }).success).toBe(false);
     expect(welfareCollectPlanDtoSchema.safeParse({ ...plan, knownApprovalNos: { '2026-12': [1] } }).success).toBe(false);
@@ -299,11 +324,12 @@ describe('welfare response schemas', () => {
   it('parses the collect status of the team', () => {
     const sample: WelfareCollectStatusDto = {
       captureMonth: '2026-11',
+      collection: COLLECTION,
       checkedAt: AT,
       members: [
-        { userId: 'u1', nickname: '디키', character: CHARACTER, accountStatus: 'verified', lastCollectedAt: AT, lastError: null, lastMonthCapture: 'signed' },
-        { userId: 'u2', nickname: '모모', character: CHARACTER, accountStatus: 'blocked', lastCollectedAt: null, lastError: { reason: 'LOGIN_FAILED', at: AT }, lastMonthCapture: 'none' },
-        { userId: 'u3', nickname: '나나', character: CHARACTER, accountStatus: 'none', lastCollectedAt: null, lastError: null, lastMonthCapture: 'unsigned' },
+        { userId: 'u1', nickname: '디키', character: CHARACTER, accountStatus: 'verified', lastCollectedAt: AT, lastError: null, lastMonthCapture: 'signed', signStatus: 'signed' },
+        { userId: 'u2', nickname: '모모', character: CHARACTER, accountStatus: 'blocked', lastCollectedAt: null, lastError: { reason: 'LOGIN_FAILED', at: AT }, lastMonthCapture: 'none', signStatus: 'pending' },
+        { userId: 'u3', nickname: '나나', character: CHARACTER, accountStatus: 'none', lastCollectedAt: null, lastError: null, lastMonthCapture: 'unsigned', signStatus: null },
       ],
     };
 
@@ -311,8 +337,8 @@ describe('welfare response schemas', () => {
   });
 
   it('rejects a collect status with a verifying member or an unknown capture state', () => {
-    const member = { userId: 'u1', nickname: '디키', character: CHARACTER, accountStatus: 'verified', lastCollectedAt: null, lastError: null, lastMonthCapture: 'none' };
-    const status = (patch: object) => ({ captureMonth: '2026-11', checkedAt: AT, members: [{ ...member, ...patch }] });
+    const member = { userId: 'u1', nickname: '디키', character: CHARACTER, accountStatus: 'verified', lastCollectedAt: null, lastError: null, lastMonthCapture: 'none', signStatus: null };
+    const status = (patch: object) => ({ captureMonth: '2026-11', collection: null, checkedAt: AT, members: [{ ...member, ...patch }] });
 
     expect(welfareCollectStatusDtoSchema.safeParse(status({ accountStatus: 'verifying' })).success).toBe(false);
     expect(welfareCollectStatusDtoSchema.safeParse(status({ lastMonthCapture: 'maybe' })).success).toBe(false);
@@ -350,19 +376,22 @@ describe('welfare response schemas', () => {
     const sample: WelfareLedgerStatusDto = {
       month: '2026-11',
       ready: false,
+      collection: COLLECTION,
+      activeMonth: '2026-10',
       missingDeadline: AT,
       members: [
-        { userId: 'u1', nickname: '디키', name: '김디키', character: CHARACTER, capture: 'signed', blocking: false, signDeadline: AT },
-        { userId: 'u2', nickname: '모모', name: null, character: CHARACTER, capture: 'deemed', blocking: false, signDeadline: AT },
-        { userId: 'u3', nickname: '나나', name: null, character: CHARACTER, capture: 'unsigned', blocking: true, signDeadline: AT },
-        { userId: 'u4', nickname: '루루', name: null, character: CHARACTER, capture: 'none', blocking: true, signDeadline: null },
+        { userId: 'u1', nickname: '디키', name: '김디키', character: CHARACTER, capture: 'signed', hasCapture: true, signStatus: 'signed', signedAt: AT, askedAgain: false, accountStatus: 'verified', lastCollectedAt: AT, blocking: false, signDeadline: AT },
+        { userId: 'u2', nickname: '모모', name: null, character: CHARACTER, capture: 'deemed', hasCapture: true, signStatus: null, signedAt: null, askedAgain: false, accountStatus: 'verified', lastCollectedAt: AT, blocking: false, signDeadline: AT },
+        { userId: 'u3', nickname: '나나', name: null, character: CHARACTER, capture: 'unsigned', hasCapture: true, signStatus: 'pending', signedAt: null, askedAgain: false, accountStatus: 'verified', lastCollectedAt: AT, blocking: true, signDeadline: AT },
+        { userId: 'u4', nickname: '루루', name: null, character: CHARACTER, capture: 'none', hasCapture: false, signStatus: 'pending', signedAt: null, askedAgain: false, accountStatus: 'blocked', lastCollectedAt: null, blocking: true, signDeadline: null },
       ],
       excludedNicknames: ['홍길동'],
     };
     const [first] = sample.members;
 
     expect(welfareLedgerStatusDtoSchema.parse(sample)).toEqual(sample);
-    expect(welfareLedgerStatusDtoSchema.parse({ ...sample, ready: true, members: [] }).members).toEqual([]);
+    expect(welfareLedgerStatusDtoSchema.parse({ ...sample, ready: true, collection: null, members: [] }).members).toEqual([]);
+    expect(welfareLedgerStatusDtoSchema.safeParse({ ...sample, collection: undefined }).success).toBe(false);
     expect(welfareLedgerStatusDtoSchema.safeParse({ ...sample, month: '2026-13' }).success).toBe(false);
     expect(welfareLedgerStatusDtoSchema.safeParse({ ...sample, members: [{ ...first, capture: 'late' }] }).success).toBe(false);
     expect(welfareLedgerStatusDtoSchema.safeParse({ ...sample, members: [{ ...first, blocking: 'yes' }] }).success).toBe(false);
@@ -387,7 +416,7 @@ describe('welfare response schemas', () => {
 });
 
 describe('team and user schemas with the welfare and asset manager flags', () => {
-  const member = { id: 'u1', nickname: '디키', name: '홍길동', slackId: 'U012AB3CD', role: 'admin', welfareManager: true, assetManager: false, parkingManager: false, character: CHARACTER, joinedAt: AT };
+  const member = { id: 'u1', nickname: '디키', name: '홍길동', slackId: 'U012AB3CD', role: 'admin', welfareManager: true, assetManager: false, parkingManager: false, weeklyReportManager: false, character: CHARACTER, joinedAt: AT };
 
   it('requires welfareManager on team members', () => {
     const team = { id: 't1', department: '보안연구소', name: '디자인팀', code: 'ABC234', members: [member], joinRequests: [] };
@@ -398,7 +427,7 @@ describe('team and user schemas with the welfare and asset manager flags', () =>
   });
 
   it('requires assetManager on team members', () => {
-    const team = { id: 't1', department: '보안연구소', name: '디자인팀', code: 'ABC234', members: [{ ...member, assetManager: true, parkingManager: false }], joinRequests: [] };
+    const team = { id: 't1', department: '보안연구소', name: '디자인팀', code: 'ABC234', members: [{ ...member, assetManager: true, parkingManager: false, weeklyReportManager: false }], joinRequests: [] };
     const { assetManager: _dropped, ...legacy } = member;
 
     expect(teamDtoSchema.parse(team)).toEqual(team);
@@ -413,7 +442,7 @@ describe('team and user schemas with the welfare and asset manager flags', () =>
       name: '홍길동',
       slackId: 'U012AB3CD',
       character: CHARACTER,
-      team: { id: 't1', department: '보안연구소', name: '디자인팀', code: 'ABC234', role: 'member', welfareManager: true, assetManager: true, parkingManager: false },
+      team: { id: 't1', department: '보안연구소', name: '디자인팀', code: 'ABC234', role: 'member', welfareManager: true, assetManager: true, parkingManager: false, weeklyReportManager: false },
       pendingJoin: null,
       operator: false,
     };

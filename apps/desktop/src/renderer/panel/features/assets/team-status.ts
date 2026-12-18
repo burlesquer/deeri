@@ -1,62 +1,67 @@
-import { ASSET_LIMITS, type AssetTeamDto, type AssetTeamMemberDto } from '@deeri/shared';
+import type { AssetCollectionMemberSummaryDto, AssetConfirmStatus, AssetTeamDto, AssetTeamMemberDto, CollectionSignStatus } from '@deeri/shared';
+import { collectionCard, lapsedStateText, namesText, signMark, signStateText, unsignedLine, type CollectCard, type SignMark } from '../collections/collection-text';
+import { LIST_CHANGED_TEXT, type RequestPerson } from '../collections/request-people';
 import { countText } from './asset-rows';
-import { DEEMED_LABEL } from '../welfare/sign-deadline';
-import { collectionName } from './format';
-import { signedStateText } from './sheet';
-import { remainingLabel } from './status-card';
 
 /** 취합 화면(자산 관리자)의 문구: 취합 카드와 팀원 줄. (순수 계산) 상태는 서버가 말한 대로 따르고, 이 PC의 시계는 남은 시간 글에만 쓴다. */
 
-/** 취합이 진행 중인 동안 다시 묻는 간격: 모두 서명하면 엑셀 버튼이 저절로 열린다. */
+/** 취합이 진행 중인 동안 다시 묻는 간격: 누가 서명했는지 따라간다. */
 export const TEAM_REFRESH_MS = 30_000;
 
-type Member = Pick<AssetTeamMemberDto, 'status' | 'confirmedAt' | 'assetCount' | 'sharedCount'>;
-type Team = Pick<AssetTeamDto, 'collection' | 'members'>;
+type Member = Pick<AssetTeamMemberDto, 'status' | 'confirmedAt' | 'askedAgain' | 'listChanged' | 'assetCount' | 'sharedCount'>;
+
+/** 자산은 서명 완료를 confirmed라고 부른다(이전 앱과 같은 이름을 쓴다). */
+export const toSignStatus = (status: AssetConfirmStatus | null): CollectionSignStatus | null =>
+  status === 'confirmed' ? 'signed' : status;
 
 /** 팀원 한 사람의 취합 상태. 취합이 없거나 대상이 아니면(그 뒤에 들어온 팀원) null */
-export function memberStateText(member: Pick<Member, 'status' | 'confirmedAt'>): string | null {
-  if (member.status === null) return null;
-  if (member.status === 'confirmed') return signedStateText(member.confirmedAt);
-  return member.status === 'deemed' ? DEEMED_LABEL : '서명 전';
+export function memberStateText(member: Pick<Member, 'status' | 'confirmedAt' | 'askedAgain' | 'listChanged'>): string | null {
+  const status = toSignStatus(member.status);
+  if (status === null) return null;
+  return member.listChanged ? LIST_CHANGED_TEXT : signStateText({ status, signedAt: member.confirmedAt, askedAgain: member.askedAgain });
 }
 
-/** 팀원 줄의 둘째 줄 조각들: "자산 6건 (공용 2건)", "서명 완료 12월 9일" */
-export function memberMeta(member: Member): readonly string[] {
-  const state = memberStateText(member);
-  return [countText(member.assetCount, member.sharedCount), ...(state === null ? [] : [state])];
+/** 줄 끝의 표시. 서명했어도 그 뒤에 목록이 바뀌었으면 느낌표로 알린다. lapsed: 새로 취합할 차례라 지난 서명은 표시하지 않는다. */
+export function memberMark(
+  { status, listChanged }: Pick<Member, 'status' | 'listChanged'>,
+  lapsed = false,
+): { mark: SignMark | null; alertLabel?: string } {
+  if (listChanged) return { mark: 'alert', alertLabel: LIST_CHANGED_TEXT };
+  return { mark: lapsed ? null : signMark(toSignStatus(status)) };
 }
 
-export interface TeamCard {
-  /** 취합이 진행 중인지 (진행 중이면 느낌표) */
-  active: boolean;
-  lead: string;
-  note: string;
+/** 요청 창에서 고를 사람들 */
+export const requestPeople = (members: readonly AssetTeamMemberDto[]): readonly RequestPerson[] =>
+  members.map(({ userId, nickname, name, status, confirmedAt }) => ({
+    userId,
+    nickname,
+    name,
+    status: toSignStatus(status),
+    signedAt: confirmedAt,
+  }));
+
+/** 팀원 줄의 둘째 줄: "자산 6건 (공용 2건) · 서명 완료 12월 9일" */
+export function memberMeta(member: Member, lapsed = false): string {
+  const past = lapsed && !member.listChanged;
+  const state = past ? lapsedStateText({ status: toSignStatus(member.status), signedAt: member.confirmedAt }) : memberStateText(member);
+  return [countText(member.assetCount, member.sharedCount), state].filter((part) => part !== null).join(' · ');
 }
 
-export const NO_COLLECTION_LEAD = '취합 알림을 보낸 적이 없습니다.';
-export const NO_COLLECTION_NOTE = '엑셀은 지금 적혀 있는 그대로 받습니다.';
-export const ACTIVE_NOTE = '모두 서명하거나 기한이 지나면 엑셀을 받을 수 있습니다.';
-export const ENDED_NOTE = '엑셀을 받거나 새 취합 알림을 보낼 수 있습니다.';
+/** 지난 취합에서 서명할 때의 건수. 서명하지 않았으면 null */
+export const pastCountText = ({
+  assetCount,
+  sharedCount,
+}: Pick<AssetCollectionMemberSummaryDto, 'assetCount' | 'sharedCount'>): string | null =>
+  assetCount === null ? null : countText(assetCount, sharedCount ?? 0);
 
-/** 취합 카드: "12월 9일 취합 · 4명 중 3명 서명 · 41시간 남음". 취합이 없거나 끝났으면 평범한 한 문장이다. */
-export function teamCard(team: Team, now: number): TeamCard {
-  const { collection, members } = team;
-  if (!collection) return { active: false, lead: NO_COLLECTION_LEAD, note: NO_COLLECTION_NOTE };
-  if (!collection.active) {
-    return { active: false, lead: `${collectionName(collection)}이 끝났습니다.`, note: ENDED_NOTE };
-  }
-  // 취합 뒤에 들어온 팀원은 대상이 아니다.
-  const targets = members.filter((member) => member.status !== null);
-  const confirmed = targets.filter((member) => member.status === 'confirmed').length;
-  return {
-    active: true,
-    lead: `${collectionName(collection)} · ${targets.length}명 중 ${confirmed}명 서명 · ${remainingLabel(collection.deadline, now)}`,
-    note: ACTIVE_NOTE,
-  };
+/** 가장 최근 취합의 카드 */
+export function teamCard({ collection, members }: Pick<AssetTeamDto, 'collection' | 'members'>, now: number): CollectCard {
+  if (!collection) return { mark: null, lead: '취합 요청 전', notes: [] };
+  const unsigned = members.filter(({ status }) => status === 'pending' || status === 'deemed').map(({ nickname }) => nickname);
+  const card = collectionCard(collection, { who: unsignedLine(unsigned, collection), signedNote: null, now });
+  const changed = members.filter(({ listChanged }) => listChanged).map(({ nickname }) => nickname);
+  return changed.length === 0 ? card : { ...card, notes: [...card.notes, `서명 후 내용이 바뀐 사람: ${namesText(changed)}`] };
 }
-
-export const SEND_CONFIRM_MESSAGE = `팀원 모두(나 포함)에게 슬랙 DM으로 취합 알림을 보낼까요?\n모두 자산 확인서에 서명해야 합니다. 기한은 보낸 때부터 ${ASSET_LIMITS.submitWindowHours}시간이고, 지나면 ${DEEMED_LABEL}으로 처리됩니다.`;
-export const SENT_NOTICE = '취합 알림을 보냈습니다.';
 
 /** 다운로드 뒤에 보여 줄 한 줄 */
 export const ledgerResultText = (result: { saved: boolean; fileName: string | null }): string =>

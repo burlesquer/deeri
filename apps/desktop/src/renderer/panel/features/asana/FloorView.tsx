@@ -1,3 +1,4 @@
+import { WHY } from '../../why';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { floorLabel, type AsanaBooking, type AsanaDayView, type AsanaFloorId } from '../../../../common/asana';
 import { dayLabel, formatDuration, formatMin, kstToday, shiftDay } from '../../../../common/asana-time';
@@ -240,7 +241,7 @@ export function FloorView(props: FloorViewProps) {
               <span aria-hidden="true">~</span>
               <Stepper label="마감" value={formatMin(selection.endMin)} onStep={(delta) => adjust(0, delta)} />
               <span className="asana-pick-duration">{formatDuration(selection.endMin - selection.startMin)}</span>
-              <Button variant="primary" onClick={onBook} disabled={selectionPast}>
+              <Button variant="primary" onClick={onBook} disabled={selectionPast} why={WHY.slotPast}>
                 {editingGid ? '이 시간으로' : '예약하기'}
               </Button>
             </div>

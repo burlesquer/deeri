@@ -34,6 +34,15 @@ export type TeamSpaceRoute = (typeof TEAM_SPACE_ROUTES)[number];
 export const PARKING_ROUTES = ['parking-apply', 'parking-manage', 'parking-account'] as const;
 export type ParkingRoute = (typeof PARKING_ROUTES)[number];
 
+/** 주간보고서 화면들. 펫 메뉴의 주간보고서 하위 메뉴에서 열린다. 취합과 관리자 설정은 주간보고서 관리자만 쓴다(weekly-report-access.ts). */
+export const WEEKLY_REPORT_ROUTES = [
+  'weekly-report-write',
+  'weekly-report-status',
+  'weekly-report-collect',
+  'weekly-report-admin',
+] as const;
+export type WeeklyReportRoute = (typeof WEEKLY_REPORT_ROUTES)[number];
+
 export const PANEL_ROUTES = [
   'update',
   'login',
@@ -49,6 +58,7 @@ export const PANEL_ROUTES = [
   ...MAILPLUG_ROUTES,
   ...ASSET_ROUTES,
   ...PARKING_ROUTES,
+  ...WEEKLY_REPORT_ROUTES,
 ] as const;
 export type PanelRoute = (typeof PANEL_ROUTES)[number];
 

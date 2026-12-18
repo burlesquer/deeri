@@ -1,3 +1,4 @@
+import { attendeesFullWhy, whyProps } from '../../why';
 import { useMemo, useState } from "react";
 import { ASANA_LIMITS, type AsanaPerson } from "../../../../common/asana";
 import { paginate } from "../../../shared/paginate";
@@ -114,7 +115,8 @@ export function AttendeePicker({
                 className="asana-person"
                 role="checkbox"
                 aria-checked={on}
-                disabled={disabled || (!on && full)}
+                disabled={disabled}
+                {...whyProps(!disabled && !on && full, attendeesFullWhy(ASANA_LIMITS.attendeesMax))}
                 onClick={() => toggle(person)}
               >
                 <span className="asana-person-box" aria-hidden="true" />

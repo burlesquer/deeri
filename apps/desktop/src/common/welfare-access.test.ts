@@ -34,13 +34,14 @@ const team = (welfareManager: boolean): NonNullable<UserDto['team']> => ({
   code: 'ABC234',
   role: 'member',
   welfareManager,
-  assetManager: false, parkingManager: false,
+  assetManager: false, parkingManager: false, weeklyReportManager: false,
 });
 const overview = (patch: Partial<WelfareOverviewDto> = {}): WelfareOverviewDto => ({
   accountStatus: 'verified',
   isManager: false,
   balanceReady: true,
   badges: { account: false, transactions: false, capture: false, members: false },
+  captureMonth: null,
   ...patch,
 });
 const access = (patch: Partial<WelfareAccess> = {}): WelfareAccess => ({

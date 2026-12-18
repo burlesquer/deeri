@@ -40,6 +40,7 @@ export const IPC = {
   teamWelfareManager: 'team:welfare-manager',
   teamAssetManager: 'team:asset-manager',
   teamParkingManager: 'team:parking-manager',
+  teamWeeklyReportManager: 'team:weekly-report-manager',
 
   welfareOverview: 'welfare:overview',
   welfareAccount: 'welfare:account',
@@ -64,6 +65,15 @@ export const IPC = {
   welfareAdminSlackSet: 'welfare:admin-slack-set',
   welfareAdminSlackClear: 'welfare:admin-slack-clear',
   welfareLedgerStatus: 'welfare:ledger-status',
+  welfareAdminCollections: 'welfare:admin-collections',
+  welfareAdminCollectionRequest: 'welfare:admin-collection-request',
+  welfareAdminCollectionDetail: 'welfare:admin-collection-detail',
+  welfareAdminCollectionDeadline: 'welfare:admin-collection-deadline',
+  welfareAdminCollectionRecall: 'welfare:admin-collection-recall',
+  welfareAdminCollectionMember: 'welfare:admin-collection-member',
+  welfareAdminCollectionLedger: 'welfare:admin-collection-ledger',
+  welfareAdminAutoCollection: 'welfare:admin-auto-collection',
+  welfareAdminAutoCollectionSave: 'welfare:admin-auto-collection-save',
   welfareLedgerDownload: 'welfare:ledger-download',
   /** 패널 → 메인: 복후비 상태(인증, 신규 내역, 서명, 전월 잔액)가 바뀌었다 */
   welfareNotifyChanged: 'welfare:notify-changed',
@@ -79,17 +89,64 @@ export const IPC = {
   assetsItemDelete: 'assets:item-delete',
   assetsConfirm: 'assets:confirm',
   assetsSignature: 'assets:signature',
+  assetsMyCollections: 'assets:my-collections',
+  assetsMySheet: 'assets:my-sheet',
   assetsAdminTeam: 'assets:admin-team',
   assetsAdminMember: 'assets:admin-member',
-  assetsAdminCollectionSend: 'assets:admin-collection-send',
+  assetsAdminCollections: 'assets:admin-collections',
+  assetsAdminCollectionRequest: 'assets:admin-collection-request',
+  assetsAdminCollectionDetail: 'assets:admin-collection-detail',
+  assetsAdminCollectionDeadline: 'assets:admin-collection-deadline',
+  assetsAdminCollectionRecall: 'assets:admin-collection-recall',
+  assetsAdminCollectionMember: 'assets:admin-collection-member',
+  assetsAdminCollectionLedger: 'assets:admin-collection-ledger',
+  assetsAdminAutoCollection: 'assets:admin-auto-collection',
+  assetsAdminAutoCollectionSave: 'assets:admin-auto-collection-save',
   assetsAdminLedgerDownload: 'assets:admin-ledger-download',
   assetsAdminSlackGet: 'assets:admin-slack-get',
   assetsAdminSlackSet: 'assets:admin-slack-set',
   assetsAdminSlackClear: 'assets:admin-slack-clear',
-  /** 패널 → 메인: 팀 자산 상태(기한 지남 등)가 바뀌었다 */
+  /** 패널 → 메인: 팀 자산 상태(기한이 지남 등)가 바뀌었다 */
   assetsNotifyChanged: 'assets:notify-changed',
   /** 메인 → 두 창: 팀 자산 요약을 다시 받아야 한다 */
   assetsChanged: 'assets:changed',
+
+  weeklyReportOverview: 'weekly-report:overview',
+  weeklyReportMine: 'weekly-report:mine',
+  weeklyReportEntryCreate: 'weekly-report:entry-create',
+  weeklyReportEntryUpdate: 'weekly-report:entry-update',
+  weeklyReportEntryDelete: 'weekly-report:entry-delete',
+  weeklyReportPrevious: 'weekly-report:previous',
+  weeklyReportImport: 'weekly-report:import',
+  weeklyReportSign: 'weekly-report:sign',
+  weeklyReportSignature: 'weekly-report:signature',
+  weeklyReportStatus: 'weekly-report:status',
+  weeklyReportAdminTeam: 'weekly-report:admin-team',
+  weeklyReportAdminMember: 'weekly-report:admin-member',
+  weeklyReportAdminCollections: 'weekly-report:admin-collections',
+  weeklyReportAdminCollectionRequest: 'weekly-report:admin-collection-request',
+  weeklyReportAdminCollectionDetail: 'weekly-report:admin-collection-detail',
+  weeklyReportAdminCollectionDeadline: 'weekly-report:admin-collection-deadline',
+  weeklyReportAdminCollectionRecall: 'weekly-report:admin-collection-recall',
+  weeklyReportAdminCollectionMember: 'weekly-report:admin-collection-member',
+  weeklyReportAdminCollectionLedger: 'weekly-report:admin-collection-ledger',
+  weeklyReportAdminAutoCollection: 'weekly-report:admin-auto-collection',
+  weeklyReportAdminAutoCollectionSave: 'weekly-report:admin-auto-collection-save',
+  weeklyReportAdminCompile: 'weekly-report:admin-compile',
+  weeklyReportAdminCompileProject: 'weekly-report:admin-compile-project',
+  weeklyReportAdminCompileSummary: 'weekly-report:admin-compile-summary',
+  weeklyReportAdminCompileKind: 'weekly-report:admin-compile-kind',
+  weeklyReportAdminLedgerDownload: 'weekly-report:admin-ledger-download',
+  weeklyReportAdminOptions: 'weekly-report:admin-options',
+  weeklyReportAdminProjectsSet: 'weekly-report:admin-projects-set',
+  weeklyReportAdminKindsSet: 'weekly-report:admin-kinds-set',
+  weeklyReportAdminSlackGet: 'weekly-report:admin-slack-get',
+  weeklyReportAdminSlackSet: 'weekly-report:admin-slack-set',
+  weeklyReportAdminSlackClear: 'weekly-report:admin-slack-clear',
+  /** 패널 → 메인: 취합 상태(기한이 지남 등)가 바뀌었다 */
+  weeklyReportNotifyChanged: 'weekly-report:notify-changed',
+  /** 메인 → 두 창: 주간보고서 요약을 다시 받아야 한다 */
+  weeklyReportChanged: 'weekly-report:changed',
 
   teamSpaceOverview: 'team-space:overview',
   teamSpacePosts: 'team-space:posts',
@@ -226,6 +283,10 @@ export const IPC = {
   /** 펫 창 → 메인: 고정한 메뉴가 보고 있는 단계. 다시 켰을 때 그 단계로 펼치려고 기억한다. */
   petPinMenuLevel: 'pet:pin-menu-level',
   petPanelHidden: 'pet:panel-hidden',
+  /** 패널 창 → 메인: 캐릭터가 할 말(꺼진 버튼을 눌렀을 때의 까닭) */
+  petTell: 'pet:tell',
+  /** 메인 → 펫 창: 그 말을 말풍선으로 띄운다 */
+  petTold: 'pet:told',
   /** 창의 왼쪽·위가 잘려 나간 만큼(common/pet-layout.ts의 clipPetWindow). macOS에서 모니터가 여러 대일 때만 0이 아니다. */
   petCut: 'pet:cut',
   /** 메인 → 펫 창: 잘려 나간 만큼이 달라졌다(창을 옮기기 직전에 보낸다) */
@@ -244,3 +305,29 @@ export const IPC = {
 export const DEV_FLAG = '--deeri-dev';
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC];
+
+/** 취합을 다루는 채널 묶음. 세 기능이 같은 요청을 이름만 달리해 쓴다(common/collection-payloads.ts). */
+export interface CollectionChannels {
+  list: IpcChannel;
+  request: IpcChannel;
+  detail: IpcChannel;
+  deadline: IpcChannel;
+  recall: IpcChannel;
+  ledger: IpcChannel;
+  auto: IpcChannel;
+  autoSave: IpcChannel;
+}
+
+const collectionChannels = (feature: 'weeklyReport' | 'assets' | 'welfare'): CollectionChannels => ({
+  list: IPC[`${feature}AdminCollections`],
+  request: IPC[`${feature}AdminCollectionRequest`],
+  detail: IPC[`${feature}AdminCollectionDetail`],
+  deadline: IPC[`${feature}AdminCollectionDeadline`],
+  recall: IPC[`${feature}AdminCollectionRecall`],
+  ledger: IPC[`${feature}AdminCollectionLedger`],
+  auto: IPC[`${feature}AdminAutoCollection`],
+  autoSave: IPC[`${feature}AdminAutoCollectionSave`],
+});
+export const WEEKLY_REPORT_COLLECTION_CHANNELS = collectionChannels('weeklyReport');
+export const ASSET_COLLECTION_CHANNELS = collectionChannels('assets');
+export const WELFARE_COLLECTION_CHANNELS = collectionChannels('welfare');

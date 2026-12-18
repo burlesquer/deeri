@@ -58,10 +58,10 @@ export function CharacterSprite({
   label,
 }: CharacterSpriteProps) {
   const px = Math.max(1, Math.round(scale));
-  const { admin, welfare, asset, parking } = armbands;
+  const { admin, welfare, asset, parking, report } = armbands;
   const composed = useMemo(
-    () => composeCharacter(character, { armbands: { admin, welfare, asset, parking } }),
-    [character, admin, welfare, asset, parking],
+    () => composeCharacter(character, { armbands: { admin, welfare, asset, parking, report } }),
+    [character, admin, welfare, asset, parking, report],
   );
   // 둥실 애니메이션의 한 걸음이 스프라이트 1칸이 되도록 배율을 CSS로 넘긴다.
   const style = { '--sprite-px': `${px}px` } as CSSProperties;

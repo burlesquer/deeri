@@ -10,6 +10,7 @@ import {
   petMenuLevelSchema,
   petSeqSchema,
 } from '../../common/payloads';
+import { petTellSchema } from '../../common/pet-bubble';
 import { ok } from '../../common/result';
 import { isAssetRoute, isPublicRoute, isWelfareRoute, panelRouteSchema, type PanelRoute } from '../../common/routes';
 import { assetAccess, resolveAssetRoute } from '../../common/assets-access';
@@ -19,6 +20,7 @@ import { isOperatorRoute, resolveOperatorRoute } from '../../common/operator-acc
 import { isAsanaRoute, resolveAsanaRoute } from '../../common/asana-access';
 import { isMailplugRoute, resolveMailplugRoute } from '../../common/mailplug-access';
 import { isParkingRoute, parkingAccess, resolveParkingRoute } from '../../common/parking-access';
+import { isWeeklyReportRoute, resolveWeeklyReportRoute, weeklyReportAccess } from '../../common/weekly-report-access';
 import { resolveWelfareRoute, welfareAccess } from '../../common/welfare-access';
 import { logError } from '../log';
 import type { IpcContext } from './context';
@@ -68,6 +70,11 @@ export function registerWindowIpc(router: IpcRouter, ctx: IpcContext): void {
       const target = resolveTeamSpaceRoute(route, user.team !== null);
       return panel.open(target.route, target.notice);
     }
+    // 주간보고서: 팀이 없으면 팀원 화면으로, 관리자 전용 화면은 주간보고서 관리자가 아니면 작성으로 보낸다.
+    if (isWeeklyReportRoute(route)) {
+      const target = resolveWeeklyReportRoute(route, weeklyReportAccess(user));
+      return panel.open(target.route, target.notice);
+    }
     if (!isWelfareRoute(route)) return panel.open(route);
     const overview = await welfare.overviewFor(user);
     // 기다리는 사이 로그아웃했거나 계정이 바뀌었으면 처음부터 다시 판단한다.
@@ -100,6 +107,7 @@ export function registerWindowIpc(router: IpcRouter, ctx: IpcContext): void {
   router.on(IPC.panelClose, noPayloadSchema, () => panel.hide());
   router.on(IPC.panelFitHeight, panelHeightSchema, (height) => panel.fitHeight(height));
   router.on(IPC.panelSetViewer, panelViewerSchema, (on) => panel.setViewer(on));
+  router.on(IPC.petTell, petTellSchema, (text) => pet.tell(text));
   router.query(IPC.panelGetRoute, () => panel.getLocation());
 
   router.handle(IPC.clipboardCopy, clipboardTextSchema, (text) => {

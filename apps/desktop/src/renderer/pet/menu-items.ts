@@ -4,6 +4,7 @@ import type {
   SupportOverviewDto,
   TeamSpaceOverviewDto,
   UserDto,
+  WeeklyReportOverviewDto,
   WelfareOverviewDto,
 } from '@deeri/shared';
 import type { AsanaStatus } from '../../common/asana';
@@ -16,6 +17,7 @@ import { arrangeMenu, DEFAULT_MENU_PREFS, type MenuPrefs } from '../../common/me
 import type { AsanaRoute, MailplugRoute, PanelRoute, ParkingRoute, WelfareRoute } from '../../common/routes';
 import { hasSupportNews } from '../../common/support';
 import { requestBadge } from '../../common/team-rules';
+import { weeklyReportAccess } from '../../common/weekly-report-access';
 import {
   isWelfareBalanceRoute,
   WELFARE_ACCOUNT_ROUTE,
@@ -28,8 +30,8 @@ import { lockHint, type LockReason } from './lock-reason';
 
 export { CHECKING_HINT, NEEDS_TEAM_HINT, NEEDS_TEAM_SPACE_HINT } from './lock-reason';
 
-/** 메뉴의 단계. 복리후생비, 아사나, 메일플러그, 자산, 주차, 팀을 누르면 칩 목록이 하위 메뉴로 바뀐다. */
-export type MenuLevel = 'main' | 'welfare' | 'asana' | 'mailplug' | 'assets' | 'parking' | 'team';
+/** 메뉴의 단계. 복리후생비, 아사나, 메일플러그, 자산, 주차, 주간보고서, 팀을 누르면 칩 목록이 하위 메뉴로 바뀐다. */
+export type MenuLevel = 'main' | 'welfare' | 'asana' | 'mailplug' | 'assets' | 'parking' | 'weeklyReport' | 'team';
 
 export type MenuAction =
   | { kind: 'panel'; route: PanelRoute }
@@ -76,6 +78,8 @@ export interface MenuState {
   assets?: AssetOverviewDto | null;
   /** 주차 요약. 아직 못 받았거나 팀이 없으면 null(또는 생략) */
   parking?: ParkingOverviewDto | null;
+  /** 주간보고서 요약. 아직 못 받았거나 팀이 없으면 null(또는 생략) */
+  weeklyReport?: WeeklyReportOverviewDto | null;
   /** 팀 게시판·일정 요약. 아직 못 받았거나 팀이 없으면 null(또는 생략) */
   teamSpace?: TeamSpaceOverviewDto | null;
   /** 안 읽은 공지와 새 답글의 수. 아직 못 받았으면 null(또는 생략) */
@@ -90,6 +94,7 @@ export const ASANA_MENU_ID = 'asana';
 export const MAILPLUG_MENU_ID = 'mailplug';
 export const ASSETS_MENU_ID = 'assets';
 export const PARKING_MENU_ID = 'parking';
+export const WEEKLY_REPORT_MENU_ID = 'weekly-report';
 /** 처음 메뉴의 팀 칩. (그 아래 팀원 칩의 id는 화면 이름 'team'이다) */
 export const TEAM_MENU_ID = 'team-menu';
 
@@ -129,7 +134,7 @@ const LOGGED_OUT_ITEMS: readonly MenuItem[] = [
 
 /**
  * 하위 메뉴 칩이 잠긴 이유. 열 수 있으면 null. (메인 프로세스와 패널 라우터의 resolveWelfareRoute와 같은 규칙이다.)
- * 잠긴 계정(재인증 필요)과 인증 전에는 계정만 열리고, 전월 잔액이 없으면 사용내역·알림이 잠긴다. 다운로드와 관리자 설정은 잔액과 상관없다.
+ * 잠긴 계정(재인증 필요)과 인증 전에는 계정만 열리고, 전월 잔액이 없으면 사용내역·알림이 잠긴다. 취합과 관리자 설정은 잔액과 상관없다.
  */
 export function welfareLockReason(route: WelfareRoute, access: WelfareAccess): LockReason | null {
   if (route === WELFARE_ACCOUNT_ROUTE) return null;
@@ -151,7 +156,7 @@ const welfareItem = (
   badge: MenuBadge | null,
 ): MenuItem => ({ ...locked(panelItem(route, label, icon), welfareLockReason(route, access)), badge });
 
-/** 복리후생비 하위 메뉴: 사용내역, 알림, 계정, (복후비 관리자만) 다운로드, 관리자 설정, 뒤로 가기 */
+/** 복리후생비 하위 메뉴: 사용내역, 알림, 계정, (복후비 관리자만) 취합, 관리자 설정, 뒤로 가기 */
 export function welfareMenuItems(user: UserDto | null, overview: WelfareOverviewDto | null): readonly MenuItem[] {
   const access = welfareAccess(user, overview);
   const badges = overview?.badges;
@@ -167,7 +172,7 @@ export function welfareMenuItems(user: UserDto | null, overview: WelfareOverview
     welfareItem('welfare-account', '계정', 'key', access, alert(Boolean(badges?.account), '우리카드 인증이 필요합니다')),
     ...(access.isManager
       ? [
-          welfareItem('welfare-download', '다운로드', 'down', access, null),
+          welfareItem('welfare-download', '취합', 'down', access, null),
           welfareItem(
             'welfare-admin',
             '관리자 설정',
@@ -329,6 +334,30 @@ function parkingEntry(user: UserDto, overview: ParkingOverviewDto | null): MenuI
   return { ...entry, badge: forManager ?? parkingResultBadge(overview) };
 }
 
+export const WEEKLY_REPORT_ALERT_LABEL = '주간보고서를 제출해 주세요';
+
+/** 주간보고서 하위 메뉴: 작성, 현황, (주간보고서 관리자만) 취합, 관리자 설정, 뒤로 가기. 제출 알림을 받고 서명 전이면 작성에 느낌표가 붙는다. */
+export function weeklyReportMenuItems(user: UserDto | null, overview: WeeklyReportOverviewDto | null): readonly MenuItem[] {
+  return [
+    {
+      ...panelItem('weekly-report-write', '작성', 'pencil'),
+      badge: alert(overview?.badge === true, WEEKLY_REPORT_ALERT_LABEL),
+    },
+    panelItem('weekly-report-status', '현황', 'list'),
+    ...(weeklyReportAccess(user).isManager
+      ? [panelItem('weekly-report-collect', '취합', 'down'), panelItem('weekly-report-admin', '관리자 설정', 'gear')]
+      : []),
+    BACK_ITEM,
+  ];
+}
+
+/** 처음 메뉴의 주간보고서 칩: 팀이 없으면 잠기고, 작성에 느낌표가 있으면 여기에도 붙는다. */
+function weeklyReportEntry(user: UserDto, overview: WeeklyReportOverviewDto | null): MenuItem {
+  const entry = item(WEEKLY_REPORT_MENU_ID, '주간보고서', 'report', { kind: 'submenu', level: 'weeklyReport' });
+  if (!user.team) return locked(entry, 'no-team');
+  return { ...entry, badge: alert(overview?.badge === true, WEEKLY_REPORT_ALERT_LABEL) };
+}
+
 /** 관리자에게만, 승인을 기다리는 가입 요청 수를 팀원 칩(과 처음 메뉴의 팀 칩)에 붙인다. */
 function teamBadge(user: UserDto, requestCount: number): MenuBadge | null {
   const text = isTeamAdmin(user) ? requestBadge(requestCount) : null;
@@ -377,43 +406,24 @@ function teamEntry(user: UserDto, requestCount: number, overview: TeamSpaceOverv
   return { ...entry, badge: news ? alert(true, TEAM_NEWS_ALERT_LABEL) : teamBadge(user, requestCount) };
 }
 
-/** 처음 메뉴에서 사용자가 숨기거나 옮길 수 있는 칩 하나 */
-interface CustomEntry {
-  item: MenuItem;
-  /** 확인하거나 처리할 것이 있다: 숨겨 두었어도 그동안은 보인다. */
-  calls: boolean;
-}
-
-/**
- * 사용자가 숨기거나 옮길 수 있는 칩들. 기본 순서다.
- * 쓰기 시작하라는 안내(아사나 계정 등록, 메일플러그 로그인, 팀 만들기·들어가기)는 숨긴 칩을 다시 불러내지 않는다:
- * 쓰지 않아서 숨긴 메뉴가 끝내 숨겨지지 않기 때문이다.
- */
-function customEntries(state: MenuState, user: UserDto): readonly CustomEntry[] {
-  const { requestCount, overview } = state;
-  const welfare = welfareEntry(user, overview);
-  const assets = assetsEntry(user, state.assets ?? null);
-  const parking = parkingEntry(user, state.parking ?? null);
-  // 팀이 없는 사람도 여기(팀 → 팀원)서 팀에 들어가거나 새 팀을 만든다.
-  const team = teamEntry(user, requestCount, state.teamSpace ?? null);
+/** 사용자가 숨기거나 옮길 수 있는 칩들. 기본 순서다. 숨긴 칩은 배지가 붙어도 보이지 않는다. */
+function customEntries(state: MenuState, user: UserDto): readonly MenuItem[] {
   return [
-    { item: welfare, calls: welfare.badge !== null },
-    // 새로 참석하게 된 회의는 숨긴 칩도 불러낸다(계정 등록 안내는 불러내지 않는다).
-    {
-      item: asanaEntry(state.asana ?? null, state.asanaNews ?? 0),
-      calls: state.asana === 'invalid' || (state.asana === 'verified' && (state.asanaNews ?? 0) > 0),
-    },
-    { item: mailplugEntry(state.mailplug ?? null), calls: state.mailplug === 'expired' },
-    ...FEATURES.map((feature) => ({ item: panelItem(feature.id, feature.label, feature.icon), calls: false })),
-    { item: assets, calls: assets.badge !== null },
-    { item: parking, calls: parking.badge !== null },
-    { item: team, calls: user.team !== null && team.badge !== null },
+    welfareEntry(user, state.overview),
+    asanaEntry(state.asana ?? null, state.asanaNews ?? 0),
+    mailplugEntry(state.mailplug ?? null),
+    ...FEATURES.map((feature) => panelItem(feature.id, feature.label, feature.icon)),
+    assetsEntry(user, state.assets ?? null),
+    parkingEntry(user, state.parking ?? null),
+    weeklyReportEntry(user, state.weeklyReport ?? null),
+    // 팀이 없는 사람도 여기(팀 → 팀원)서 팀에 들어가거나 새 팀을 만든다.
+    teamEntry(user, state.requestCount, state.teamSpace ?? null),
   ];
 }
 
 /** 메뉴 설정 화면에 늘어놓을 칩들(이름과 그림). 기본 순서다. */
 export function customMenuItems(user: UserDto): readonly MenuItem[] {
-  return customEntries({ user, level: 'main', requestCount: 0, overview: null }, user).map((entry) => entry.item);
+  return customEntries({ user, level: 'main', requestCount: 0, overview: null }, user);
 }
 
 export const OPERATOR_MENU_ID = 'operator';
@@ -434,23 +444,20 @@ export function fixedMenuItems(user: UserDto | null = null, support: SupportOver
 }
 
 function mainMenuItems(state: MenuState, user: UserDto): readonly MenuItem[] {
-  const entries = customEntries(state, user);
-  const calling = new Set(entries.filter((entry) => entry.calls).map((entry) => entry.item.id));
-  const shown = arrangeMenu(
-    entries.map((entry) => entry.item),
-    state.prefs ?? DEFAULT_MENU_PREFS,
-    (entry) => calling.has(entry.id),
-  );
+  const shown = arrangeMenu(customEntries(state, user), state.prefs ?? DEFAULT_MENU_PREFS);
   return [...shown, ...fixedMenuItems(user, state.support ?? null)];
 }
 
+/** 팀이 있어야 볼 수 있는 하위 메뉴 */
+const TEAM_LEVELS: readonly MenuLevel[] = ['welfare', 'assets', 'parking', 'weeklyReport'];
+
 /**
- * 하위 메뉴는 로그인한 사용자에게만 있고, 복리후생비와 자산, 주차는 팀도 있어야 한다. (팀 하위 메뉴는 팀이 없어도 열린다.)
+ * 하위 메뉴는 로그인한 사용자에게만 있고, 복리후생비와 자산, 주차, 주간보고서는 팀도 있어야 한다. (팀 하위 메뉴는 팀이 없어도 열린다.)
  * 그사이 로그아웃하거나 팀을 나갔으면 처음 메뉴로 돌아간다.
  */
 export function effectiveLevel(level: MenuLevel, user: UserDto | null): MenuLevel {
   if (!user) return 'main';
-  return (level === 'welfare' || level === 'assets' || level === 'parking') && !user.team ? 'main' : level;
+  return TEAM_LEVELS.includes(level) && !user.team ? 'main' : level;
 }
 
 /** 펫을 눌렀을 때 뜨는 메뉴 칩 목록. 위에서 아래로 쌓이는 순서다. */
@@ -463,6 +470,7 @@ export function menuItems(state: MenuState): readonly MenuItem[] {
   if (level === 'mailplug') return mailplugMenuItems(state.mailplug ?? null);
   if (level === 'assets') return assetsMenuItems(user, state.assets ?? null);
   if (level === 'parking') return parkingMenuItems(user, state.parking ?? null);
+  if (level === 'weeklyReport') return weeklyReportMenuItems(user, state.weeklyReport ?? null);
   if (level === 'team') return teamMenuItems(user, state.requestCount, state.teamSpace ?? null);
   return mainMenuItems(state, user);
 }

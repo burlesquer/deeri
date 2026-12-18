@@ -1,10 +1,11 @@
 import { TEAM_SPACE_LIMITS } from '@deeri/shared';
+import { CAL_DAY_HEIGHT_PX } from '../../../shared/calendar/month-grid';
 import { ERROR_NOTICE_ALLOWANCE, PANEL_CHROME_HEIGHT, PANEL_MAX_HEIGHT } from '../team/team-layout';
 
 /**
  * 팀 게시판·일정 화면의 높이 예산. (순수 계산)
  * 패널 창은 800px을 넘지 못하고 이 화면들에는 스크롤이 생겨서는 안 되므로, 글자 수 제한(TEAM_SPACE_LIMITS)이 만드는
- * 가장 긴 경우가 한 화면에 들어가는지 여기서 계산한다. 값은 team-space.css / team.css / ui.css / welfare.css의 치수와 같아야 한다.
+ * 가장 긴 경우가 한 화면에 들어가는지 여기서 계산한다. 값은 team-space.css / team.css / ui.css / welfare.css / calendar.css의 치수와 같아야 한다.
  */
 export const CONTENT_MAX_HEIGHT = PANEL_MAX_HEIGHT - PANEL_CHROME_HEIGHT;
 export { ERROR_NOTICE_ALLOWANCE };
@@ -65,8 +66,8 @@ export const postTitleLines = (): number =>
 /** 한 쪽에 보여 줄 댓글 수 */
 export const COMMENTS_PAGE_SIZE = 3;
 
-export const postBodyWorstLines = (): number =>
-  worstWrappedLines(TEAM_SPACE_LIMITS.postBodyMax, TEAM_SPACE_LIMITS.postBodyLinesMax, charsPerLine(POST_BODY_TEXT_WIDTH));
+/** 글 보기의 가장 많은 줄 수: 글쓰기가 보이는 줄로 제한하고, 글 보기는 입력칸보다 넓어 줄이 더 늘지 않는다. */
+export const postBodyWorstLines = (): number => TEAM_SPACE_LIMITS.postBodyLinesMax;
 
 const listHeight = (rows: number, rowHeight: number = MEMBER_ROW): number =>
   rows * rowHeight + (rows + 1) * BORDER;
@@ -85,9 +86,8 @@ export function postViewHeight(bodyLines: number, commentRows: number, withActio
 /** 글쓰기의 내용 입력칸: 제목 상자 안쪽 372 - 입력칸 테두리 6 - 여백 8×2 */
 export const TEXTAREA_TEXT_WIDTH = CONTENT_WIDTH - 4 - 6 - 24 - 6 - 16;
 
-/** 내용 입력칸의 줄 수: 가장 길게 접히는 글도 입력칸 안에서 스크롤 없이 보인다. */
-export const postTextareaRows = (): number =>
-  worstWrappedLines(TEAM_SPACE_LIMITS.postBodyMax, TEAM_SPACE_LIMITS.postBodyLinesMax, charsPerLine(TEXTAREA_TEXT_WIDTH));
+/** 내용 입력칸의 줄 수: 쓸 수 있는 줄 수와 같다. 칸이 차면 더 쓸 수 없다. */
+export const postTextareaRows = (): number => TEAM_SPACE_LIMITS.postBodyLinesMax;
 
 /** 입력칸 하나: 이름 줄 18 + 간격 4 + 입력칸 + 간격 4 + 글자 수 줄 18 */
 const fieldHeight = (input: number): number => SMALL_LINE + 4 + input + 4 + SMALL_LINE;
@@ -113,11 +113,11 @@ export function boardListHeight(rows: number): number {
 // ---------- 일정 ----------
 
 /** 한 쪽에 보여 줄 그날의 일정 수 */
-export const DAY_ENTRIES_PAGE_SIZE = 4;
+export const DAY_ENTRIES_PAGE_SIZE = 3;
 /** 달 이동 줄(24 + 그림자 자리 2) */
 const MONTH_NAV = 26;
-/** 달력: 위 테두리 + 요일 줄(20 + 선 3) + 주마다 (칸 38 + 선 3) */
-const calendarHeight = (weeks: number): number => BORDER + 20 + BORDER + weeks * (38 + BORDER);
+/** 달력: 위 테두리 + 요일 줄(20 + 선 3) + 주마다 한 칸 */
+const calendarHeight = (weeks: number): number => BORDER + 20 + BORDER + weeks * CAL_DAY_HEIGHT_PX;
 
 /** 일정 화면: 달 이동, 달력, 고른 날의 일정 한 쪽, 내 일정 추가 버튼 */
 export function scheduleScreenHeight(weeks: number, entryRows: number): number {

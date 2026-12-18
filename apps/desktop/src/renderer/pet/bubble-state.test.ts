@@ -153,3 +153,20 @@ describe('isBubbleContextChanged', () => {
     expect(isBubbleContextChanged(context, { ...context, awake: false })).toBe(true);
   });
 });
+
+describe('패널이 시킨 말', () => {
+  const tell = (text: string): BubbleEvent => ({ type: 'tell', text });
+
+  it('shows the words the panel sent, with no chip to mark', () => {
+    const shown = reduceBubble(HIDDEN_BUBBLE, tell('취합이 끝나면\n받을 수 있어요.'));
+    expect(shown).toEqual({ phase: 'showing', seq: 1, itemId: null, text: '취합이 끝나면\n받을 수 있어요.' });
+    expect(askedItemId(shown)).toBeNull();
+  });
+
+  it('replaces what a locked chip was saying, and is dismissed the same way', () => {
+    const chip = reduceBubble(HIDDEN_BUBBLE, { type: 'say', itemId: 'welfare', reason: 'no-team' });
+    const told = reduceBubble(chip, tell('바꾼 값이 없어요.'));
+    expect(told).toMatchObject({ phase: 'showing', seq: 2, itemId: null });
+    expect(reduceBubble(told, { type: 'dismiss' })).toMatchObject({ phase: 'leaving', seq: 2 });
+  });
+});

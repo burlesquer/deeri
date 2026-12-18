@@ -18,7 +18,7 @@ const member = (id: string, role: 'admin' | 'member' = 'member', welfareManager 
   slackId: 'U0AAAAAA1',
   role,
   welfareManager,
-  assetManager: false, parkingManager: false,
+  assetManager: false, parkingManager: false, weeklyReportManager: false,
   character: CHARACTER,
   joinedAt: '2026-12-08T00:00:00.000Z',
 });

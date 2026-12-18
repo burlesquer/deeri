@@ -1,10 +1,11 @@
+import { WHY } from '../../why';
 import type { ParkingRequestDto } from '@deeri/shared';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '../../../shared/ui/Button';
 import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog';
 import { Notice } from '../../../shared/ui/Notice';
 import { LoadGuard } from '../welfare/parts';
-import { APPLYING_CANCEL_NOTE, canReapply, isApplying, requestTitle, REVOKED_NOTE } from './parking-view';
+import { canReapply, isApplying, requestTitle, REVOKED_NOTE } from './parking-view';
 import { RequestDetail, RequestRow, RequestRows } from './RequestRows';
 import { useParkingLoad, useParkingRequest, type ParkingScope } from './useParking';
 
@@ -24,7 +25,6 @@ interface ActionsProps {
 
 /** 내 신청 한 건에 할 수 있는 일: 반려됐거나 적용이 취소됐으면 「다시 신청」, 대기 중이면 「신청 취소」(주차 관리자가 적용을 시작했으면 꺼진다) */
 function MineActions({ request, onReapply, onCancel }: ActionsProps) {
-  const noteId = useId();
   const applying = isApplying(request);
   if (request.state === 'approved') return null;
   return (
@@ -41,16 +41,11 @@ function MineActions({ request, onReapply, onCancel }: ActionsProps) {
           </Button>
         )}
         {request.state === 'pending' && (
-          <Button size="small" disabled={applying} aria-describedby={applying ? noteId : undefined} onClick={() => onCancel(request)}>
+          <Button size="small" disabled={applying} why={WHY.parkingApplying} onClick={() => onCancel(request)}>
             {CANCEL_LABEL}
           </Button>
         )}
       </div>
-      {applying && (
-        <p className="notice notice-info" id={noteId}>
-          <span>{APPLYING_CANCEL_NOTE}</span>
-        </p>
-      )}
     </>
   );
 }
@@ -114,7 +109,7 @@ export function MyRequests({ scope, page, onPage, notice, canWrite, onWrite, onR
       {!opened && (
         <div className="mp-toolbar">
           <p className="mp-small">{TOOLBAR_NOTE}</p>
-          <Button size="small" variant="primary" disabled={!canWrite} onClick={onWrite}>
+          <Button size="small" variant="primary" disabled={!canWrite} why={WHY.loading} onClick={onWrite}>
             + 새 신청
           </Button>
         </div>

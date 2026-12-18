@@ -1,14 +1,19 @@
 import {
   characterSchema,
+  type AssetCollectionDetailDto,
+  type AssetCollectionMemberDto,
   type AssetLedgerDto,
   type AssetListDto,
   type AssetMemberDetailDto,
+  type AssetMyCollectionsDto,
+  type AssetMySheetDto,
   type AssetOptionsDto,
   type AssetOverviewDto,
   type AssetSignatureDto,
   type AssetTeamDto,
 } from '@deeri/shared';
 import { z } from 'zod';
+import { collectionDtoSchema, collectionLedgersSchema, collectionMemberDtoSchema, collectionSignStatusSchema } from './collection-dto';
 
 /** 팀 자산 응답 검증용 스키마. 모양은 @deeri/shared assets.ts의 DTO 인터페이스와 같아야 한다. */
 const confirmStatusSchema = z.enum(['pending', 'confirmed', 'deemed']);
@@ -34,12 +39,7 @@ const assetDtoSchema = z.object({
 
 export const assetListDtoSchema: z.ZodType<AssetListDto> = z.object({ assets: z.array(assetDtoSchema) });
 
-const collectionSchema = z.object({
-  id: z.string(),
-  requestedAt: z.string(),
-  deadline: z.string(),
-  active: z.boolean(),
-});
+const collectionSchema = collectionDtoSchema.extend({ active: z.boolean() });
 
 export const assetOverviewDtoSchema: z.ZodType<AssetOverviewDto> = z.object({
   isManager: z.boolean(),
@@ -47,6 +47,7 @@ export const assetOverviewDtoSchema: z.ZodType<AssetOverviewDto> = z.object({
   collection: collectionSchema.nullable(),
   myStatus: confirmStatusSchema.nullable(),
   confirmedAt: z.string().nullable(),
+  askedAgain: z.boolean(),
   badge: z.boolean(),
 });
 
@@ -57,6 +58,8 @@ const teamMemberSchema = z.object({
   character: characterSchema,
   status: confirmStatusSchema.nullable(),
   confirmedAt: z.string().nullable(),
+  askedAgain: z.boolean(),
+  listChanged: z.boolean(),
   assetCount: count,
   sharedCount: count,
 });
@@ -77,6 +80,33 @@ export const assetSignatureDtoSchema: z.ZodType<AssetSignatureDto> = z.object({
   signedAt: z.string(),
   strokes: z.array(z.array(z.object({ x: ratio, y: ratio }))),
   assets: z.array(assetDtoSchema).nullable(),
+});
+
+/** 내가 대상이었던 취합들 */
+export const assetMyCollectionsDtoSchema: z.ZodType<AssetMyCollectionsDto> = z.object({
+  collections: z.array(
+    collectionDtoSchema.extend({ status: collectionSignStatusSchema, signedAt: z.string().nullable() }),
+  ),
+});
+
+/** 끝난 취합에 남은 내 목록과 서명 */
+export const assetMySheetDtoSchema: z.ZodType<AssetMySheetDto> = z.object({
+  signature: assetSignatureDtoSchema.nullable(),
+  assets: z.array(assetDtoSchema).nullable(),
+});
+
+export const assetCollectionDetailDtoSchema: z.ZodType<AssetCollectionDetailDto> = z.object({
+  collection: collectionDtoSchema,
+  members: z.array(collectionMemberDtoSchema.extend({ assetCount: count.nullable(), sharedCount: count.nullable() })),
+  ledgers: collectionLedgersSchema,
+});
+
+/** 지난 취합에서 한 사람이 서명한 확인서 */
+export const assetCollectionMemberDtoSchema: z.ZodType<AssetCollectionMemberDto> = z.object({
+  collection: collectionDtoSchema,
+  member: collectionMemberDtoSchema,
+  signature: assetSignatureDtoSchema.nullable(),
+  deemedAssets: z.array(assetDtoSchema).nullable(),
 });
 
 export const assetMemberDetailDtoSchema: z.ZodType<AssetMemberDetailDto> = z.object({

@@ -14,16 +14,21 @@ import { Pager } from '../../../shared/ui/Pager';
 import { TextField } from '../../../shared/ui/TextField';
 import { useDiscardGuard } from '../../../shared/ui/useDiscardGuard';
 import { noticeTextareaRows } from '../support/notice-layout';
-import { canDeleteNotice, cleanText, counterText, NOTICE_STATE_HINTS, NOTICE_TAGS } from '../support/support-format';
+import { canDeleteNotice, counterText, NOTICE_STATE_HINTS, NOTICE_TAGS } from '../support/support-format';
 import { postDateTime } from '../team-space/board-format';
 import { cleanLineInput } from '../team-space/text-limits';
+import { POST_BODY_TEXT_WIDTH } from '../team-space/team-space-layout';
 import { TextArea } from '../team-space/TextArea';
+import { countVisibleLines, fitInput } from '../team-space/visible-lines';
 import { LoadGuard } from '../welfare/parts';
 import { useOperatorLoad, useOperatorRequest } from './OperatorScreen';
 
 const L = OPERATOR_LIMITS;
 const VIEW_TITLE_ID = 'operator-notice-title';
 const ROWS = noticeTextareaRows();
+/** 공지 보기에서 차지하는 줄 수. 입력칸은 글꼴이 작아 접히는 자리가 다르므로, 읽는 화면의 폭과 글꼴로 센다. */
+const bodyLines = (body: string): number => countVisibleLines(body, POST_BODY_TEXT_WIDTH);
+const BODY_LIMITS = { chars: L.noticeBodyMax, lines: L.noticeBodyLinesMax, countLines: bodyLines };
 
 function Tag({ status }: { status: OperatorNoticeDto['status'] }) {
   const tag = NOTICE_TAGS[status];
@@ -98,10 +103,10 @@ function NoticeForm({ current, onClose, onSaved }: NoticeFormProps) {
         <TextArea
           label={`내용 (${L.noticeBodyLinesMax}줄까지)`}
           value={values.body}
-          onChange={(text) => change({ body: cleanText(text, L.noticeBodyMax, L.noticeBodyLinesMax) })}
+          onChange={(text) => change({ body: fitInput(values.body, text, BODY_LIMITS) })}
           rows={ROWS}
           maxLength={L.noticeBodyMax}
-          hint={counterText(values.body, L.noticeBodyMax)}
+          hint={`${counterText(values.body, L.noticeBodyMax)} · 읽는 화면에서 ${bodyLines(values.body)} / ${L.noticeBodyLinesMax}줄`}
           error={errors['body']}
           disabled={busy}
         />

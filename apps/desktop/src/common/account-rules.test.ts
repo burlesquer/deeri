@@ -22,7 +22,7 @@ const member = (id: string, role: 'admin' | 'member' = 'member', welfareManager 
   slackId: 'U0AAAAAA1',
   role,
   welfareManager,
-  assetManager: false, parkingManager: false,
+  assetManager: false, parkingManager: false, weeklyReportManager: false,
   character: CHARACTER,
   joinedAt: '2026-12-08T00:00:00.000Z',
 });
@@ -41,7 +41,7 @@ const user = (role: 'admin' | 'member' | null, pendingTeam: string | null = null
   name: '홍길동',
   slackId: 'U012AB3CD',
   character: CHARACTER,
-  team: role ? { id: 't1', department: '보안연구소', name: '디자인팀', code: 'ABC234', role, welfareManager: false, assetManager: false, parkingManager: false } : null,
+  team: role ? { id: 't1', department: '보안연구소', name: '디자인팀', code: 'ABC234', role, welfareManager: false, assetManager: false, parkingManager: false, weeklyReportManager: false } : null,
   pendingJoin: pendingTeam ? { teamId: 't9', teamDepartment: '보안연구소', teamName: pendingTeam, requestedAt: '2026-12-08T00:00:00.000Z' } : null,
   operator: false,
 });

@@ -506,12 +506,13 @@
   cursor: pointer;
 }
 
-.asana-person:hover:not(:disabled) {
+.asana-person:hover:not(:disabled, [aria-disabled='true']) {
   background: var(--ink);
   color: var(--paper);
 }
 
-.asana-person:disabled {
+.asana-person:disabled,
+.asana-person[aria-disabled='true'] {
   cursor: not-allowed;
   text-decoration: line-through;
 }
@@ -670,7 +671,8 @@
   transform: translate(3px, 3px);
 }
 
-.repeat-day:disabled {
+.repeat-day:disabled,
+.repeat-day[aria-disabled='true'] {
   cursor: default;
 }
 

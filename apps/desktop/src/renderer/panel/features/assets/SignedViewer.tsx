@@ -11,6 +11,8 @@ import { SheetViewer } from './SheetViewer';
 const ignore = (): void => undefined;
 
 export interface SignedViewerProps {
+  /** 서명한 취합 */
+  collection: { id: string; requestedAt: string };
   /** 지금의 내 자산: 예전 서명이라 그때의 목록이 없을 때만 쓴다. */
   assets: readonly AssetDto[];
   /** 확인서 제목 아래 한 줄 */
@@ -19,9 +21,12 @@ export interface SignedViewerProps {
 }
 
 /** 크게 보기: 내가 서명한 자산 확인서. 서명할 때의 목록 위에 그때 그린 서명을 얹어 보여 준다. 보기만 한다. */
-export function SignedViewer({ assets, byline, onClose }: SignedViewerProps) {
-  const { overview, changed } = useAssets();
-  const { data, loading, error, reload } = useAssetsLoad(() => window.deeri.assets.signature());
+export function SignedViewer({ collection, assets, byline, onClose }: SignedViewerProps) {
+  const { changed } = useAssets();
+  const { data, loading, error, reload } = useAssetsLoad(
+    () => window.deeri.assets.signature({ collectionId: collection.id }),
+    collection.id,
+  );
 
   // 그사이 서명이 풀렸다(ASSET_NOT_FOUND: 다른 곳에서 자산을 고쳤다): 카드와 메뉴의 느낌표를 새로 맞춘다.
   const gone = error?.code === 'ASSET_NOT_FOUND';
@@ -31,7 +36,7 @@ export function SignedViewer({ assets, byline, onClose }: SignedViewerProps) {
     if (gone) latestChanged.current();
   }, [gone]);
 
-  const name = overview.collection ? collectionName(overview.collection) : '취합';
+  const name = collectionName(collection);
 
   return (
     <SheetViewer

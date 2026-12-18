@@ -1,7 +1,9 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import type { DeeriApi, Unsubscribe } from '../common/api';
-import { DEV_FLAG, IPC, type IpcChannel } from '../common/ipc';
+import { DEV_FLAG, IPC, WELFARE_COLLECTION_CHANNELS, type IpcChannel } from '../common/ipc';
 import { createAssetsApi } from './assets';
+import { createCollectionAdminApi } from './collections';
+import { createWeeklyReportApi } from './weekly-report';
 import { createHolidaysApi } from './holidays';
 import { createParkingApi } from './parking';
 import { createOperatorApi, createSupportApi } from './support';
@@ -71,6 +73,7 @@ const api: DeeriApi = {
     assignWelfareManager: (input) => invoke(IPC.teamWelfareManager, input),
     assignAssetManager: (input) => invoke(IPC.teamAssetManager, input),
     assignParkingManager: (input) => invoke(IPC.teamParkingManager, input),
+    assignWeeklyReportManager: (input) => invoke(IPC.teamWeeklyReportManager, input),
   },
   welfare: {
     overview: () => invoke(IPC.welfareOverview),
@@ -96,11 +99,14 @@ const api: DeeriApi = {
     setSlackToken: (input) => invoke(IPC.welfareAdminSlackSet, input),
     clearSlackToken: () => invoke(IPC.welfareAdminSlackClear),
     ledgerStatus: (input) => invoke(IPC.welfareLedgerStatus, input),
+    ...createCollectionAdminApi(invoke, WELFARE_COLLECTION_CHANNELS),
+    collectionMember: (input) => invoke(IPC.welfareAdminCollectionMember, input),
     downloadLedger: (input) => invoke(IPC.welfareLedgerDownload, input),
     notifyChanged: () => send(IPC.welfareNotifyChanged),
     onChanged: (listener) => subscribe<undefined>(IPC.welfareChanged, () => listener()),
   },
   assets: createAssetsApi({ invoke, send, subscribe }),
+  weeklyReport: createWeeklyReportApi({ invoke, send, subscribe }),
   parking: createParkingApi({ invoke, subscribe }),
   teamSpace: createTeamSpaceApi({ invoke, subscribe }),
   holidays: createHolidaysApi({ invoke, subscribe }),
@@ -168,6 +174,7 @@ const api: DeeriApi = {
     cut: () => invoke(IPC.petCut),
     onCut: (listener) => subscribe(IPC.petCutChanged, listener),
     onPanelHidden: (listener) => subscribe(IPC.petPanelHidden, () => listener()),
+    onTold: (listener) => subscribe(IPC.petTold, listener),
   },
   panel: {
     close: () => send(IPC.panelClose),
@@ -175,6 +182,7 @@ const api: DeeriApi = {
     onNavigate: (listener) => subscribe(IPC.panelNavigate, listener),
     fitHeight: (height) => send(IPC.panelFitHeight, height),
     setViewer: (on) => send(IPC.panelSetViewer, on),
+    tellPet: (text) => send(IPC.petTell, text),
   },
   clipboard: {
     copy: (text) => invoke(IPC.clipboardCopy, text),

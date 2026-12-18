@@ -39,15 +39,14 @@ export function fitPanelBounds(contentHeight: number, bounds: Rect, area: Rect, 
 }
 
 /**
- * 캡처를 크게 볼 때의 패널 자리: 원하는 크기를 작업 영역 안으로 줄이고,
- * 원래 창의 가운데를 기준으로 넓힌 뒤 영역 밖으로 나가지 않게 당긴다.
+ * 캡처를 크게 볼 때의 패널 자리: 원하는 크기를 작업 영역 안으로 줄이고, 패널이 있던 모니터의 한가운데에 둔다.
  */
-export function viewerBounds(bounds: Rect, area: Rect, wanted: Size): Rect {
+export function viewerBounds(area: Rect, wanted: Size): Rect {
   const size: Size = {
     width: Math.min(wanted.width, area.width),
     height: Math.min(wanted.height, area.height),
   };
-  const centered: Point = { x: bounds.x + (bounds.width - size.width) / 2, y: bounds.y };
+  const centered: Point = { x: area.x + (area.width - size.width) / 2, y: area.y + (area.height - size.height) / 2 };
   return { ...clampToArea(centered, size, area), ...size };
 }
 

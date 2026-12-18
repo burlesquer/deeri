@@ -13,6 +13,7 @@ const MENU_LEVELS: Record<MenuLevel, true> = {
   mailplug: true,
   assets: true,
   parking: true,
+  weeklyReport: true,
   team: true,
 };
 

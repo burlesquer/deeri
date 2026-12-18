@@ -13,7 +13,7 @@ import { useWelfare } from './welfare-context';
 type UsageTab = 'transactions' | 'summary' | 'calendar' | 'capture';
 
 /** 사용내역: 결제내역 / 이번달 요약 / 캘린더 / 캡처 */
-export function UsageScreen({ notice }: ScreenProps) {
+export function UsageScreen({ notice, navigate }: ScreenProps) {
   const { overview } = useWelfare();
   const [tab, setTab] = useState<UsageTab>('transactions');
   // 따로 고른 조회 기간은 한 번만 쓴다: 이 화면을 떠나면(상태가 사라진다) 기본값으로 돌아가고,
@@ -36,7 +36,7 @@ export function UsageScreen({ notice }: ScreenProps) {
         {tab === 'transactions' && <TransactionsTab period={period} onPeriod={setPeriod} />}
         {tab === 'summary' && <SummaryTab />}
         {tab === 'calendar' && <CalendarTab />}
-        {tab === 'capture' && <CaptureTab />}
+        {tab === 'capture' && <CaptureTab onAccount={() => navigate('welfare-account')} />}
       </div>
     </div>
   );

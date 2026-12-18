@@ -2,12 +2,13 @@ import { describe, expect, test } from 'vitest';
 import { EMPTY_LINE, MAILPLUG_LIMITS, type MailplugDoc, type MailplugPerson } from '../../../../common/mailplug';
 import { DAY_SEC } from '../../../../common/mailplug-leave';
 import {
+  dayRows,
   docCount,
   docSummary,
   filterDocs,
   filterPeople,
-  leaveCellLabel,
-  leaveDayHeading,
+  leaveCount,
+  leaveMark,
   lineSummary,
   monthInReach,
   roleFull,
@@ -105,22 +106,19 @@ test('timeOf keeps the clock part', () => {
   expect(timeOf('2026.12.10 10:12')).toBe('10:12');
 });
 
-describe('status calendar: rest days', () => {
-  test('the heading puts the holiday name right after the date and keeps the rest', () => {
-    expect(leaveDayHeading('2026-12-24', null, '플랫폼팀', 2)).toBe('12.24(목) · 플랫폼팀 2명');
-    expect(leaveDayHeading('2026-12-25', '성탄절', '플랫폼팀', 0)).toBe('12.25(금) · 성탄절 · 플랫폼팀 0명');
-    expect(leaveDayHeading('2026-12-25', '성탄절', '', 3)).toBe('12.25(금) · 성탄절 · 3명');
-    expect(leaveDayHeading('2026-12-26', null, '', 0)).toBe('12.26(토) · 0명');
-  });
+test('leaveMark shows how many are off and whether I am one of them', () => {
+  expect(leaveMark(null)).toBeNull();
+  expect(leaveMark({ count: 2, mine: null })).toEqual({ text: '2명', label: '2명 휴가', corner: null });
+  expect(leaveMark({ count: 2, mine: 'approve' })).toEqual({ text: '2명', label: '2명 휴가, 내 휴가(승인)', corner: 'filled' });
+  expect(leaveMark({ count: 1, mine: 'wait' })).toEqual({ text: '1명', label: '1명 휴가, 내 휴가(결재 대기)', corner: 'dashed' });
+});
 
-  test('the cell label says when the day is a rest day', () => {
-    const plain = { day: 24, today: false, rest: { rest: false, holiday: null }, info: null };
+test('leaveCount names the department when it is known', () => {
+  expect(leaveCount('플랫폼팀', 2)).toBe('플랫폼팀 2명');
+  expect(leaveCount('', 0)).toBe('0명');
+});
 
-    expect(leaveCellLabel(plain)).toBe('24일');
-    expect(leaveCellLabel({ ...plain, day: 26, rest: { rest: true, holiday: null } })).toBe('26일, 쉬는 날');
-    expect(
-      leaveCellLabel({ day: 25, today: true, rest: { rest: true, holiday: '성탄절' }, info: { count: 2, mine: 'approve' } }),
-    ).toBe('25일 오늘, 쉬는 날(성탄절), 2명 휴가, 내 휴가(승인)');
-    expect(leaveCellLabel({ ...plain, info: { count: 1, mine: 'wait' } })).toBe('24일, 1명 휴가, 내 휴가(결재 대기)');
-  });
+test('dayRows gives up a row while the error notice is shown', () => {
+  expect(dayRows(null)).toBe(2);
+  expect(dayRows('메일플러그에서 자료를 가져오지 못했습니다.')).toBe(1);
 });

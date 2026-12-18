@@ -1,3 +1,4 @@
+import { WHY, whyProps } from '../../why';
 import { useState } from 'react';
 import type { MailplugLine, MailplugPerson } from '../../../../common/mailplug';
 import { paginate } from '../../../shared/paginate';
@@ -114,7 +115,7 @@ export function LinePicker({ line, people, onChange, onClose }: LinePickerProps)
                   data-on={on || undefined}
                   aria-pressed={on}
                   aria-label={`${personLabel(person)} ${ROLE_LABELS[role]}`}
-                  disabled={!on && roleFull(line, role)}
+                  {...whyProps(!on && roleFull(line, role), role === 'approvers' ? WHY.lineFull : WHY.referenceFull)}
                   onClick={() => onChange(toggleRole(line, person, role))}
                 >
                   {ROLE_LABELS[role]}

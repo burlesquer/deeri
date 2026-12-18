@@ -1,0 +1,585 @@
+/* 주간보고서. 카드·작은 글·뷰어는 복리후생비의 것을, 팀원 줄은 팀 관리의 것을 쓰고, 여기에는 주간보고서에만 있는 것을 둔다. */
+
+/* 덮개(넓은 화면)만 떠 있으면 화면 높이가 0이라 창이 뜨지 않는다: 덮개를 놓을 만한 높이를 지킨다. */
+.weekly-screen:has(.viewer) {
+  min-height: 500px;
+}
+
+.weekly-prewrap {
+  white-space: pre-line;
+}
+
+/* 쓴 글 그대로: 들여쓰기와 줄바꿈을 지키고, 쪽 나누기(text-pages.ts)와 같은 규칙으로 접는다. */
+.weekly-text {
+  margin: 0;
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+  line-height: 18px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  user-select: text;
+}
+
+/* ---------- 주 이동 ---------- */
+/* ---------- 두 줄짜리 목록 (내 업무, 프로젝트, 업무 구분) ---------- */
+.weekly-rows {
+  --weekly-row-height: 52px;
+  border: var(--border);
+}
+
+.weekly-rows[data-paged] {
+  box-sizing: border-box;
+  min-height: calc(var(--page-rows) * var(--weekly-row-height) + (var(--page-rows) + 1) * var(--border-width));
+}
+
+.weekly-rows > li + li {
+  border-top: var(--border);
+}
+
+.weekly-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--weekly-row-height);
+  padding: 0 var(--space-3);
+}
+
+.weekly-row-open {
+  background: var(--paper);
+  color: var(--ink);
+  border: 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+.weekly-row-open:hover,
+.weekly-row-open:focus-visible {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.weekly-row-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.weekly-row-name,
+.weekly-row-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.weekly-row-meta {
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+}
+
+.weekly-list-foot,
+.weekly-list-foot-end {
+  /* 버튼의 딱딱한 그림자 자리 */
+  padding: var(--space-1) 3px 3px 0;
+}
+
+.weekly-list-foot {
+  display: flex;
+  justify-content: space-between;
+}
+
+.weekly-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--space-3);
+  border: var(--border-disabled);
+  text-align: center;
+}
+
+/* 위아래로 옮기기: 좌우 화살표 그림을 세워 쓴다. */
+.weekly-moves {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  padding-right: 2px;
+}
+
+.weekly-moves .pager-btn > * {
+  transform: rotate(90deg);
+}
+
+/* ---------- 지난주 불러오기 ---------- */
+.weekly-checks {
+  border: var(--border);
+}
+
+.weekly-checks > li + li {
+  border-top: 1px solid var(--ink);
+}
+
+.weekly-checks .check-row {
+  height: 48px;
+  padding: 0 var(--space-2);
+}
+
+.weekly-radios {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+}
+
+.weekly-radios legend {
+  padding: 0 0 var(--space-2);
+}
+
+.weekly-check-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.weekly-check-text > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- 여러 줄 글칸 ---------- */
+.weekly-lines-head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.weekly-lines-box {
+  position: relative;
+  display: flex;
+  min-height: 0;
+}
+
+.weekly-textarea,
+.weekly-textarea-mirror {
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+  line-height: 18px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  scrollbar-gutter: stable;
+  overflow-y: auto;
+}
+
+.weekly-textarea {
+  flex: 1;
+  height: calc(var(--rows) * 18px + 2 * var(--space-2) + 2 * var(--border-width));
+  border-radius: 0;
+  color: var(--ink);
+  resize: none;
+}
+
+/* 줄 수를 재는 거울: 글칸과 같은 폭의 글 자리만 남긴다(위아래 여백과 테두리는 줄 수에 들지 않는다). */
+.weekly-textarea-mirror {
+  position: absolute;
+  top: 0;
+  right: var(--border-width);
+  left: var(--border-width);
+  width: auto;
+  height: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* ---------- 업무 편집 ---------- */
+.weekly-editor {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+  padding: var(--space-4);
+  overflow-y: auto;
+}
+
+.weekly-editor-top {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr) 130px 110px;
+  align-items: start;
+  gap: var(--space-3);
+}
+
+.weekly-editor-texts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-4);
+}
+
+/* ---------- 보고서 한 장 ---------- */
+/* 스크롤 막대가 생기든 말든 종이의 너비가 같게 한다: 서명 획은 종이에 대한 비율이다.
+   종이는 언제나 뷰어의 너비만큼이고, 막대는 생기면 종이 오른쪽 여백 위에 겹친다. 막대 자리를 비워 두면 서명 면 오른쪽이 남아 보인다. */
+.weekly-viewer {
+  container-type: inline-size;
+}
+
+.weekly-sheet {
+  box-sizing: border-box;
+  width: 100cqi;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  /* 뷰어(ReportSheet의 VIEWER_HEIGHT)에서 제목 띠와 막대를 뺀 높이. 내용이 짧아도 서명 면이 아래까지 찬다. */
+  min-height: 641px;
+  padding: var(--space-5) var(--space-5) 72px;
+  background: var(--paper);
+}
+
+.weekly-sheet[data-signing] {
+  outline: var(--border-disabled);
+  outline-offset: calc(-1 * var(--border-width));
+}
+
+.weekly-sheet-title {
+  font-size: var(--text-title);
+  font-weight: normal;
+  line-height: 1.25;
+}
+
+.weekly-table {
+  width: 100%;
+  border: var(--border);
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+  line-height: 18px;
+}
+
+.weekly-table th,
+.weekly-table td {
+  padding: var(--space-2);
+  border: 1px solid var(--ink);
+  font-weight: normal;
+  text-align: left;
+  vertical-align: top;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.weekly-table th {
+  border-bottom: var(--border);
+}
+
+.weekly-table th:nth-child(1) {
+  width: 17%;
+}
+
+.weekly-table th:nth-child(2) {
+  width: 36%;
+}
+
+.weekly-table th:nth-child(3) {
+  width: 10%;
+}
+
+.weekly-table th:nth-child(4) {
+  width: 24%;
+}
+
+/* ---------- 업무 한 건 보기 ---------- */
+.weekly-detail {
+  width: min(420px, calc(100vw - 24px));
+}
+
+.weekly-detail[data-wide] {
+  width: min(480px, calc(100vw - 48px));
+}
+
+.weekly-detail-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.weekly-detail-text {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--ink);
+}
+
+/* ---------- 최종 엑셀 정리 ---------- */
+.weekly-compile-tabs {
+  flex: none;
+  width: 270px;
+}
+
+.weekly-compile {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 190px 380px minmax(0, 1fr);
+  min-height: 0;
+}
+
+.weekly-compile-nav {
+  overflow-y: auto;
+  border-right: var(--border);
+}
+
+.weekly-compile-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  justify-content: center;
+  padding: var(--space-1) var(--space-3);
+  background: var(--paper);
+  color: var(--ink);
+  border: 0;
+  border-bottom: 1px solid var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.weekly-compile-item[aria-current],
+.weekly-compile-item:hover:not(:disabled) {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.weekly-quotes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
+  padding: var(--space-3);
+  border-right: var(--border);
+}
+
+.weekly-quotes-area {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* 가운데 위: 사람(프로젝트)을 고르는 칸과 쪽 이동 */
+.weekly-quote-moves {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.weekly-quote-pick {
+  min-width: 132px;
+  max-width: 200px;
+}
+
+/* 치수는 compile-model.ts의 QUOTE_HEAD·TALL_QUOTE_HEAD·PART_LABEL·PART_GAP·BYLINE_GAP과 맞춘다. */
+.weekly-quote {
+  margin-bottom: 10px;
+  border: var(--border);
+}
+
+.weekly-quote-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  height: 28px;
+  padding: 0 var(--space-3);
+  border-bottom: 1px solid var(--ink);
+}
+
+.weekly-quote-head[data-tall] {
+  height: 54px;
+  padding: 0 15px 0 var(--space-3);
+}
+
+.weekly-quote-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.weekly-quote-info {
+  flex: none;
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+  line-height: 18px;
+}
+
+/* 「이번 주」「다음 주」 이름표: 오른쪽 글칸의 두 칸과 같은 순서로 눈에 띄게 나눈다. */
+.weekly-quote-label {
+  display: block;
+  width: fit-content;
+  margin-bottom: 6px;
+  padding: 0 var(--space-2);
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+  line-height: 20px;
+}
+
+.weekly-quote-body {
+  padding: 9px var(--space-3);
+}
+
+/* 글자 폭 어림(text-pages.ts)과 맞도록 아무 글자에서나 접는다. */
+.weekly-quote-byline {
+  margin: 0 0 7px;
+  padding-bottom: 7px;
+  border-bottom: 1px dashed var(--ink);
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+  line-height: 18px;
+  word-break: break-all;
+}
+
+/* 「이번 주」 바로 뒤에 올 때만 긋는다: 쪽의 첫 글이면 위에 머리나 쓴 사람 줄의 선이 이미 있다. 선은 상자 끝까지 닿는다. */
+.weekly-quote-part + .weekly-quote-part[data-kind='next'] {
+  margin: 10px calc(-1 * var(--space-3)) 0;
+  padding: 10px var(--space-3) 0;
+  border-top: 1px solid var(--ink);
+}
+
+.weekly-kind-select {
+  flex: none;
+  min-width: 104px;
+  height: var(--control-height-small);
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+}
+
+.weekly-compile-editor {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+  padding: var(--space-3) var(--space-4);
+  overflow-y: auto;
+}
+
+.weekly-compile-note {
+  padding: var(--space-4);
+  border: var(--border-disabled);
+}
+
+.weekly-compile-actions {
+  margin-top: auto;
+  /* 버튼의 딱딱한 그림자 자리 */
+  padding: 0 var(--space-1) var(--space-1) 0;
+}
+
+/* ---------- 현황 ---------- */
+/* 치수는 status-rows.ts의 쪽 나누기와 맞춘다. */
+.weekly-status-bar {
+  justify-content: space-between;
+}
+
+.weekly-status-bar > .period-nav {
+  gap: var(--space-4);
+}
+
+.weekly-status-tabs {
+  flex: none;
+  width: 220px;
+}
+
+.weekly-status {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-height: 0;
+  padding: var(--space-3) var(--space-4);
+}
+
+.weekly-status-list {
+  border: var(--border);
+}
+
+.weekly-status-block {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  min-height: 60px;
+}
+
+.weekly-status-block + .weekly-status-block {
+  border-top: var(--border);
+}
+
+.weekly-status-who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: 0 var(--space-3);
+  border-right: var(--border);
+}
+
+.weekly-status-lines {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+}
+
+.weekly-status-line {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) 90px;
+  align-items: center;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  height: 35px;
+  padding: 0 var(--space-3);
+  background: var(--paper);
+  color: var(--ink);
+  border: 0;
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+  text-align: left;
+  cursor: pointer;
+}
+
+.weekly-status-line + .weekly-status-line {
+  border-top: 1px solid var(--ink);
+}
+
+.weekly-status-line:hover,
+.weekly-status-line:focus-visible {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.weekly-status-line > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.weekly-status-none {
+  padding: 0 var(--space-3);
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+  line-height: 35px;
+}

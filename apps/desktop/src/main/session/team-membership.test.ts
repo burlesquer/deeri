@@ -13,6 +13,7 @@ const member = (id: string, role: 'admin' | 'member', welfareManager = false, as
   welfareManager,
   assetManager,
   parkingManager: false,
+  weeklyReportManager: false,
   character: CHARACTER,
   joinedAt: '2026-12-08T00:00:00.000Z',
 });
@@ -27,20 +28,26 @@ describe('withTeam', () => {
       code: 'ABC234',
       role: 'member',
       welfareManager: false,
-      assetManager: false, parkingManager: false,
+      assetManager: false, parkingManager: false, weeklyReportManager: false,
     });
   });
 
   it('makes the creator an admin and carries the welfare manager flag', () => {
     const created: TeamDto = { ...TEAM, members: [member('u1', 'admin', true)] };
 
-    expect(withTeam(USER, created).team).toMatchObject({ role: 'admin', welfareManager: true, assetManager: false, parkingManager: false });
+    expect(withTeam(USER, created).team).toMatchObject({ role: 'admin', welfareManager: true, assetManager: false, parkingManager: false, weeklyReportManager: false });
   });
 
   it('carries the asset manager flag', () => {
     const assigned: TeamDto = { ...TEAM, members: [member('u9', 'admin'), member('u1', 'member', false, true)] };
 
-    expect(withTeam(USER, assigned).team).toMatchObject({ role: 'member', welfareManager: false, assetManager: true, parkingManager: false });
+    expect(withTeam(USER, assigned).team).toMatchObject({ role: 'member', welfareManager: false, assetManager: true, parkingManager: false, weeklyReportManager: false });
+  });
+
+  it('carries the weekly report manager flag', () => {
+    const assigned: TeamDto = { ...TEAM, members: [member('u9', 'admin'), { ...member('u1', 'member'), weeklyReportManager: true }] };
+
+    expect(withTeam(USER, assigned).team).toMatchObject({ role: 'member', parkingManager: false, weeklyReportManager: true });
   });
 
   it('leaves the user unchanged, without mutating it, when they are not in the list', () => {

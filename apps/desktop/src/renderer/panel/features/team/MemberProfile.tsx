@@ -19,6 +19,7 @@ const ACTION_CALLS: Readonly<Record<MemberActionKind, (userId: string) => Promis
   welfare: (userId) => window.deeri.team.assignWelfareManager({ userId }),
   asset: (userId) => window.deeri.team.assignAssetManager({ userId }),
   parking: (userId) => window.deeri.team.assignParkingManager({ userId }),
+  report: (userId) => window.deeri.team.assignWeeklyReportManager({ userId }),
 };
 
 interface MemberProfileProps {

@@ -1,3 +1,4 @@
+import { WHY } from '../../why';
 import { LIMITS } from '@deeri/shared';
 import { useCallback, useEffect, useReducer, useState, type FormEvent } from 'react';
 import { NETWORK_ERROR_MESSAGE, type ClientError } from '../../../../common/result';
@@ -184,7 +185,7 @@ function CredentialsStep({ state, dispatch, onCheckError }: CredentialsStepProps
       <div className="row row-between">
         <Button onClick={() => dispatch({ type: 'back' })}>이전</Button>
         {/* 지금 입력된 아이디를 확인해 쓸 수 있다고 나온 뒤에만 넘어갈 수 있다. */}
-        <Button type="submit" variant="primary" disabled={status !== 'available'}>
+        <Button type="submit" variant="primary" disabled={status !== 'available'} why={WHY.idCheckFirst}>
           다음
         </Button>
       </div>

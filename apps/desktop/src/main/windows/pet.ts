@@ -51,6 +51,8 @@ export interface PetWindow {
   visibility(): PetVisibility;
   /** 말풍선이 캐릭터의 어느 쪽에 뜰지: 창이 있는 디스플레이의 작업 영역에서 오른쪽에 자리가 없으면 왼쪽 */
   bubbleSide(): BubbleSide;
+  /** 캐릭터가 말풍선으로 말하게 한다(패널의 꺼진 버튼을 눌렀을 때). */
+  tell(text: string): void;
   /**
    * 메뉴를 펼친다(칩 개수). 펼칠 쪽을 돌려준다: 위에 자리가 있으면 위, 없으면 아래.
    * 위아래 모두 모자라면 메뉴가 열려 있는 동안만 창을 비켜 준다. 열려 있는 동안 칩 개수가 달라지면 다시 부른다.
@@ -393,6 +395,9 @@ export function createPetWindow(
     },
     animationDone: (seq) => dispatch({ type: 'done', seq }),
     visibility: () => visibility,
+    tell(text) {
+      if (!window.isDestroyed()) window.webContents.send(IPC.petTold, text);
+    },
     bubbleSide() {
       lastSide = currentSide();
       return lastSide;

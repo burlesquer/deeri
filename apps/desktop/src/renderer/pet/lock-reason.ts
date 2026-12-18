@@ -73,9 +73,7 @@ const LOCK_HINTS: Readonly<Record<LockReason, string>> = {
 
 export const lockHint = (reason: LockReason): string => LOCK_HINTS[reason];
 
-/** 말풍선 한 줄의 최대 글자 수와 최대 줄 수. 창의 말풍선 자리(PET_BUBBLE_ROOM)가 이 길이에 맞춰져 있다. */
-export const BUBBLE_LINE_MAX = 12;
-export const BUBBLE_MAX_LINES = 3;
+export { BUBBLE_LINE_MAX, BUBBLE_MAX_LINES } from '../../common/pet-bubble';
 
 /**
  * 잠긴 칩을 눌렀을 때 캐릭터가 하는 말(해요체). 줄바꿈(\n)은 정해 둔 자리에서만 한다.

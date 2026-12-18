@@ -26,7 +26,7 @@ const solo: UserDto = {
 };
 const inTeam = (parkingManager: boolean): UserDto => ({
   ...solo,
-  team: { id: 't1', department: 'A', name: 'B', code: 'ABC234', role: 'member', welfareManager: false, assetManager: false, parkingManager },
+  team: { id: 't1', department: 'A', name: 'B', code: 'ABC234', role: 'member', welfareManager: false, assetManager: false, parkingManager, weeklyReportManager: false },
 });
 
 const member = (account: ParkingAccess['account']): ParkingAccess => ({ inTeam: true, isManager: false, account });

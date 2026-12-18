@@ -1,5 +1,6 @@
+import { WHY } from '../../why';
 import type { WelfareVerifyRequest } from '@deeri/shared';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { NETWORK_ERROR_MESSAGE } from '../../../../common/result';
 import {
   BALANCE_WAITING_NOTICE,
@@ -10,7 +11,6 @@ import {
 import {
   BLOCKED_WARNING,
   loginFailuresNotice,
-  MANAGER_CANNOT_UNVERIFY_NOTICE,
   NO_LOCAL_CREDENTIALS_NOTICE,
   UNVERIFY_DETAILS,
   UNVERIFY_LABEL,
@@ -43,7 +43,6 @@ export function AccountScreen({ notice }: ScreenProps) {
   const [unverifyOpen, setUnverifyOpen] = useState(false);
   const [unverifyBusy, setUnverifyBusy] = useState(false);
   const [unverifyError, setUnverifyError] = useState<string | null>(null);
-  const managerNoticeId = useId();
   // 계정 화면은 인증 전에도 열리므로, 패널을 다시 열 때의 새로 고침은 아래 폴링과 따로 둔다.
   const { data: account, loading, error, reload, setData } = useWelfareLoad(() => window.deeri.welfare.account());
   const verifying = useWelfareRequest();
@@ -137,7 +136,7 @@ export function AccountScreen({ notice }: ScreenProps) {
                   <Button
                     size="small"
                     disabled={unverifying === 'manager'}
-                    aria-describedby={unverifying === 'manager' ? managerNoticeId : undefined}
+                    why={WHY.managerUnverify}
                     onClick={() => setUnverifyOpen(true)}
                   >
                     {UNVERIFY_LABEL}
@@ -149,11 +148,6 @@ export function AccountScreen({ notice }: ScreenProps) {
                   </Button>
                 )}
               </div>
-            )}
-            {unverifying === 'manager' && !inProgress && (
-              <p className="notice notice-info" id={managerNoticeId}>
-                <span>{MANAGER_CANNOT_UNVERIFY_NOTICE}</span>
-              </p>
             )}
           </section>
         )}

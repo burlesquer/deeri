@@ -16,6 +16,9 @@ const teamRoleSchema = z.enum(['admin', 'member']);
 
 export const doneSchema: z.ZodType<{ ok: true }> = z.object({ ok: z.literal(true) });
 
+/** 주간보고서 관리자인지. 이 값이 생기기 전의 서버는 내려 주지 않는다: 없으면 false로 읽는다. */
+const weeklyReportManagerSchema = z.boolean().default(false);
+
 /** operator는 그 값이 생기기 전의 서버가 내려 주지 않는다: 없으면 false로 읽는다. */
 export const userDtoSchema: z.ZodType<UserDto, z.ZodTypeDef, unknown> = z.object({
   id: z.string(),
@@ -34,6 +37,7 @@ export const userDtoSchema: z.ZodType<UserDto, z.ZodTypeDef, unknown> = z.object
       welfareManager: z.boolean(),
       assetManager: z.boolean(),
       parkingManager: z.boolean(),
+      weeklyReportManager: weeklyReportManagerSchema,
     })
     .nullable(),
   pendingJoin: z
@@ -69,11 +73,12 @@ export const teamMemberFields = {
   welfareManager: z.boolean(),
   assetManager: z.boolean(),
   parkingManager: z.boolean(),
+  weeklyReportManager: weeklyReportManagerSchema,
   character: characterSchema,
   joinedAt: z.string(),
 };
 
-const teamMemberDtoSchema: z.ZodType<TeamMemberDto> = z.object({ id: z.string(), ...teamMemberFields });
+const teamMemberDtoSchema: z.ZodType<TeamMemberDto, z.ZodTypeDef, unknown> = z.object({ id: z.string(), ...teamMemberFields });
 
 const joinRequestDtoSchema: z.ZodType<JoinRequestDto> = z.object({
   userId: z.string(),
@@ -83,7 +88,7 @@ const joinRequestDtoSchema: z.ZodType<JoinRequestDto> = z.object({
   requestedAt: z.string(),
 });
 
-export const teamDtoSchema: z.ZodType<TeamDto> = z.object({
+export const teamDtoSchema: z.ZodType<TeamDto, z.ZodTypeDef, unknown> = z.object({
   id: z.string(),
   // 부서명을 받기 전에 만든 팀은 빈 문자열이다.
   department: z.string(),

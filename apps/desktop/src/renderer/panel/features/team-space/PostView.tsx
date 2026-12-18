@@ -63,10 +63,12 @@ export function PostView({ id, onClose, onEdit, onRemoved }: PostViewProps) {
   if (post === null && error) {
     return (
       <div className="stack">
+        <div className="row">
+          <BackButton onClick={onClose} />
+        </div>
         <LoadGuard empty loading={loading} error={error} onRetry={reload}>
           {null}
         </LoadGuard>
-        <Button onClick={onClose}>목록으로</Button>
       </div>
     );
   }

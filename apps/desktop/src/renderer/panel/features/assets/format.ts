@@ -10,6 +10,13 @@ export function kstMonthDay(iso: string | null): string {
   return `${shifted.getUTCMonth() + 1}월 ${shifted.getUTCDate()}일`;
 }
 
+/** ISO 시각을 한국 시간 '12월 9일 17:00'로. 해석할 수 없으면 '-' */
+export function kstMonthDayTime(iso: string | null): string {
+  const day = kstMonthDay(iso);
+  if (iso === null || day === '-') return '-';
+  return `${day} ${new Date(new Date(iso).getTime() + KST_OFFSET_MS).toISOString().slice(11, 16)}`;
+}
+
 /** 취합을 부르는 이름: 알림을 보낸 날로 부른다. (예: "12월 9일 취합") */
 export const collectionName = (collection: { requestedAt: string }): string =>
   `${kstMonthDay(collection.requestedAt)} 취합`;

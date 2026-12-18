@@ -11,6 +11,7 @@ import {
   type PanelLocation,
   type PanelRoute,
 } from '../../common/routes';
+import { isWeeklyReportRoute } from '../../common/weekly-report-access';
 import { useSession } from '../shared/hooks/useSession';
 import { PixelIcon } from '../shared/sprite/PixelIcon';
 import { AsanaAccountScreen } from './features/asana/AsanaAccountScreen';
@@ -33,6 +34,7 @@ import { BoardScreen } from './features/team-space/BoardScreen';
 import { ScheduleScreen } from './features/team-space/ScheduleScreen';
 import { TeamSpaceGate } from './features/team-space/TeamSpaceGate';
 import { isTeamSpaceRoute } from '../../common/routes';
+import { WeeklyReportScreen } from './features/weekly-report/WeeklyReportScreen';
 import { AccountScreen } from './features/welfare/AccountScreen';
 import { AdminScreen } from './features/welfare/AdminScreen';
 import { AlarmsScreen } from './features/welfare/AlarmsScreen';
@@ -42,6 +44,7 @@ import { UsageScreen } from './features/welfare/UsageScreen';
 import { WelfareGate } from './features/welfare/WelfareGate';
 import { useEscapeToClose } from './useEscapeToClose';
 import { usePanelAutoHeight } from './usePanelAutoHeight';
+import { PanelTitleContext } from './panel-title';
 import { ROUTE_TITLES, type Navigate, type ScreenProps } from './router';
 
 function WelfareScreen({ route, ...props }: ScreenProps & { route: PanelRoute }) {
@@ -103,6 +106,10 @@ function Screen({ route, ...props }: ScreenProps & { route: PanelRoute }) {
     if (route === 'parking-account') return <ParkingAccountScreen {...props} />;
     return route === 'parking-manage' ? <ParkingManageScreen {...props} /> : <ParkingApplyScreen {...props} />;
   }
+  if (isWeeklyReportRoute(route)) {
+    // 주간보고서도 관문을 거친다: 팀이 없으면 팀원 화면으로, 관리자 전용 화면은 관리자가 아니면 작성으로 돌려보낸다.
+    return props.user ? <WeeklyReportScreen route={route} user={props.user} navigate={props.navigate} /> : null;
+  }
   if (isOperatorRoute(route)) {
     // 운영 화면은 운영자에게만 열린다. 화면 안의 요청이 거절돼도 내 정보로 돌려보낸다.
     return props.user ? <OperatorScreen user={props.user} navigate={props.navigate} /> : null;
@@ -135,6 +142,8 @@ function Screen({ route, ...props }: ScreenProps & { route: PanelRoute }) {
 export function PanelApp() {
   const { user, loaded } = useSession();
   const [location, setLocation] = useState<PanelLocation | null>(null);
+  /** 화면이 잠깐 바꿔 둔 제목(취합 목록). 없으면 화면 이름 */
+  const [viewTitle, setViewTitle] = useState<string | null>(null);
   const bodyRef = useRef<HTMLElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   usePanelAutoHeight(bodyRef, contentRef);
@@ -174,7 +183,7 @@ export function PanelApp() {
   return (
     <div className="panel-frame">
       <header className="panel-title">
-        <h1 className="panel-title-text">{route ? ROUTE_TITLES[route] : 'Deeri'}</h1>
+        <h1 className="panel-title-text">{viewTitle ?? (route ? ROUTE_TITLES[route] : 'Deeri')}</h1>
         <button
           type="button"
           className="panel-close"
@@ -188,14 +197,16 @@ export function PanelApp() {
         {/* 이 상자의 높이가 곧 화면 내용의 높이다. 창 높이를 여기에 맞춘다. */}
         <div ref={contentRef}>
           {route && (
-            <Screen
-              // 계정이 바뀌면 화면을 새로 만들어, 입력했던 아이디와 비밀번호가 다음 사람에게 남지 않게 한다.
-              key={`${route}:${accountKey}`}
-              route={route}
-              navigate={navigate}
-              user={user}
-              notice={route === location?.route ? (location?.notice ?? null) : null}
-            />
+            <PanelTitleContext.Provider value={setViewTitle}>
+              <Screen
+                // 계정이 바뀌면 화면을 새로 만들어, 입력했던 아이디와 비밀번호가 다음 사람에게 남지 않게 한다.
+                key={`${route}:${accountKey}`}
+                route={route}
+                navigate={navigate}
+                user={user}
+                notice={route === location?.route ? (location?.notice ?? null) : null}
+              />
+            </PanelTitleContext.Provider>
           )}
         </div>
       </main>

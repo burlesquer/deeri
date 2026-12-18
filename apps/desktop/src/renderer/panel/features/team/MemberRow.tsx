@@ -30,7 +30,7 @@ export function MemberRoleLine({ member }: { member: MemberFace }) {
   );
 }
 
-/** 팀원 정보 창의 맡은 역할: 완장 배지들(팀 관리자 → 복후비 → 자산 → 주차)과 역할 이름. 맡은 것이 없으면 그리지 않는다. */
+/** 팀원 정보 창의 맡은 역할: 완장 배지들(팀 관리자 → 복후비 → 자산 → 주차 → 주간보고서)과 역할 이름. 맡은 것이 없으면 그리지 않는다. */
 export function MemberRoles({ member }: { member: MemberFace }) {
   const roleLabel = memberRoleLabel(member);
   if (!roleLabel) return null;

@@ -1,0 +1,126 @@
+/*
+ * 한 달 달력의 틀(MonthCalendar). 복후비 캘린더, 연차 현황, 팀 일정이 함께 쓴다.
+ * 칸 높이(--cal-day-height)는 MonthCalendar가 month-grid.ts의 CAL_DAY_HEIGHT_PX로 정한다.
+ */
+.cal {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border-top: var(--border);
+  border-left: var(--border);
+}
+
+.cal-weekday,
+.cal-blank,
+.cal-day {
+  border-right: var(--border);
+  border-bottom: var(--border);
+}
+
+.cal-weekday {
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+  line-height: 20px;
+  text-align: center;
+}
+
+.cal-blank {
+  background: url('../styles/dither.svg');
+}
+
+/* 글이 칸 너비를 거의 다 쓰므로 안쪽에 테두리를 두르지 않는다(글자와 겹친다). 오늘은 날짜 옆에 「오늘」이라고 적는다. */
+.cal-day {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  height: var(--cal-day-height);
+  padding: 5px 3px;
+  background: var(--paper);
+  color: var(--ink);
+  border-top: 0;
+  border-left: 0;
+  font-family: var(--font-small);
+  font-size: var(--text-small);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.cal-day-head {
+  display: flex;
+  gap: 3px;
+  white-space: nowrap;
+}
+
+.cal-day-mark {
+  display: flex;
+  align-items: center;
+  align-self: flex-end;
+  gap: 2px;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* 오른쪽 위 모서리 표시: 채운 칸 또는 점선 칸. 뜻은 화면마다 다르다. */
+.cal-day[data-corner]::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 9px;
+  height: 9px;
+  background: currentColor;
+}
+
+.cal-day[data-corner='dashed']::after {
+  background: none;
+  border: 2px dashed currentColor;
+}
+
+.cal-day:hover:not(:disabled),
+.cal-day[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+/* 초점 테두리도 글자를 지나지 않게 칸 가장자리에 붙인다. */
+.cal-day:focus-visible {
+  outline: 2px dashed var(--ink);
+  outline-offset: -2px;
+}
+
+.cal-day[aria-pressed='true']:focus-visible,
+.cal-day:hover:focus-visible {
+  outline-color: var(--paper);
+}
+
+/* 쉬는 날(토·일·공휴일): 날짜 숫자만 검은 바탕에 흰 글자. 칸이 뒤집힌 상태(고름, 올려 둠)에서는 숫자도 뒤집어 계속 보이게 한다. */
+.cal-day[data-rest] .cal-day-number {
+  margin-left: -3px;
+  padding: 0 3px;
+  background: var(--ink);
+  color: var(--paper);
+}
+
+/* 숫자 상자가 넓어진 만큼 「오늘」이 모서리 표시에 닿지 않게 당긴다. */
+.cal-day[data-rest] .cal-day-head {
+  gap: 1px;
+}
+
+.cal-day[data-rest]:hover:not(:disabled) .cal-day-number,
+.cal-day[data-rest][aria-pressed='true'] .cal-day-number {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+/* 누를 수 없는, 아직 오지 않은 날 */
+.cal-day:disabled {
+  cursor: default;
+}
+
+.cal-day:disabled .cal-day-number {
+  text-decoration: line-through;
+}

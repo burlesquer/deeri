@@ -74,8 +74,8 @@ export const SLACK_VERIFY_NOTE = '저장 전에 토큰과 권한을 확인하고
 export const SLACK_TEST_DM_NOTICE = '저장했습니다. 내 슬랙으로 시험 DM을 보냈으니 확인해 주세요.';
 export const SLACK_CLEARED_NOTICE = `기본 봇(${WELFARE_DEFAULT_BOT_NAME})으로 되돌렸습니다.`;
 
-// ---------- 다운로드 ----------
-export const LEDGER_SCOPE_NOTE = '인증하고 전월 잔액이 입력된 팀원만 장부에 들어갑니다.';
+// ---------- 취합 ----------
+export const LEDGER_SCOPE_NOTE = '엑셀에는 서명했거나 자동 서명된 사람만 들어갑니다.';
 /** 제외된 사람 이름을 몇 명까지 그대로 적을지 */
 const EXCLUDED_NAMES_SHOWN = 3;
 
@@ -86,11 +86,8 @@ export function excludedNamesText(nicknames: readonly string[]): string {
   return rest > 0 ? `${shown} 외 ${rest}명` : shown;
 }
 
-/** 다운로드 뒤에 보여 줄 한 줄 (예: "3명 저장됨 · 전월 잔액 미입력으로 제외: 홍길동, 김철수") */
+/** 다운로드 뒤에 보여 줄 한 줄 (예: "3명 저장됨"). 누가 빠졌는지는 화면 아래에 늘 적혀 있다(ledgerExcludedText). */
 export function ledgerResultText(result: LedgerSaveResult): string {
   if (!result.saved) return '저장을 취소했습니다.';
-  const saved = `${result.includedCount}명 저장됨`;
-  return result.excludedNicknames.length > 0
-    ? `${saved} · 전월 잔액 미입력으로 제외: ${excludedNamesText(result.excludedNicknames)}`
-    : saved;
+  return `${result.includedCount}명 저장됨`;
 }

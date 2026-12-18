@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { paginate } from '../../../shared/paginate';
+import { DateField } from '../../../shared/picker/DateField';
+import { PickerArea, PickerCover } from '../../../shared/picker/PickerGroup';
 import { Button } from '../../../shared/ui/Button';
 import { ErrorNotice } from '../../../shared/ui/ErrorNotice';
 import { ListHead } from '../../../shared/ui/ListHead';
@@ -64,66 +66,66 @@ export function TransactionsTab({ period, onPeriod }: TransactionsTabProps) {
   const paged = paginate(data?.items ?? [], page, sizes.items);
 
   return (
-    <div className="stack stack-tight">
+    <PickerArea>
       <form className="period" onSubmit={search} noValidate>
-        <label className="period-field">
-          <span className="visually-hidden">시작일</span>
-          <input
-            type="date"
-            className="field-input period-input"
+        <div className="period-field">
+          <DateField
+            compact
+            label="시작일"
             value={draft.from}
             min={minDate(today)}
             max={today}
-            onChange={(event) => setDraft({ ...draft, from: event.target.value })}
+            onChange={(from) => setDraft({ ...draft, from })}
           />
-        </label>
+        </div>
         <span aria-hidden="true">~</span>
-        <label className="period-field">
-          <span className="visually-hidden">종료일</span>
-          <input
-            type="date"
-            className="field-input period-input"
+        <div className="period-field">
+          <DateField
+            compact
+            label="종료일"
             value={draft.to}
             min={minDate(today)}
             max={today}
-            onChange={(event) => setDraft({ ...draft, to: event.target.value })}
+            onChange={(to) => setDraft({ ...draft, to })}
           />
-        </label>
+        </div>
         <Button type="submit" size="small" busy={loading && data !== null} busyLabel="조회">
           조회
         </Button>
       </form>
-      {periodError && <Notice tone="error">{periodError}</Notice>}
-      <LoadGuard empty={data === null} loading={loading} error={error} onRetry={reload}>
-        {data && data.newItems.length > 0 && (
-          <section className="welfare-list" aria-label="신규 내역">
-            <ListHead title={`신규 내역 ${data.newItems.length}건`}>
-              <Pager page={newPaged.page} pageCount={newPaged.pageCount} onChange={setNewPage} label="신규 내역" />
-            </ListHead>
-            <TransactionList items={newPaged.items} rows={sizes.newItems} paged={newPaged.pageCount > 1} emptyText="" />
-            <ErrorNotice error={acking.error} />
-            <div className="row row-end">
-              <Button size="small" variant="primary" busy={acking.busy} onClick={() => void ack()}>
-                확인
-              </Button>
-            </div>
-          </section>
-        )}
-        {data && (
-          <section className="welfare-list" aria-label="전체 내역">
-            <ListHead title={`전체 내역 ${data.items.length}건 · 합계 ${formatWon(data.total)}`} live>
-              <Pager page={paged.page} pageCount={paged.pageCount} onChange={setPage} label="전체 내역" />
-            </ListHead>
-            <TransactionList
-              items={paged.items}
-              rows={sizes.items}
-              paged={paged.pageCount > 1}
-              emptyText="이 기간에 결제내역이 없습니다."
-            />
-            <p className="welfare-small welfare-right">마지막 수집 {kstDateTime(data.collectedAt)}</p>
-          </section>
-        )}
-      </LoadGuard>
-    </div>
+      <PickerCover>
+        {periodError && <Notice tone="error">{periodError}</Notice>}
+        <LoadGuard empty={data === null} loading={loading} error={error} onRetry={reload}>
+          {data && data.newItems.length > 0 && (
+            <section className="welfare-list" aria-label="신규 내역">
+              <ListHead title={`신규 내역 ${data.newItems.length}건`}>
+                <Pager page={newPaged.page} pageCount={newPaged.pageCount} onChange={setNewPage} label="신규 내역" />
+              </ListHead>
+              <TransactionList items={newPaged.items} rows={sizes.newItems} paged={newPaged.pageCount > 1} emptyText="" />
+              <ErrorNotice error={acking.error} />
+              <div className="row row-end">
+                <Button size="small" variant="primary" busy={acking.busy} onClick={() => void ack()}>
+                  확인
+                </Button>
+              </div>
+            </section>
+          )}
+          {data && (
+            <section className="welfare-list" aria-label="전체 내역">
+              <ListHead title={`전체 내역 ${data.items.length}건 · 합계 ${formatWon(data.total)}`} live>
+                <Pager page={paged.page} pageCount={paged.pageCount} onChange={setPage} label="전체 내역" />
+              </ListHead>
+              <TransactionList
+                items={paged.items}
+                rows={sizes.items}
+                paged={paged.pageCount > 1}
+                emptyText="이 기간에 결제내역이 없습니다."
+              />
+              <p className="welfare-small welfare-right">마지막 수집 {kstDateTime(data.collectedAt)}</p>
+            </section>
+          )}
+        </LoadGuard>
+      </PickerCover>
+    </PickerArea>
   );
 }

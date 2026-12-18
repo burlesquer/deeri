@@ -12,7 +12,6 @@ import {
 
 const ITEMS = [{ id: 'welfare' }, { id: 'asana' }, { id: 'assets' }, { id: 'team-menu' }];
 const ids = (items: readonly { id: string }[]): string[] => items.map((entry) => entry.id);
-const never = (): boolean => false;
 
 describe('orderMenu', () => {
   it('keeps the default order when nothing is saved', () => {
@@ -24,27 +23,31 @@ describe('orderMenu', () => {
     expect(ids(orderMenu(ITEMS, prefs))).toEqual(['team-menu', 'welfare', 'assets', 'asana']);
   });
 
-  it('appends chips the saved order does not know and ignores ids that no longer exist', () => {
+  it('puts chips the saved order does not know under the one before them by default, and ignores ids that no longer exist', () => {
     const prefs: MenuPrefs = { order: ['assets', 'gone', 'welfare'], hidden: [] };
-    expect(ids(orderMenu(ITEMS, prefs))).toEqual(['assets', 'welfare', 'asana', 'team-menu']);
+    expect(ids(orderMenu(ITEMS, prefs))).toEqual(['assets', 'team-menu', 'welfare', 'asana']);
+  });
+
+  it('keeps several new chips in a row in their default order, and a new first chip on top', () => {
+    expect(ids(orderMenu(ITEMS, { order: ['team-menu', 'welfare'], hidden: [] }))).toEqual(['team-menu', 'welfare', 'asana', 'assets']);
+    expect(ids(orderMenu(ITEMS, { order: ['team-menu', 'assets'], hidden: [] }))).toEqual(['welfare', 'asana', 'team-menu', 'assets']);
   });
 });
 
 describe('arrangeMenu', () => {
   it('drops hidden chips', () => {
     const prefs: MenuPrefs = { order: [], hidden: ['asana', 'assets'] };
-    expect(ids(arrangeMenu(ITEMS, prefs, never))).toEqual(['welfare', 'team-menu']);
+    expect(ids(arrangeMenu(ITEMS, prefs))).toEqual(['welfare', 'team-menu']);
   });
 
-  it('shows a hidden chip again while it has something to check, at its own place', () => {
-    const prefs: MenuPrefs = { order: ['assets', 'welfare', 'asana', 'team-menu'], hidden: ['assets', 'asana'] };
-    const shown = arrangeMenu(ITEMS, prefs, (entry) => entry.id === 'assets');
-    expect(ids(shown)).toEqual(['assets', 'welfare', 'team-menu']);
+  it('keeps the saved order of the chips that are left', () => {
+    const prefs: MenuPrefs = { order: ['assets', 'team-menu', 'asana', 'welfare'], hidden: ['assets', 'asana'] };
+    expect(ids(arrangeMenu(ITEMS, prefs))).toEqual(['team-menu', 'welfare']);
   });
 
   it('can hide every chip', () => {
     const prefs: MenuPrefs = { order: [], hidden: ids(ITEMS) };
-    expect(arrangeMenu(ITEMS, prefs, never)).toEqual([]);
+    expect(arrangeMenu(ITEMS, prefs)).toEqual([]);
   });
 });
 

@@ -20,7 +20,7 @@ describe('collect status labels', () => {
   });
 
   it('names the three capture states', () => {
-    expect(CAPTURE_STATE_LABELS).toEqual({ none: '없음', unsigned: '서명 전', signed: '서명 완료', deemed: '서명 기한 지남' });
+    expect(CAPTURE_STATE_LABELS).toEqual({ none: '없음', unsigned: '서명 전', signed: '서명 완료', deemed: '자동 서명' });
   });
 
   it('refreshes about every thirty seconds', () => {
@@ -76,9 +76,14 @@ describe('lastErrorText', () => {
 
 describe('captureText', () => {
   it('names the month the capture belongs to', () => {
-    expect(captureText('2026-11', 'unsigned')).toBe('11월 캡처: 서명 전');
-    expect(captureText('2026-01', 'none')).toBe('1월 캡처: 없음');
-    expect(captureText('2025-12', 'signed')).toBe('12월 캡처: 서명 완료');
-    expect(captureText('2026-11', 'deemed')).toBe('11월 캡처: 서명 기한 지남');
+    expect(captureText('2026-11', 'unsigned', 'target')).toBe('11월 캡처: 서명 전');
+    expect(captureText('2026-01', 'none', 'none')).toBe('1월 캡처: 없음');
+    expect(captureText('2025-12', 'signed', 'none')).toBe('12월 캡처: 서명 완료');
+    expect(captureText('2026-11', 'deemed', 'target')).toBe('11월 캡처: 자동 서명');
+  });
+
+  it('does not call a capture late when nobody asked for it yet', () => {
+    expect(captureText('2026-11', 'deemed', 'none')).toBe('11월 캡처: 있음 (취합 요청 전)');
+    expect(captureText('2026-11', 'deemed', 'others')).toBe('11월 캡처: 있음 (서명 대상 아님)');
   });
 });

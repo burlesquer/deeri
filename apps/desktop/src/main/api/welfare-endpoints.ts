@@ -1,16 +1,22 @@
 import type {
+  CollectionDetailDto,
   WelfareAlarmsDto,
   WelfareCaptureUpload,
   WelfareCollectFailure,
+  WelfareCollectionRequest,
   WelfareCollectUpload,
   WelfareCreditRequest,
+  WelfareLedgerStatusDto,
   WelfareManagerAssignRequest,
   WelfareSignRequest,
   WelfareSlackTokenRequest,
   WelfareTransactionsQuery,
   WelfareVerifiedReport,
 } from '@deeri/shared';
+import type { CollectionMemberRefInput } from '../../common/collection-payloads';
 import type { ApiClient } from './client';
+import { collectionDetailDtoSchema } from './collection-dto';
+import { collectionMemberPath, createCollectionEndpoints } from './collection-endpoints';
 import { doneSchema, teamDtoSchema } from './dto';
 import {
   welfareAccountDtoSchema,
@@ -19,6 +25,7 @@ import {
   welfareCalendarDtoSchema,
   welfareCaptureDtoSchema,
   welfareCaptureImageDtoSchema,
+  welfareCollectionMemberDtoSchema,
   welfareCollectPlanDtoSchema,
   welfareCollectResultDtoSchema,
   welfareCollectStatusDtoSchema,
@@ -33,6 +40,7 @@ import {
 
 /** 전체 화면 캡처와 장부 파일은 응답이 크고, 봇 토큰 등록은 서버가 슬랙을 실제로 불러 보느라 오래 걸린다. */
 const LARGE_RESPONSE_TIMEOUT_MS = 30_000;
+const COLLECTIONS = '/welfare/admin/collections';
 /** 월 캡처 PNG(수 MB)를 base64로 올린다. */
 const CAPTURE_UPLOAD_TIMEOUT_MS = 60_000;
 
@@ -207,6 +215,19 @@ export function createWelfareEndpoints(client: ApiClient) {
         query: { month },
         schema: welfareLedgerStatusDtoSchema,
         auth: true,
+      }),
+    welfareCollections: createCollectionEndpoints<WelfareCollectionRequest, WelfareLedgerStatusDto, CollectionDetailDto>(
+      client,
+      COLLECTIONS,
+      { view: welfareLedgerStatusDtoSchema, detail: collectionDetailDtoSchema },
+    ),
+    welfareCollectionMember: (input: CollectionMemberRefInput) =>
+      client.request({
+        method: 'GET',
+        path: collectionMemberPath(COLLECTIONS, input),
+        schema: welfareCollectionMemberDtoSchema,
+        auth: true,
+        timeoutMs: LARGE_RESPONSE_TIMEOUT_MS,
       }),
     assignWelfareManager: (body: WelfareManagerAssignRequest) =>
       client.request({

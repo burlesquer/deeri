@@ -1,5 +1,6 @@
 import type { ScheduleEntryDto } from '@deeri/shared';
 import { useEffect, useState, type CSSProperties } from 'react';
+import { dayHeading } from '../../../shared/calendar/month-grid';
 import { paginate } from '../../../shared/paginate';
 import { CharacterSprite } from '../../../shared/sprite/CharacterSprite';
 import { AlertMark } from '../../../shared/ui/AlertMark';
@@ -7,7 +8,7 @@ import { Button } from '../../../shared/ui/Button';
 import { ListHead } from '../../../shared/ui/ListHead';
 import { Notice } from '../../../shared/ui/Notice';
 import { Pager } from '../../../shared/ui/Pager';
-import { dayHeading, entryMeta, entryWho, isNewEntry } from './schedule-calendar';
+import { entryMeta, entryWho, isNewEntry } from './schedule-calendar';
 import { DAY_ENTRIES_PAGE_SIZE } from './team-space-layout';
 
 const SPRITE_SCALE = 2;
@@ -71,7 +72,7 @@ export function DayEntries({ date, holiday, entries, baseline, busy, onEdit, onR
 
   return (
     <section className="team-list" aria-label="고른 날의 일정">
-      <ListHead title={dayHeading(date, entries.length, holiday)} live>
+      <ListHead title={dayHeading(date, holiday, `${entries.length}건`)} live>
         <span className="space-head-action">
           <Button variant="primary" size="small" onClick={onAdd}>
             내 일정 추가

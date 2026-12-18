@@ -26,7 +26,7 @@ const STATIC_TITLES = {
   'welfare-usage': '복리후생비 · 사용내역',
   'welfare-alarms': '복리후생비 · 알림',
   'welfare-account': '복리후생비 · 계정',
-  'welfare-download': '복리후생비 · 다운로드',
+  'welfare-download': '복리후생비 · 취합',
   'welfare-admin': '복리후생비 · 관리자 설정',
   'asana-rooms': '아사나 · 회의실 예약',
   'asana-account': '아사나 · 계정',
@@ -38,6 +38,10 @@ const STATIC_TITLES = {
   'parking-apply': '주차 · 신청',
   'parking-manage': '주차 · 관리',
   'parking-account': '주차 · 계정',
+  'weekly-report-write': '주간보고서 · 작성',
+  'weekly-report-status': '주간보고서 · 현황',
+  'weekly-report-collect': '주간보고서 · 취합',
+  'weekly-report-admin': '주간보고서 · 관리자 설정',
 } as const;
 
 /** 제목 띠에 보여 줄 화면 이름 */

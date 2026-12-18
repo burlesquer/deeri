@@ -14,6 +14,8 @@ const prefersReducedMotion = (): boolean => window.matchMedia('(prefers-reduced-
 export interface SpeechBubble {
   state: BubbleState;
   say(itemId: string, reason: LockReason): void;
+  /** 패널이 시킨 말을 한다. */
+  tell(text: string): void;
   dismiss(): void;
 }
 
@@ -41,7 +43,11 @@ export function useSpeechBubble(context: BubbleContext): SpeechBubble {
   }, [open, level, awake]);
 
   const say = useCallback((itemId: string, reason: LockReason) => dispatch({ type: 'say', itemId, reason }), []);
+  const tell = useCallback((text: string) => dispatch({ type: 'tell', text }), []);
   const dismiss = useCallback(() => dispatch({ type: 'dismiss' }), []);
 
-  return { state, say, dismiss };
+  // 패널의 꺼진 버튼을 누르면 그 까닭이 온다. 펫이 숨어 있으면 말하지 않는다.
+  useEffect(() => window.deeri.pet.onTold((text) => awake && tell(text)), [awake, tell]);
+
+  return { state, say, tell, dismiss };
 }

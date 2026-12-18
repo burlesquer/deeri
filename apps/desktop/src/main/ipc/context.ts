@@ -24,6 +24,8 @@ export interface IpcContext {
   welfare: WelfareHub;
   /** 팀 자산 상태가 바뀌었다: 두 창에 요약을 다시 받으라고 알린다(assets:changed). */
   assets: { changed(): void };
+  /** 주간보고서 상태가 바뀌었다: 두 창에 요약을 다시 받으라고 알린다(weekly-report:changed). */
+  weeklyReport: { changed(): void };
   /** 팀 게시판·일정의 느낌표가 바뀌었을 수 있다: 두 창에 요약을 다시 받으라고 알린다(team-space:changed). */
   teamSpace: { changed(): void };
   /** 공지와 내 의견. os는 의견에 함께 보내는 이 PC의 운영체제, changed는 두 창에 support:changed를 알린다. */

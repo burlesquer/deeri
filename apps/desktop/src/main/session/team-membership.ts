@@ -16,6 +16,7 @@ export function withTeam(user: UserDto, team: TeamDto): UserDto {
       welfareManager: me.welfareManager,
       assetManager: me.assetManager,
       parkingManager: me.parkingManager,
+      weeklyReportManager: me.weeklyReportManager,
     },
     pendingJoin: null,
   };

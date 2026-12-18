@@ -2,10 +2,7 @@ import { OPERATOR_LIMITS } from '@deeri/shared';
 import {
   charsPerLine,
   CONTENT_WIDTH,
-  POST_BODY_TEXT_WIDTH,
-  SMALL_GLYPH,
   TEXT_LINE_HEIGHT,
-  worstWrappedLines,
 } from '../team-space/team-space-layout';
 
 /**
@@ -34,8 +31,7 @@ const HEAD_CHROME = 34;
 const BODY_CHROME = 30;
 /** 제목 칸의 폭: 제목 상자 안쪽 372 - 「◀ 목록」 버튼(60 + 그림자 3 + 간격 12) */
 const TITLE_TEXT_WIDTH = CONTENT_WIDTH - 4 - 6 - 24 - 75;
-/** 쓰기 화면 내용 입력칸의 글 폭: 본문 406 - 입력칸 테두리 6 - 여백 8×2. 글꼴은 작은 글꼴(support.css의 .support-small-area) */
-const TEXTAREA_TEXT_WIDTH = CONTENT_WIDTH - 22;
+/** 쓰기 화면 내용 입력칸의 한 줄(작은 글꼴, support.css의 .support-small-area) */
 const TEXTAREA_LINE = 18;
 /** 쓰기 화면 아래 안내("게시하면 모든 사용자의 …")는 두 줄로 접힌다. */
 const FORM_HINT_LINES = 2;
@@ -45,13 +41,11 @@ const sum = (sections: readonly number[], gap: number = GAP): number =>
 
 export const noticeTitleLines = (): number => Math.ceil(L.noticeTitleMax / charsPerLine(TITLE_TEXT_WIDTH));
 
-/** 공지 보기에서 가장 길게 접히는 내용의 줄 수 */
-export const noticeBodyWorstLines = (): number =>
-  worstWrappedLines(L.noticeBodyMax, L.noticeBodyLinesMax, charsPerLine(POST_BODY_TEXT_WIDTH));
+/** 공지 보기의 가장 많은 내용 줄 수: 쓰기 화면이 공지 보기에서 접히는 줄로 세어 제한한다. */
+export const noticeBodyWorstLines = (): number => L.noticeBodyLinesMax;
 
-/** 내용 입력칸의 줄 수: 가장 길게 접히는 공지도 입력칸 안에서 스크롤 없이 보인다. */
-export const noticeTextareaRows = (): number =>
-  worstWrappedLines(L.noticeBodyMax, L.noticeBodyLinesMax, charsPerLine(TEXTAREA_TEXT_WIDTH, SMALL_GLYPH));
+/** 내용 입력칸의 줄 수: 입력칸은 글꼴이 작아 공지 보기보다 늦게 접히므로, 같은 줄 수면 스크롤 없이 보인다. */
+export const noticeTextareaRows = (): number => L.noticeBodyLinesMax;
 
 /**
  * 공지 보기 화면의 높이(내용 부분). 읽는 사람(내 정보 › 앱 정보 › 공지)은 탭 아래에 제목 상자와 내용뿐이고,

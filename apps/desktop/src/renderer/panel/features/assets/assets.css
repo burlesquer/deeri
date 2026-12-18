@@ -6,13 +6,23 @@
 }
 
 /* ---------- 자산 확인서 ---------- */
-/* 스크롤 막대가 생기든 말든 확인서의 너비가 같게 한다: 서명 획은 확인서에 대한 비율이다. */
-.assets-viewer .viewer-scroll {
-  scrollbar-gutter: stable;
+/* 스크롤 막대가 생기든 말든 확인서의 너비가 같게 한다: 서명 획은 확인서에 대한 비율이다.
+   확인서는 언제나 뷰어의 너비만큼이고, 막대는 생기면 확인서 오른쪽 여백 위에 겹친다. 막대 자리를 비워 두면 서명 면 오른쪽이 남아 보인다. */
+.assets-viewer {
+  container-type: inline-size;
 }
 
-/* 종이. 아래 여백은 목록이 짧아도 서명을 그릴 자리다. 모든 줄의 높이를 정해 두어 서명할 때와 볼 때 꼭 같이 놓인다. */
+/* 서명할 때는 상태 글이 두 줄이 된다. 볼 때도 막대 높이를 같게 두어 종이가 같은 자리에 놓이게 한다. */
+.assets-viewer .viewer-bar {
+  min-height: 58px;
+}
+
+/* 종이. 모든 줄의 높이를 정해 두어 서명할 때와 볼 때 꼭 같이 놓인다. */
 .asset-sheet {
+  box-sizing: border-box;
+  width: 100cqi;
+  /* 뷰어(SheetViewer의 VIEWER_HEIGHT 700)에서 제목 띠(43)와 막대(58), 아래 테두리(3)를 뺀 높이. 목록이 짧아도 서명 면이 아래까지 찬다. */
+  min-height: 596px;
   padding: var(--space-4) var(--space-4) 72px;
   background: var(--paper);
 }

@@ -96,10 +96,8 @@ describe('ledger result', () => {
     expect(ledgerResultText(saved)).toBe('3명 저장됨');
   });
 
-  it('names who was left out for a missing previous balance', () => {
-    expect(ledgerResultText({ ...saved, excludedNicknames: ['홍길동', '김철수'] })).toBe(
-      '3명 저장됨 · 전월 잔액 미입력으로 제외: 홍길동, 김철수',
-    );
+  it('leaves the names of those left out to the line below the list', () => {
+    expect(ledgerResultText({ ...saved, excludedNicknames: ['홍길동', '김철수'] })).toBe('3명 저장됨');
   });
 
   it('truncates a long list of names', () => {

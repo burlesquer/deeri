@@ -1,140 +1,228 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { ledgerFileName } from '../../../../common/file-name';
+import type { WelfareLedgerStatusDto } from '@deeri/shared';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LedgerSaveResult } from '../../../../common/payloads';
+import { useFleetingText } from '../../../shared/hooks/useFleetingText';
 import { useVisibleInterval } from '../../../shared/hooks/usePanelVisibility';
-import { paginate } from '../../../shared/paginate';
-import { Button } from '../../../shared/ui/Button';
-import { ErrorNotice } from '../../../shared/ui/ErrorNotice';
-import { ListHead } from '../../../shared/ui/ListHead';
 import { Notice } from '../../../shared/ui/Notice';
-import { Pager } from '../../../shared/ui/Pager';
 import type { ScreenProps } from '../../router';
-import { canGoNextMonth, canGoPrevMonth, kstToday, monthOf, shiftMonth } from './dates';
+import { CollectionDialogs, type CollectionActions, type CollectionDialog } from '../collections/CollectionDialogs';
+import { CollectionHistory } from '../collections/CollectionHistory';
+import { listTitle } from '../collections/collection-text';
+import { datesFrom } from '../collections/deadline';
+import { LedgerCard } from '../collections/LedgerCard';
+import type { PastCollectionSource } from '../collections/PastCollection';
+import { PeriodNav } from '../collections/PeriodNav';
+import { SignRows } from '../collections/SignRows';
+import { canGoNextMonth, canGoPrevMonth, kstToday, monthLabel, monthNumber, monthOf, shiftMonth } from './dates';
 import { LEDGER_SCOPE_NOTE, ledgerResultText } from './labels';
 import {
+  blockingMonth,
+  canRequestMonth,
+  hasCollectedCapture,
   LEDGER_MEMBERS_PAGE_SIZE,
   LEDGER_STATUS_REFRESH_MS,
-  ledgerBlocker,
+  ledgerCard,
   ledgerExcludedText,
-  ledgerMemberState,
-  ledgerProgressText,
-  showsLedgerMembers,
+  ledgerMemberMark,
+  ledgerMemberMeta,
+  ledgerPhase,
+  monthPosition,
+  noCaptureNote,
+  requestPeople,
+  requestWhy,
+  startMonth,
 } from './ledger-status';
-import { LoadGuard, MonthNav } from './parts';
-import { DEADLINE_TICK_MS } from './sign-deadline';
+import { MemberCaptureViewer } from './MemberCaptureViewer';
+import { LoadGuard } from './parts';
+import { DEADLINE_TICK_MS, remainingAmount } from './sign-deadline';
 import { useNow } from './useNow';
 import { useWelfareLoad, useWelfareRequest } from './welfare-context';
-import './welfare-manage.css';
 
-const FIRST_PAGE = 1;
+const VIEW_CAPTURE_LABEL = '캡처 보기';
+const KEPT_NOTE = '캡처는 그대로 남습니다.';
 
-/**
- * 다운로드 (복후비 관리자만): 월별 장부 엑셀. 파일은 메인 프로세스가 저장 창에서 고른 자리에 쓴다.
- * 끝난 달이고, 서명을 기다리는 사람이 없을 때만 받을 수 있다. 기다리는 동안에는 누가 남았는지 보여 준다.
- */
+const HISTORY_SOURCE: PastCollectionSource = {
+  useFeatureLoad: useWelfareLoad,
+  load: (input) => window.deeri.welfare.collection(input),
+  ledgers: {
+    buttons: [{ kind: 'main', label: '엑셀 다운로드' }],
+    texts: { note: '엑셀은 이 취합이 끝났을 때의 장부입니다.' },
+    download: (input) => window.deeri.welfare.downloadCollectionLedger(input),
+    useFeatureRequest: useWelfareRequest,
+  },
+  viewer: {
+    label: VIEW_CAPTURE_LABEL,
+    canOpen: ({ status }) => hasCollectedCapture(status),
+    render: ({ collection }, member, onClose) => <MemberCaptureViewer collection={collection} member={member} onClose={onClose} />,
+  },
+};
+const listCollections = () => window.deeri.welfare.collections();
+
+const actionsOf = (month: string): CollectionActions<WelfareLedgerStatusDto> => ({
+  request: (input) => window.deeri.welfare.requestCollection({ month, ...input }),
+  recall: (input) => window.deeri.welfare.recallCollection(input),
+});
+
+const savedText = (saved: LedgerSaveResult): string => `${saved.fileName ? `${saved.fileName}: ` : ''}${ledgerResultText(saved)}`;
+
+interface MonthViewProps {
+  month: string;
+  currentMonth: string;
+  userId: string;
+}
+
+/** 한 달의 취합: 요청·회수·장부 엑셀과 팀원별 상태. 서명한(자동 서명 포함) 팀원을 누르면 그 캡처를 본다. */
+function MonthView({ month, currentMonth, userId }: MonthViewProps) {
+  const { data: ledger, loading, error, reload, setData } = useWelfareLoad(() => window.deeri.welfare.ledgerStatus({ month }), month);
+  const auto = useWelfareLoad(() => window.deeri.welfare.autoCollection(), 'auto');
+  const [dialog, setDialog] = useState<CollectionDialog | null>(null);
+  const [viewing, setViewing] = useState<string | null>(null);
+  const closeViewer = useCallback(() => setViewing(null), []);
+
+  const collection = ledger?.collection ?? null;
+  const [notice, setNotice] = useFleetingText();
+  // 다른 달의 취합이 진행 중이면, 그것이 끝나 요청할 수 있게 되는 때도 따라간다.
+  const waiting = collection?.state === 'active' || (ledger !== null && blockingMonth(ledger) !== null);
+  // 취합이 진행 중인 동안에만 다시 묻는다. 패널을 숨기면 멈춘다.
+  useVisibleInterval(reload, LEDGER_STATUS_REFRESH_MS, waiting);
+  const now = useNow(DEADLINE_TICK_MS, waiting);
+  // 화면이 서버보다 먼저 기한을 넘겼다: 상태를 새로 받는다.
+  const passed = collection?.state === 'active' && remainingAmount(collection.deadline, now) === null;
+  const latestReload = useRef(reload);
+  latestReload.current = reload;
+  useEffect(() => {
+    if (passed) latestReload.current();
+  }, [passed]);
+
+  const openDialog = (next: CollectionDialog): void => {
+    setNotice(null);
+    setDialog(next);
+  };
+  const phase = ledgerPhase({ collection });
+  const viewed = ledger?.members.find(({ userId: id, signStatus }) => id === viewing && hasCollectedCapture(signStatus));
+  const excluded = ledger ? ledgerExcludedText(ledger.excludedNicknames) : null;
+
+  return (
+    <LoadGuard empty={ledger === null} loading={loading} error={error} onRetry={reload}>
+      {ledger && (
+        <>
+          <LedgerCard
+            card={ledgerCard(ledger, currentMonth, now)}
+            latest={collection}
+            notice={notice}
+            auto={auto.data}
+            requestable={canRequestMonth(ledger, currentMonth)}
+            requestWhy={requestWhy(ledger, currentMonth)}
+            onRequest={() => openDialog('request')}
+            onRecall={() => openDialog('recall')}
+            ledger={{
+              ready: ledger.ready,
+              download: () => window.deeri.welfare.downloadLedger({ month }),
+              resultText: savedText,
+              notReadyCode: 'WELFARE_LEDGER_NOT_READY',
+            }}
+            useFeatureRequest={useWelfareRequest}
+            onStale={reload}
+            below={(excel) =>
+              month < currentMonth &&
+              ledger.members.length > 0 && (
+                <SignRows
+                  title={listTitle(collection, ledger.members.length)}
+                  foot={excel}
+                  pageRows={LEDGER_MEMBERS_PAGE_SIZE}
+                  userId={userId}
+                  rows={ledger.members.map((member) => ({
+                    ...member,
+                    meta: ledgerMemberMeta(member, phase),
+                    mark: ledgerMemberMark(member, phase),
+                    alertLabel: member.hasCapture ? undefined : '캡처 없음',
+                    openable: hasCollectedCapture(member.signStatus),
+                  }))}
+                  open={{ label: VIEW_CAPTURE_LABEL, onOpen: setViewing }}
+                />
+              )
+            }
+          />
+          <div>
+            <p className="welfare-small">{LEDGER_SCOPE_NOTE}</p>
+            {excluded && <p className="welfare-small">{excluded}</p>}
+          </div>
+          {viewed && collection && <MemberCaptureViewer collection={collection} member={viewed} onClose={closeViewer} />}
+          <CollectionDialogs
+            open={dialog}
+            onOpen={setDialog}
+            latest={collection}
+            actions={actionsOf(month)}
+            useFeatureRequest={useWelfareRequest}
+            request={{
+              title: `${monthNumber(month)}월 취합 요청`,
+              noCaptureNote: noCaptureNote(month, currentMonth),
+            }}
+            people={requestPeople(ledger.members)}
+            dates={datesFrom(Date.now())}
+            keptNote={KEPT_NOTE}
+            onDone={(updated, done) => {
+              setData(updated);
+              setNotice(done);
+            }}
+            onStale={reload}
+          />
+        </>
+      )}
+    </LoadGuard>
+  );
+}
+
+/** 취합 (복후비 관리자만): 달마다 서명을 받고, 장부 엑셀을 받는다. */
 export function DownloadScreen({ user, notice }: ScreenProps) {
   const today = kstToday();
   const currentMonth = monthOf(today);
-  // 이번 달 장부는 아직 받을 수 없으므로 지난달에서 시작한다.
-  const [month, setMonth] = useState(() => shiftMonth(currentMonth, -1));
-  const [page, setPage] = useState(FIRST_PAGE);
-  const [result, setResult] = useState<LedgerSaveResult | null>(null);
-  const status = useWelfareLoad(() => window.deeri.welfare.ledgerStatus({ month }), month);
-  const downloading = useWelfareRequest();
+  // 취합이 진행 중인 달에서 시작한다. 없으면 지난달(이번 달은 아직 취합할 수 없다).
+  const { data: past, loading, error, reload } = useWelfareLoad(listCollections, 'collections');
+  const [picked, setMonth] = useState<string | null>(null);
+  const [history, setHistory] = useState(false);
+  const userId = user?.id ?? '';
 
-  const ledger = status.data;
-  const waiting = ledger !== null && showsLedgerMembers(ledger, currentMonth);
-  // 기다리는 동안에만 다시 묻는다: 모두 끝나면 버튼이 저절로 열린다. 패널을 숨기면 멈춘다.
-  useVisibleInterval(status.reload, LEDGER_STATUS_REFRESH_MS, waiting);
-  const now = useNow(DEADLINE_TICK_MS, waiting);
-
-  // 그사이 누가 다시 막게 됐으면(WELFARE_LEDGER_NOT_READY) 서버의 설명을 보여 주고 상태를 새로 받는다.
-  const notReady = downloading.error?.code === 'WELFARE_LEDGER_NOT_READY';
-  const reloadStatus = useRef(status.reload);
-  reloadStatus.current = status.reload;
-  useEffect(() => {
-    if (notReady) reloadStatus.current();
-  }, [notReady]);
-
-  const changeMonth = (delta: -1 | 1): void => {
-    setMonth(shiftMonth(month, delta));
-    setPage(FIRST_PAGE);
-    setResult(null);
-    downloading.clearError();
-  };
-
-  const download = async (): Promise<void> => {
-    setResult(null);
-    const saved = await downloading.run(() => window.deeri.welfare.downloadLedger({ month }));
-    if (saved) setResult(saved);
-  };
-
-  const paged = paginate(waiting && ledger ? ledger.members : [], page, LEDGER_MEMBERS_PAGE_SIZE);
-  const blocker = ledger ? ledgerBlocker(ledger, currentMonth) : null;
-  const excluded = ledger ? ledgerExcludedText(ledger.excludedNicknames) : null;
-  const showsProgress = ledger !== null && month < currentMonth && ledger.members.length > 0;
-
+  if (history) {
+    return (
+      <div className="stack">
+        <CollectionHistory
+          title="복리후생비 · 취합 목록"
+          hint="누르면 그때의 서명과 엑셀을 봅니다."
+          userId={userId}
+          list={listCollections}
+          scopeText={({ scope }) => monthLabel(scope)}
+          source={HISTORY_SOURCE}
+          onBack={() => setHistory(false)}
+        />
+      </div>
+    );
+  }
+  if (past === null)
+    return (
+      <LoadGuard empty loading={loading} error={error} onRetry={reload}>
+        {null}
+      </LoadGuard>
+    );
+  const month = picked ?? startMonth(past.collections, shiftMonth(currentMonth, -1));
   return (
     <div className="stack">
       {notice && <Notice>{notice}</Notice>}
       {/* 조회할 수 있는 범위: 작년 1월 ~ 이번 달 */}
-      <MonthNav month={month} canPrev={canGoPrevMonth(month, today)} canNext={canGoNextMonth(month, today)} onChange={changeMonth} />
-      <section className="welfare-card" aria-label="받을 파일">
-        <p className="welfare-small">파일 이름</p>
-        <p className="download-name">{ledgerFileName(month, user?.team)}</p>
-        <p className="welfare-small">{LEDGER_SCOPE_NOTE}</p>
-      </section>
-      <LoadGuard empty={ledger === null} loading={status.loading} error={status.error} onRetry={status.reload}>
-        {ledger && (
-          <section className="welfare-list" aria-label="서명 상태">
-            {showsProgress && (
-              <ListHead title={ledgerProgressText(ledger.members)} live>
-                {waiting && <Pager page={paged.page} pageCount={paged.pageCount} onChange={setPage} label="팀원" />}
-              </ListHead>
-            )}
-            {waiting && (
-              <ul
-                className="tx-list"
-                data-paged={paged.pageCount > 1 || undefined}
-                style={{ '--page-rows': LEDGER_MEMBERS_PAGE_SIZE } as CSSProperties}
-              >
-                {paged.items.map((member) => (
-                  <li className="tx" key={member.userId}>
-                    <span className="tx-merchant" title={member.nickname}>
-                      {member.nickname}
-                    </span>
-                    <span className="ledger-state" data-blocking={member.blocking || undefined}>
-                      {ledgerMemberState(member, ledger.missingDeadline, now)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {blocker && (
-              <p className="welfare-small" role="status">
-                {blocker}
-              </p>
-            )}
-            {excluded && <p className="welfare-small">{excluded}</p>}
-          </section>
-        )}
-      </LoadGuard>
-      <ErrorNotice error={downloading.error} />
-      {result && (
-        <Notice>
-          {result.fileName ? `${result.fileName}: ` : ''}
-          {ledgerResultText(result)}
-        </Notice>
-      )}
-      <Button
-        variant="primary"
-        disabled={ledger?.ready !== true}
-        busy={downloading.busy}
-        busyLabel="받는 중"
-        onClick={() => void download()}
-      >
-        엑셀 다운로드
-      </Button>
+      <PeriodNav
+        title={monthLabel(month)}
+        position={monthPosition(month, currentMonth)}
+        prev={{
+          label: '이전 달',
+          onMove: canGoPrevMonth(month, today) ? () => setMonth(shiftMonth(month, -1)) : null,
+        }}
+        next={{
+          label: '다음 달',
+          onMove: canGoNextMonth(month, today) ? () => setMonth(shiftMonth(month, 1)) : null,
+        }}
+        onHistory={() => setHistory(true)}
+      />
+      <MonthView key={month} month={month} currentMonth={currentMonth} userId={userId} />
     </div>
   );
 }

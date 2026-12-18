@@ -1,4 +1,4 @@
-/* 메일플러그 연차. 달력(.cal)과 계정 화면의 뼈대는 복리후생비의 것을 그대로 쓴다. */
+/* 메일플러그 연차. 계정 화면의 뼈대는 복리후생비의 것을 그대로 쓴다. */
 .mp-card {
   display: flex;
   flex-direction: column;
@@ -31,6 +31,28 @@
   line-height: 1.25;
 }
 
+/* 연차 현황의 낮은 상자: 달력에 자리를 내준다. 남은 양은 왼쪽에 크게, 기간과 쓴 양은 오른쪽 두 줄. */
+.mp-hero-low {
+  padding: 8px 12px;
+}
+
+.mp-hero-low .mp-hero-amount {
+  flex: none;
+  font-size: 24px;
+  line-height: 1;
+}
+
+.mp-hero-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.mp-hero-detail {
+  text-align: right;
+}
+
 .mp-bar {
   display: flex;
   gap: 2px;
@@ -51,26 +73,7 @@
   background: repeating-conic-gradient(var(--ink) 0% 25%, var(--paper) 0% 50%) 0 0 / 4px 4px;
 }
 
-/* 달력의 내 휴가 표시: 승인은 채운 모서리, 결재 대기는 점선 모서리 */
-.cal-day[data-mine] {
-  position: relative;
-}
-
-.cal-day[data-mine]::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 9px;
-  height: 9px;
-  background: currentColor;
-}
-
-.cal-day[data-mine='wait']::after {
-  background: none;
-  border: 2px dashed currentColor;
-}
-
+/* 달력 모서리 표시의 뜻: 승인은 채운 칸, 결재 대기는 점선 칸 */
 .mp-legend {
   display: flex;
   flex-wrap: wrap;
@@ -220,7 +223,8 @@ button.mp-chip {
   cursor: pointer;
 }
 
-button.mp-chip:disabled {
+button.mp-chip:disabled,
+button.mp-chip[aria-disabled='true'] {
   border-style: dashed;
   cursor: default;
 }

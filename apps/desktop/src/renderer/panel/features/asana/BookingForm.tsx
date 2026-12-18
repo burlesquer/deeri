@@ -1,3 +1,4 @@
+import { WHY } from '../../why';
 import { useState, type FormEvent } from 'react';
 import {
   ASANA_LIMITS,
@@ -82,6 +83,8 @@ export function BookingForm(props: BookingFormProps) {
 
   const submit = (event: FormEvent): void => {
     event.preventDefault();
+    // 꺼진 예약 버튼은 제출 버튼이 아니어서, 제목 칸에서 Enter를 누르면 여기로 온다.
+    if (repeating && repeatCount === 0) return;
     const input = {
       floor: slot.floor,
       roomGid: slot.roomGid,
@@ -155,7 +158,7 @@ export function BookingForm(props: BookingFormProps) {
         <Button onClick={guard.requestClose} disabled={busy}>
           취소
         </Button>
-        <Button type="submit" variant="primary" busy={busy} busyLabel="보내는 중" disabled={repeating && repeatCount === 0}>
+        <Button type="submit" variant="primary" busy={busy} busyLabel="보내는 중" disabled={repeating && repeatCount === 0} why={WHY.repeatNoDay}>
           {editing ? '저장' : bookLabel}
         </Button>
       </div>
