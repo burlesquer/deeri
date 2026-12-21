@@ -37,6 +37,8 @@ import { secureWebPreferences } from './security';
 const LAUNCH_FALLBACK_MS = 3000;
 /** 브라우저 배율이 1에서 이만큼 벗어나 있으면 누가 바꿔 둔 것으로 본다. */
 const BROWSER_ZOOM_EPSILON = 0.01;
+/** Windows에서 펫 창의 "항상 위"가 풀렸는지 살피는 간격 */
+const KEEP_ON_TOP_MS = 1000;
 
 export interface PetWindow {
   readonly window: BrowserWindow;
@@ -189,12 +191,15 @@ export function createPetWindow(
   const workAreaOf = (position: Point): Rect => displayOf(position).workArea;
 
   /**
-   * macOS는 여러 디스플레이에 걸친 창을 한 디스플레이에만 그린다: 디스플레이가 만나는 곳에서 창이 옆 디스플레이에 더 많이 걸치면
-   * 캐릭터가 사라진다. 그래서 디스플레이가 여러 대면 창을 캐릭터가 있는 디스플레이 안으로 잘라 띄운다(clipPetWindow).
+   * 창은 캐릭터보다 훨씬 커서, 디스플레이가 만나는 곳에서는 옆 디스플레이에 더 많이 걸칠 수 있다.
+   * - macOS는 여러 디스플레이에 걸친 창을 한 디스플레이에만 그린다: 캐릭터가 사라진다.
+   * - Windows는 창이 더 많이 걸친 디스플레이의 배율로 자리를 환산한다: 배율이 다른 디스플레이가 붙어 있으면
+   *   캐릭터가 계산한 자리에 놓이지 않아 화면 구석까지 가지 못한다.
+   * 그래서 디스플레이가 여러 대면 창을 캐릭터가 있는 디스플레이 안으로 잘라 띄운다(clipPetWindow).
    * 한 대뿐이면 걸칠 곳이 없으므로 온전한 창을 그대로 쓴다.
    */
   const clipAreaOf = (position: Point): Rect | null =>
-    process.platform === 'darwin' && screen.getAllDisplays().length > 1 ? displayOf(position).bounds : null;
+    screen.getAllDisplays().length > 1 ? displayOf(position).bounds : null;
 
   /** 지금 창의 왼쪽·위가 잘려 나간 만큼. 아래의 "창의 위치"는 모두 잘리기 전(온전한 창)의 왼쪽 위다. */
   let cut: Point = { x: 0, y: 0 };
@@ -324,7 +329,20 @@ export function createPetWindow(
   screen.on('display-metrics-changed', onDisplayChange);
   screen.on('display-added', onDisplayChange);
   screen.on('display-removed', onDisplayChange);
+  // Windows에서는 화면 캡처(Win+Shift+S)가 닫힌 뒤 "항상 위"가 풀려 캐릭터가 다른 창 뒤에 묻히는 일이 있다(모니터가 세 대일 때 봤다).
+  // 창은 포커스도 마우스도 받지 않아 스스로 올라올 계기가 없으므로, 보이는 동안 풀렸는지 살펴 다시 건다.
+  let topLossLogged = false;
+  const keepOnTop = (): void => {
+    if (window.isDestroyed() || !window.isVisible() || window.isAlwaysOnTop()) return;
+    if (!topLossLogged) {
+      topLossLogged = true;
+      logError('pet-window', new Error('펫 창의 "항상 위"가 풀려 다시 겁니다'));
+    }
+    window.setAlwaysOnTop(true);
+  };
+  const keepOnTopTimer = process.platform === 'win32' ? setInterval(keepOnTop, KEEP_ON_TOP_MS) : null;
   window.once('closed', () => {
+    if (keepOnTopTimer) clearInterval(keepOnTopTimer);
     screen.off('display-metrics-changed', onDisplayChange);
     screen.off('display-added', onDisplayChange);
     screen.off('display-removed', onDisplayChange);
