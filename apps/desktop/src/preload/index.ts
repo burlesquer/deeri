@@ -126,7 +126,6 @@ const api: DeeriApi = {
     update: (input) => invoke(IPC.asanaUpdate, input),
     remove: (input) => invoke(IPC.asanaDelete, input),
     repeatCheck: (input) => invoke(IPC.asanaRepeatCheck, input),
-    createRepeat: (input) => invoke(IPC.asanaCreateRepeat, input),
     openTokenPage: () => send(IPC.asanaOpenTokenPage),
     onChanged: (listener) => subscribe<undefined>(IPC.asanaChanged, () => listener()),
   },

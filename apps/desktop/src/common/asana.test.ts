@@ -4,7 +4,6 @@ import {
   asanaBookingRefSchema,
   asanaBookingUpdateSchema,
   asanaDayQuerySchema,
-  asanaRepeatBookingSchema,
   asanaRepeatCheckSchema,
   asanaVerifySchema,
   floorLabel,
@@ -41,16 +40,35 @@ describe('asana schemas', () => {
     expect(empty.success ? null : empty.error.issues[0]?.message).toBe(TOKEN_REQUIRED_MESSAGE);
   });
 
-  it('accepts a weekly repeat of one to twelve weeks and refuses anything else', () => {
-    const slot = { floor: '16', roomGid: '161', day: '2026-12-09', startMin: 840, endMin: 900 };
+  it('accepts every kind of repeat and refuses values out of range', () => {
+    const slot = { floor: '16', roomGid: '161', day: '2026-12-09', startMin: 840, endMin: 900, ignoreGid: null };
+    const check = (repeat: unknown, patch: object = {}): boolean => asanaRepeatCheckSchema.safeParse({ ...slot, ...patch, repeat }).success;
 
-    expect(asanaRepeatCheckSchema.safeParse({ ...slot, repeat: { weekdays: [3], weeks: 12 } }).success).toBe(true);
-    expect(asanaRepeatBookingSchema.safeParse({ ...booking, repeat: { weekdays: [1, 3], weeks: 1 } }).success).toBe(true);
-    expect(asanaRepeatCheckSchema.safeParse({ ...slot, repeat: { weekdays: [3], weeks: 13 } }).success).toBe(false);
-    expect(asanaRepeatCheckSchema.safeParse({ ...slot, repeat: { weekdays: [], weeks: 4 } }).success).toBe(false);
-    expect(asanaRepeatCheckSchema.safeParse({ ...slot, repeat: { weekdays: [7], weeks: 4 } }).success).toBe(false);
-    expect(asanaRepeatCheckSchema.safeParse({ ...slot, endMin: 840, repeat: { weekdays: [3], weeks: 4 } }).success).toBe(false);
-    expect(asanaRepeatBookingSchema.safeParse(booking).success).toBe(false);
+    expect(check({ type: 'daily' })).toBe(true);
+    expect(check({ type: 'weekly', weekdays: [1, 3], every: 2 })).toBe(true);
+    expect(check({ type: 'monthlyWeekday', weekday: 1, nth: 5, every: 1 })).toBe(true);
+    expect(check({ type: 'monthlyDate', date: 31, every: 3 })).toBe(true);
+    expect(check({ type: 'yearly' })).toBe(true);
+    expect(check({ type: 'periodic', days: 30 })).toBe(true);
+    expect(check({ type: 'weekly', weekdays: [1], every: 1 }, { ignoreGid: '12345' })).toBe(true);
+
+    expect(check({ type: 'weekly', weekdays: [], every: 1 })).toBe(false);
+    expect(check({ type: 'weekly', weekdays: [7], every: 1 })).toBe(false);
+    expect(check({ type: 'weekly', weekdays: [1], every: 0 })).toBe(false);
+    expect(check({ type: 'monthlyWeekday', weekday: 1, nth: 6, every: 1 })).toBe(false);
+    expect(check({ type: 'monthlyDate', date: 32, every: 1 })).toBe(false);
+    expect(check({ type: 'periodic', days: 0 })).toBe(false);
+    expect(check({ type: 'hourly' })).toBe(false);
+    expect(check({ weekdays: [3], weeks: 4 })).toBe(false);
+    expect(check({ type: 'yearly' }, { endMin: 840 })).toBe(false);
+    expect(check({ type: 'yearly' }, { ignoreGid: 'me' })).toBe(false);
+  });
+
+  it('takes a booking with a repeat, without one, or with the repeat left unsaid', () => {
+    expect(asanaBookingInputSchema.safeParse({ ...booking, repeat: { type: 'weekly', weekdays: [3], every: 1 } }).success).toBe(true);
+    expect(asanaBookingInputSchema.safeParse({ ...booking, repeat: null }).success).toBe(true);
+    expect(asanaBookingInputSchema.safeParse(booking).success).toBe(true);
+    expect(asanaBookingInputSchema.safeParse({ ...booking, repeat: { type: 'weekly' } }).success).toBe(false);
   });
 
   it('refuses a token with spaces or non-ASCII characters', () => {

@@ -14,6 +14,7 @@ import {
   type Range,
   isPastSlot,
   isTaken,
+  layoutRoom,
   linePx,
 } from './grid';
 
@@ -237,5 +238,53 @@ describe('checking a picked time again', () => {
 
   it('ignores the booking being moved', () => {
     expect(isTaken(booked, { roomGid: 'blue', startMin: H(14), endMin: H(16) }, 'a')).toBe(false);
+  });
+});
+
+describe('asana overlapping meetings', () => {
+  const meeting = (gid: string, startMin: number, endMin: number, createdAt: string | null, planned = false) => ({ gid, startMin, endMin, createdAt, planned });
+  const shape = (layout: ReturnType<typeof layoutRoom<ReturnType<typeof meeting>>>) => ({
+    blocks: layout.blocks.map((block) => [block.booking.gid, block.startMin, block.endMin]),
+    overlaps: layout.overlaps.map((entry) => [entry.booking.gid, entry.over.gid, entry.startMin, entry.endMin, entry.lane]),
+  });
+
+  it('draws meetings that do not overlap as they are', () => {
+    expect(shape(layoutRoom([meeting('b', H(11), H(12), '2026-12-02'), meeting('a', H(10), H(11), '2026-12-03')]))).toEqual({
+      blocks: [['b', H(11), H(12)], ['a', H(10), H(11)]],
+      overlaps: [],
+    });
+  });
+
+  it('keeps the meeting made first in place and marks the later one over it', () => {
+    const layout = layoutRoom([meeting('late', H(18), H(18, 30), '2026-12-05'), meeting('first', H(18), H(19), '2026-12-01')]);
+
+    expect(shape(layout)).toEqual({ blocks: [['first', H(18), H(19)]], overlaps: [['late', 'first', H(18), H(18, 30), 0]] });
+  });
+
+  it('still draws the part of the later meeting that is not covered', () => {
+    const layout = layoutRoom([meeting('first', H(10), H(11), '2026-12-01'), meeting('late', H(9, 30), H(11, 30), '2026-12-05')]);
+
+    expect(shape(layout)).toEqual({
+      blocks: [['first', H(10), H(11)], ['late', H(9, 30), H(10)], ['late', H(11), H(11, 30)]],
+      overlaps: [['late', 'first', H(10), H(11), 0]],
+    });
+  });
+
+  it('puts a second covered meeting in the next lane', () => {
+    const layout = layoutRoom([
+      meeting('first', H(10), H(12), '2026-12-01'),
+      meeting('second', H(10), H(11), '2026-12-02'),
+      meeting('third', H(10, 30), H(11, 30), '2026-12-03'),
+    ]);
+
+    expect(shape(layout).overlaps).toEqual([['second', 'first', H(10), H(11), 0], ['third', 'first', H(10, 30), H(11, 30), 1]]);
+  });
+
+  it('puts a real task ahead of a planned one and unknown creation times last', () => {
+    const tie = layoutRoom([meeting('plan', H(10), H(11), '2026-12-01', true), meeting('real', H(10), H(11), '2026-12-01')]);
+    const unknown = layoutRoom([meeting('unknown', H(10), H(11), null), meeting('known', H(10), H(11), '2026-12-09')]);
+
+    expect(shape(tie).blocks).toEqual([['real', H(10), H(11)]]);
+    expect(shape(unknown).blocks).toEqual([['known', H(10), H(11)]]);
   });
 });

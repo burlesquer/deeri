@@ -39,8 +39,11 @@ export const DAY_END_MIN = 19 * 60;
 export const BOOKING_STEP_MIN = 10;
 
 export const ASANA_LIMITS = { tokenMax: 200, titleMax: 80, attendeesMax: 30 } as const;
-/** 반복 예약은 길어야 12주 */
-export const REPEAT_WEEKS_MAX = 12;
+/**
+ * 반복의 한계. everyMax와 periodicDaysMax는 아사나 화면이 고르게 하는 범위와 같다.
+ * horizonMonths: 반복의 앞날을 이만큼만 내다본다(겹침 확인과 타임테이블의 「반복 예정」).
+ */
+export const REPEAT_LIMITS = { everyMax: 26, periodicDaysMax: 30, horizonMonths: 3 } as const;
 
 /** 펫 메뉴의 잠금과 느낌표에 쓰는 상태. invalid는 저장한 토큰을 아사나가 더는 받아 주지 않는다는 뜻이다. */
 export type AsanaStatus = 'none' | 'verified' | 'invalid';
@@ -99,6 +102,12 @@ export interface AsanaBooking {
   /** 참석자 필드에 내가 들어 있는 회의. 담당자가 나여도 참석자에 있으면 참이다. */
   attending: boolean;
   attendees: readonly AsanaPerson[];
+  /** 아사나의 「반복으로 설정」. 반복하지 않으면 null */
+  repeat: AsanaRepeat | null;
+  /** 아직 아사나에 작업이 없는 반복의 다음 회차(반복 예정). gid는 그 반복의 지금 작업 것이다. */
+  planned: boolean;
+  /** 작업을 만든 시각(ISO). 같은 자리에 겹친 회의는 먼저 만든 쪽을 앞에 그린다. */
+  createdAt: string | null;
 }
 
 export interface AsanaDayView {
@@ -108,21 +117,12 @@ export interface AsanaDayView {
   bookings: readonly AsanaBooking[];
 }
 
-/** 반복 예약의 하루: 예약할 수 있는지, 못 하면 왜인지 */
-export interface AsanaRepeatDay {
+/** 반복하려는 시간과 겹치는 날 하나 */
+export interface AsanaRepeatClash {
   day: string;
-  /** free 예약할 수 있음, busy 다른 회의와 겹침, past 이미 지남 */
-  state: 'free' | 'busy' | 'past';
   /** 겹치는 회의 */
-  clash: { title: string; ownerName: string } | null;
-}
-
-export interface AsanaRepeatResult {
-  created: readonly AsanaBooking[];
-  /** 겹치거나 지나서 건너뛴 날 */
-  skipped: readonly string[];
-  /** 아사나가 받아 주지 않아 만들지 못한 날 */
-  failed: readonly string[];
+  title: string;
+  ownerName: string;
 }
 
 const GID_PATTERN = /^\d{1,32}$/;
@@ -154,6 +154,27 @@ export type AsanaVerifyInput = z.infer<typeof asanaVerifySchema>;
 export const asanaDayQuerySchema = z.object({ floor: floorSchema, day: daySchema });
 export type AsanaDayQuery = z.infer<typeof asanaDayQuerySchema>;
 
+const WEEKDAY_MAX = 6;
+const weekdaySchema = z.number().int().min(0).max(WEEKDAY_MAX);
+/** 아사나에서 직접 건 반복은 화면의 범위를 넘을 수 있어, 받는 쪽은 넉넉하게 둔다. */
+const everySchema = z.number().int().min(1).max(99);
+/**
+ * 반복 규칙: 아사나의 recurrence를 Deeri가 읽고 쓰는 모양. 요일은 일요일이 0이다.
+ * - daily: 아사나의 「매일」(주말 포함). Deeri의 「매일」은 weekly 월~금으로 저장한다.
+ * - monthlyWeekday의 nth 5는 그달의 마지막 그 요일이다.
+ * - monthlyDate의 날짜가 없는 달은 그달 마지막 날에 잡힌다.
+ * - yearly는 회의 날짜와 같은 달·날짜, periodic은 회의가 끝난 날부터 days일 뒤
+ */
+export const asanaRepeatSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('daily') }),
+  z.object({ type: z.literal('weekly'), weekdays: z.array(weekdaySchema).min(1).max(WEEKDAY_MAX + 1), every: everySchema }),
+  z.object({ type: z.literal('monthlyWeekday'), weekday: weekdaySchema, nth: z.number().int().min(1).max(5), every: everySchema }),
+  z.object({ type: z.literal('monthlyDate'), date: z.number().int().min(1).max(31), every: everySchema }),
+  z.object({ type: z.literal('yearly') }),
+  z.object({ type: z.literal('periodic'), days: z.number().int().min(1).max(366) }),
+]);
+export type AsanaRepeat = z.infer<typeof asanaRepeatSchema>;
+
 const bookingFields = z.object({
   floor: floorSchema,
   roomGid: gidSchema,
@@ -162,6 +183,11 @@ const bookingFields = z.object({
   endMin: minuteSchema,
   title: z.string().trim().min(1, TITLE_REQUIRED_MESSAGE).max(ASANA_LIMITS.titleMax, TITLE_TOO_LONG_MESSAGE),
   attendeeGids: z.array(gidSchema).max(ASANA_LIMITS.attendeesMax, ATTENDEES_TOO_MANY_MESSAGE),
+  /**
+   * 아사나의 「반복으로 설정」. null은 반복하지 않음이다.
+   * 적지 않으면 만들 때는 반복하지 않고, 고칠 때는 걸려 있던 반복을 그대로 둔다.
+   */
+  repeat: asanaRepeatSchema.nullable().optional(),
 });
 const endsAfterStart = (value: { startMin: number; endMin: number }): boolean => value.endMin > value.startMin;
 
@@ -173,25 +199,12 @@ export const asanaBookingUpdateSchema = bookingFields
   .refine(endsAfterStart, { message: TIME_INVALID_MESSAGE });
 export type AsanaBookingUpdateInput = z.infer<typeof asanaBookingUpdateSchema>;
 
-const WEEKDAY_MAX = 6;
-export const asanaRepeatSchema = z.object({
-  /** 요일들(일요일 0) */
-  weekdays: z.array(z.number().int().min(0).max(WEEKDAY_MAX)).min(1).max(WEEKDAY_MAX + 1),
-  weeks: z.number().int().min(1).max(REPEAT_WEEKS_MAX),
-});
-export type AsanaRepeat = z.infer<typeof asanaRepeatSchema>;
-
-/** 반복할 날들이 비어 있는지 묻는다. */
+/** 반복하려는 시간이 앞으로 다른 회의와 겹치는지 묻는다. ignoreGid는 고치는 중인 내 예약(없으면 null) */
 export const asanaRepeatCheckSchema = bookingFields
   .pick({ floor: true, roomGid: true, day: true, startMin: true, endMin: true })
-  .extend({ repeat: asanaRepeatSchema })
+  .extend({ repeat: asanaRepeatSchema, ignoreGid: gidSchema.nullable() })
   .refine(endsAfterStart, { message: TIME_INVALID_MESSAGE });
 export type AsanaRepeatCheckInput = z.infer<typeof asanaRepeatCheckSchema>;
-
-export const asanaRepeatBookingSchema = bookingFields
-  .extend({ repeat: asanaRepeatSchema })
-  .refine(endsAfterStart, { message: TIME_INVALID_MESSAGE });
-export type AsanaRepeatBookingInput = z.infer<typeof asanaRepeatBookingSchema>;
 
 export const asanaBookingRefSchema = z.object({ gid: gidSchema });
 export type AsanaBookingRef = z.infer<typeof asanaBookingRefSchema>;

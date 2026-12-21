@@ -53,7 +53,22 @@ describe('asana mapping', () => {
       mine: true,
       attending: false,
       attendees: [{ gid: 'A', name: '김하늘' }],
+      repeat: null,
+      planned: false,
+      createdAt: null,
     });
+  });
+
+  it('reads the repeat and when the task was made', () => {
+    const weekly = { type: 'weekly', data: { days_of_week: [3], frequency: 1 } };
+
+    expect(booking({ recurrence: weekly, created_at: '2026-12-01T00:00:00.000Z' })).toMatchObject({
+      repeat: { type: 'weekly', weekdays: [3], every: 1 },
+      createdAt: '2026-12-01T00:00:00.000Z',
+    });
+    expect(booking({ recurrence: { type: 'never', data: null } })).toMatchObject({ repeat: null });
+    // 읽을 수 없는 반복은 예약을 버리지 않고 반복 없음으로 둔다.
+    expect(booking({ recurrence: { type: 'weekly', data: { date: 9 } } })).toMatchObject({ repeat: null, title: '주간 회의' });
   });
 
   it('trusts the real start and due times over the name', () => {

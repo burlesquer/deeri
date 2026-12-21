@@ -17,6 +17,9 @@ const booking = (gid: string, flags: Partial<Pick<AsanaBooking, 'mine' | 'attend
   mine: false,
   attending: true,
   attendees: [],
+  repeat: null,
+  planned: false,
+  createdAt: null,
   ...flags,
 });
 

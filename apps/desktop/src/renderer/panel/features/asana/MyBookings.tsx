@@ -8,6 +8,7 @@ import { ListHead } from '../../../shared/ui/ListHead';
 import { Pager } from '../../../shared/ui/Pager';
 import { LoadGuard } from '../welfare/parts';
 import { BookingDetail } from './BookingDetail';
+import { RepeatIcon } from './RepeatIcon';
 import { meetingWhere, MY_MEETINGS_LABEL, NEW_MEETING_LABEL, ownerNote } from './my-meetings';
 import type { AsanaLoad } from './useAsana';
 
@@ -78,6 +79,7 @@ export function MyBookings({ load, fresh, onOpen, onEdit, onDelete }: MyBookings
                 <button type="button" className="asana-mine-text" aria-expanded={open} onClick={() => toggle(booking)}>
                   <span className="asana-mine-title">
                     <span className="asana-ellipsis">{booking.title}</span>
+                    {booking.repeat && <RepeatIcon />}
                     {fresh.has(booking.gid) && <AlertMark label={NEW_MEETING_LABEL} />}
                   </span>
                   {/* 줄이 길면 끝의 담당자부터 잘린다: 마우스를 올리면 전부 보이게 한다. */}

@@ -4,9 +4,23 @@ import { floorLabel, type AsanaBooking, type AsanaDayView, type AsanaFloorId } f
 import { dayLabel, formatDuration, formatMin, kstToday, shiftDay } from '../../../../common/asana-time';
 import { PixelIcon } from '../../../shared/sprite/PixelIcon';
 import { Button } from '../../../shared/ui/Button';
+import { Notice } from '../../../shared/ui/Notice';
 import { LoadGuard } from '../welfare/parts';
 import { BookingDetail } from './BookingDetail';
-import { adjustRange, dragAnchor, dragTo, FINE_PAGE_COUNT, gridView, pageOf, pickSlot, viewEnd, ZOOMS, type Range, type Zoom } from './grid';
+import {
+  adjustRange,
+  dragAnchor,
+  dragTo,
+  FINE_PAGE_COUNT,
+  gridView,
+  layoutRoom,
+  pageOf,
+  pickSlot,
+  viewEnd,
+  ZOOMS,
+  type Range,
+  type Zoom,
+} from './grid';
 import { shortRoomName, Timetable, type RoomSelection } from './Timetable';
 import { useKstNowMinutes, type AsanaLoad } from './useAsana';
 
@@ -21,13 +35,15 @@ export interface FloorViewProps {
   crowded: boolean;
   onDay: (day: string) => void;
   onSelect: (selection: RoomSelection | null) => void;
-  /** 반복 설정 버튼에 적을 말('안 함', '매주 수 · 4주'). 반복을 쓸 수 없으면(고치는 중) null */
-  repeatLabel: string | null;
+  /** 반복 설정 버튼에 적을 말('안 함', '매주 수') */
+  repeatLabel: string;
   onRepeat: () => void;
   /** 고른 시간이 아직 비어 있는지 확인하는 중 */
   booking: boolean;
   /** 고른 시간으로 예약 폼을 연다. */
   onBook: () => void;
+  /** 예약하기를 눌렀다가 막힌 이유. 버튼이 있던 자리에, 평소의 안내 글 대신 보여 준다. */
+  blocked: string | null;
   onEdit: (booking: AsanaBooking) => void;
   onDelete: (booking: AsanaBooking) => void;
 }
@@ -59,7 +75,8 @@ function Stepper({ label, value, onStep }: StepperProps) {
 
 /** 한 층의 하루: 날짜 이동, 확대, 타임테이블, 그리고 고른 시간이나 회의 내용 */
 export function FloorView(props: FloorViewProps) {
-  const { floor, day, load, selection, editingGid, crowded, repeatLabel, booking, onDay, onSelect, onRepeat, onBook, onEdit, onDelete } = props;
+  const { floor, day, load, selection, editingGid, crowded, repeatLabel, booking, blocked } = props;
+  const { onDay, onSelect, onRepeat, onBook, onEdit, onDelete } = props;
   const [zoom, setZoom] = useState<Zoom>(30);
   const [page, setPage] = useState(0);
   const [openGid, setOpenGid] = useState<string | null>(null);
@@ -94,6 +111,12 @@ export function FloorView(props: FloorViewProps) {
   );
   const busyOf = (roomGid: string): AsanaBooking[] => bookings.filter((booking) => booking.roomGid === roomGid);
   const opened = bookings.find((booking) => booking.gid === openGid) ?? null;
+  /** 펼친 회의가 먼저 잡힌 다른 회의에 가려져 있으면 그 회의 */
+  const openedOver = useMemo(() => {
+    if (!opened) return null;
+    const inRoom = bookings.filter((booking) => booking.roomGid === opened.roomGid);
+    return layoutRoom(inRoom).overlaps.find((entry) => entry.booking.gid === opened.gid)?.over ?? null;
+  }, [bookings, opened]);
   /** 고른 뒤 시간이 흘러 통째로 지나 버렸다. */
   const selectionPast = selection !== null && nowMin !== null && selection.endMin <= nowMin;
   const selectedRoom = rooms.find((room) => room.gid === selection?.roomGid) ?? null;
@@ -178,7 +201,12 @@ export function FloorView(props: FloorViewProps) {
           <span className="asana-legend-item" data-kind="busy">예약됨</span>
           <span className="asana-legend-item" data-kind="mine">내 예약</span>
           <span className="asana-legend-item" data-kind="picked">고른 시간</span>
-          <span className="asana-legend-item" data-kind="past">지남</span>
+          {/* 지난 칸은 오늘에만 있다: 다른 날에는 그 자리에 반복 예정을 적어, 범례가 한 줄을 넘지 않게 한다. */}
+          {nowMin !== null ? (
+            <span className="asana-legend-item" data-kind="past">지남</span>
+          ) : (
+            <span className="asana-legend-item" data-kind="planned">반복 예정</span>
+          )}
           {zoom === 10 ? (
             <span className="asana-window">
               <button type="button" className="pager-btn" aria-label="앞 시간대" disabled={page <= 0} onClick={() => setPage(page - 1)}>
@@ -206,11 +234,14 @@ export function FloorView(props: FloorViewProps) {
         {opened && (
           <BookingDetail
             booking={opened}
+            overTitle={openedOver?.title ?? null}
             where={`${floorLabel(floor)} · ${shortRoomName(opened.roomName)} · ${formatMin(opened.startMin)} – ${formatMin(opened.endMin)}`}
             onClose={() => setOpenGid(null)}
             // 내 예약이면 마지막 줄 오른쪽에 수정·삭제가 나란히 놓인다.
             actions={
-              opened.mine && (
+              opened.mine &&
+              // 반복 예정은 아직 아사나에 작업이 없다: 고치고 지우는 것은 지금 회차에서 한다.
+              !opened.planned && (
                 <>
                   <Button size="small" onClick={() => onEdit(opened)}>
                     수정
@@ -229,11 +260,9 @@ export function FloorView(props: FloorViewProps) {
               <p className="welfare-small asana-ellipsis">
                 {floorLabel(floor)} · {shortRoomName(selectedRoom.name)} · {dayLabel(day)}
               </p>
-              {repeatLabel !== null && (
-                <Button size="small" onClick={onRepeat}>
-                  반복 · {repeatLabel} ▶
-                </Button>
-              )}
+              <Button size="small" onClick={onRepeat}>
+                반복 · {repeatLabel} ▶
+              </Button>
               <Button size="small" onClick={() => onSelect(null)}>
                 선택 해제
               </Button>
@@ -249,9 +278,16 @@ export function FloorView(props: FloorViewProps) {
             </div>
           </section>
         )}
-        {!opened && !(selection && selectedRoom) && (
-          <p className="asana-hint">빈 칸은 시작 → 끝 순서로 · 우클릭으로 선택 해제</p>
-        )}
+        {!opened &&
+          !(selection && selectedRoom) &&
+          (blocked ? (
+            // 안내 글과 같은 높이라, 떠도 타임테이블과 패널 높이가 그대로다.
+            <div className="asana-blocked">
+              <Notice tone="error">{blocked}</Notice>
+            </div>
+          ) : (
+            <p className="asana-hint">빈 칸은 시작 → 끝 순서로 · 우클릭으로 선택 해제</p>
+          ))}
       </LoadGuard>
     </div>
   );

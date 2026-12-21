@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ASANA_FLOORS, ASANA_WORKSPACE_GID, ATTENDEES_FIELD_NAME } from '../../common/asana';
+import { weekdayOf } from '../../common/asana-repeat';
 import { kstToday, shiftDay, taskName, toIso } from '../../common/asana-time';
 import { fail, ok, type Result } from '../../common/result';
 import {
@@ -34,6 +35,9 @@ interface FakeTask {
   assignee: Ref;
   memberships: readonly Membership[];
   attendees: readonly Ref[];
+  /** 「반복으로 설정」. 받은 모양 그대로 둔다(읽는 것은 recurrence.ts). */
+  recurrence: unknown;
+  createdAt: string;
 }
 
 const WORKSPACE_NAME = '목업 워크스페이스';
@@ -95,11 +99,13 @@ interface Seed {
   title: string;
   owner: number;
   attendees: readonly number[];
+  /** 매주 그 요일에 반복하는 회의 */
+  weekly?: boolean;
 }
 
 /** 처음부터 들어 있는 예약: 내 것과 남의 것, 붙어 있는 회의와 빈 시간이 함께 보이게 한다. */
 const SEEDS: readonly Seed[] = [
-  { floor: 0, room: 0, dayOffset: 0, startMin: 600, endMin: 660, title: '주간 회의', owner: 1, attendees: [2, 3] },
+  { floor: 0, room: 0, dayOffset: 0, startMin: 600, endMin: 660, title: '주간 회의', owner: 1, attendees: [2, 3], weekly: true },
   { floor: 0, room: 0, dayOffset: 0, startMin: 840, endMin: 930, title: '기획 리뷰', owner: 0, attendees: [1, 4] },
   { floor: 0, room: 1, dayOffset: 0, startMin: 570, endMin: 630, title: '면접', owner: 2, attendees: [] },
   { floor: 0, room: 2, dayOffset: 0, startMin: 780, endMin: 840, title: '디자인 싱크', owner: 3, attendees: [5] },
@@ -108,6 +114,9 @@ const SEEDS: readonly Seed[] = [
   { floor: 1, room: 0, dayOffset: 0, startMin: 900, endMin: 960, title: '팀 점심 후 회의', owner: 6, attendees: [] },
   { floor: 2, room: 1, dayOffset: 0, startMin: 960, endMin: 1080, title: '분기 계획', owner: 0, attendees: [2, 5, 6] },
 ];
+
+/** 처음부터 있던 예약은 앱을 켜기 한참 전에 만든 것으로 둔다: 새로 만든 예약보다 먼저다. */
+const SEED_CREATED_AT = '2020-01-01T00:00:00.000Z';
 
 function seedTasks(today: string): readonly FakeTask[] {
   return SEEDS.flatMap((seed, index): FakeTask[] => {
@@ -125,6 +134,8 @@ function seedTasks(today: string): readonly FakeTask[] {
         assignee: owner,
         memberships: [{ project: floor.projectGid, section: section.gid }],
         attendees: seed.attendees.flatMap((person) => PEOPLE[person] ?? []),
+        recurrence: seed.weekly ? { type: 'weekly', data: { days_of_week: [weekdayOf(day)], frequency: 1 } } : null,
+        createdAt: SEED_CREATED_AT,
       },
     ];
   });
@@ -137,6 +148,8 @@ const toWire = (task: FakeTask): Record<string, unknown> => ({
   completed: false,
   start_at: task.startAt,
   due_at: task.dueAt,
+  created_at: task.createdAt,
+  recurrence: task.recurrence,
   assignee: task.assignee,
   memberships: task.memberships.map((entry) => ({ project: { gid: entry.project }, section: { gid: entry.section } })),
   custom_fields: [
@@ -167,6 +180,7 @@ const taskBodySchema = z.object({
   due_at: z.string().optional(),
   assignee: z.string().optional(),
   custom_fields: z.record(z.unknown()).optional(),
+  recurrence: z.unknown(),
   memberships: z.array(z.object({ project: z.string(), section: z.string() })).optional(),
 });
 type TaskBody = z.infer<typeof taskBodySchema>;
@@ -206,6 +220,8 @@ function applyBody(task: FakeTask, body: TaskBody): FakeTask {
     attendees: Array.isArray(attendees)
       ? attendees.filter((gid): gid is string => typeof gid === 'string').map(personOf)
       : task.attendees,
+    // 진짜 아사나처럼 { type: 'never' }는 반복을 끈다.
+    recurrence: body.recurrence === undefined ? task.recurrence : body.recurrence,
   };
 }
 
@@ -239,6 +255,8 @@ export function createFakeAsanaClient(now: () => Date = () => new Date()): Asana
         assignee: personOf(body.assignee ?? ME.gid),
         memberships: [membership],
         attendees: [],
+        recurrence: null,
+        createdAt: now().toISOString(),
       },
       body,
     );

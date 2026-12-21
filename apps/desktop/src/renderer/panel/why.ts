@@ -36,7 +36,7 @@ export const WHY = {
   // 회의실
   slotPast: '지난 시간은\n예약할 수 없어요.',
   repeatFirstDay: '첫 날의 요일은\n뺄 수 없어요.',
-  repeatNoDay: '예약할 수 있는\n날이 없어요.',
+  repeatClash: '겹치는 날이 있어\n반복할 수 없어요.',
   // 휴가
   leaveFullOnly: '이 휴가는 하루\n단위로만 써요.',
   lineFull: '결재자 자리가\n다 찼어요.',

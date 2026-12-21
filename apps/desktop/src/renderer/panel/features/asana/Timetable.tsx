@@ -1,7 +1,8 @@
 import type { CSSProperties } from 'react';
 import { shortRoomName, type AsanaBooking, type AsanaRoom } from '../../../../common/asana';
 import { formatMin } from '../../../../common/asana-time';
-import { clipBox, isPastSlot, linePx, slotLine, type GridView, type Range } from './grid';
+import { clipBox, isPastSlot, layoutRoom, linePx, slotLine, type GridView, type Range } from './grid';
+import { RepeatIcon } from './RepeatIcon';
 
 export interface RoomSelection extends Range {
   roomGid: string;
@@ -28,6 +29,8 @@ export interface TimetableProps {
 /** 글자가 들어갈 만한 높이 */
 const LABEL_MIN_PX = 14;
 const PRIMARY_BUTTON = 1;
+/** 「+1」 한 칸의 너비(px). 가려진 회의가 여럿이면 이만큼씩 왼쪽으로 놓는다. */
+const OVERLAP_PX = 22;
 
 export { shortRoomName };
 
@@ -78,6 +81,7 @@ export function Timetable(props: TimetableProps) {
         <div className="tt-columns">
           {rooms.map((room) => {
             const picked = selection?.roomGid === room.gid ? clipBox(view, selection.startMin, selection.endMin) : null;
+            const layout = layoutRoom(bookings.filter((booking) => booking.roomGid === room.gid));
             return (
               <div className="tt-room" key={room.gid}>
                 {slots.map((min, index) => {
@@ -99,27 +103,52 @@ export function Timetable(props: TimetableProps) {
                   );
                 })}
                 {nowTop !== null && <div className="tt-now" style={{ top: nowTop }} aria-hidden="true" />}
-                {bookings
-                  .filter((booking) => booking.roomGid === room.gid)
-                  .map((booking) => {
-                    const box = clipBox(view, booking.startMin, booking.endMin);
-                    if (!box) return null;
-                    const time = `${formatMin(booking.startMin)}-${formatMin(booking.endMin)}`;
-                    return (
-                      <button
-                        type="button"
-                        className="tt-meeting"
-                        key={booking.gid}
-                        data-mine={booking.mine || undefined}
-                        data-open={booking.gid === openGid || undefined}
-                        style={{ top: box.top, height: box.height }}
-                        aria-label={`${booking.title} ${time}`}
-                        onClick={() => onOpen(booking.gid)}
-                      >
-                        {box.height >= LABEL_MIN_PX ? `${formatMin(booking.startMin)} ${booking.title}` : ''}
-                      </button>
-                    );
-                  })}
+                {layout.blocks.map(({ booking, startMin, endMin }) => {
+                  const box = clipBox(view, startMin, endMin);
+                  if (!box) return null;
+                  const time = `${formatMin(booking.startMin)}-${formatMin(booking.endMin)}`;
+                  const roomy = box.height >= LABEL_MIN_PX;
+                  const notes = `${booking.repeat ? ' 반복' : ''}${booking.planned ? ' 예정' : ''}`;
+                  return (
+                    <button
+                      type="button"
+                      className="tt-meeting"
+                      key={`${booking.gid}:${startMin}`}
+                      data-mine={booking.mine || undefined}
+                      data-planned={booking.planned || undefined}
+                      data-open={booking.gid === openGid || undefined}
+                      style={{ top: box.top, height: box.height }}
+                      aria-label={`${booking.title} ${time}${notes}`}
+                      onClick={() => onOpen(booking.gid)}
+                    >
+                      {roomy && <span className="tt-meeting-text">{`${formatMin(booking.startMin)} ${booking.title}`}</span>}
+                      {roomy && booking.repeat && (
+                        <span className="tt-meeting-repeat">
+                          <RepeatIcon />
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+                {layout.overlaps.map(({ booking, over, startMin, endMin, lane }) => {
+                  const box = clipBox(view, startMin, endMin);
+                  if (!box) return null;
+                  const label = `${booking.title} ${formatMin(booking.startMin)}-${formatMin(booking.endMin)} · 「${over.title}」와 겹침`;
+                  return (
+                    <button
+                      type="button"
+                      className="tt-overlap"
+                      key={`${booking.gid}:${over.gid}:${startMin}`}
+                      data-open={booking.gid === openGid || undefined}
+                      style={{ top: box.top, height: box.height, right: 2 + lane * OVERLAP_PX, width: OVERLAP_PX }}
+                      aria-label={label}
+                      title={label}
+                      onClick={() => onOpen(booking.gid)}
+                    >
+                      {box.height >= LABEL_MIN_PX ? '+1' : ''}
+                    </button>
+                  );
+                })}
                 {picked && selection && (
                   <div className="tt-picked" style={{ top: picked.top, height: picked.height }}>
                     <span className="tt-picked-time">

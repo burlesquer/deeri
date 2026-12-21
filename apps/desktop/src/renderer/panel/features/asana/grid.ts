@@ -170,3 +170,72 @@ export function linePx(view: GridView, min: number | null): number | null {
 /** 칸 위의 선: 정각은 실선, 그 사이는 점선, 맨 위는 없음 */
 export const slotLine = (min: number, index: number): 'none' | 'hour' | 'minor' =>
   index === 0 ? 'none' : min % 60 === 0 ? 'hour' : 'minor';
+
+/** 겹친 회의 가운데 누가 먼저인지 정할 때 보는 값 */
+export interface Stacked extends Range {
+  gid: string;
+  /** 아직 작업이 없는 반복의 회차 */
+  planned: boolean;
+  /** 작업을 만든 시각(ISO). 모르면 null */
+  createdAt: string | null;
+}
+
+/** 회의가 제자리에 그려지는 구간 */
+export interface Block<T> extends Range {
+  booking: T;
+}
+
+/** 먼저 잡힌 회의에 가려진 구간: 그 회의의 오른쪽 끝에 「+1」로 그린다. */
+export interface Overlap<T> extends Range {
+  booking: T;
+  /** 먼저 잡혀 있던 회의 */
+  over: T;
+  /** 같은 시간에 가려진 회의가 여럿이면 왼쪽으로 한 칸씩 밀어 그린다(0부터). */
+  lane: number;
+}
+
+export interface RoomLayout<T> {
+  blocks: readonly Block<T>[];
+  overlaps: readonly Overlap<T>[];
+}
+
+const touches = (a: Range, b: Range): boolean => a.startMin < b.endMin && b.startMin < a.endMin;
+/** 만든 때를 모르는 회의는 맨 뒤로 보낸다. */
+const UNKNOWN_CREATED = '\uffff';
+
+/** 먼저 만든 회의가 앞이다. 같으면 진짜 작업, 이른 시각, gid 순서 */
+const byPriority = (a: Stacked, b: Stacked): number =>
+  (a.createdAt ?? UNKNOWN_CREATED).localeCompare(b.createdAt ?? UNKNOWN_CREATED) ||
+  Number(a.planned) - Number(b.planned) ||
+  a.startMin - b.startMin ||
+  a.gid.localeCompare(b.gid);
+
+/** 구간에서 다른 구간과 겹치는 부분을 뺀 나머지 */
+const minus = (range: Range, hit: Range): Range[] =>
+  [
+    { startMin: range.startMin, endMin: Math.min(range.endMin, hit.startMin) },
+    { startMin: Math.max(range.startMin, hit.endMin), endMin: range.endMin },
+  ].filter((part) => part.endMin > part.startMin);
+
+/**
+ * 한 룸의 하루를 그릴 자리로 나눈다. 아사나에서는 같은 시간에 회의가 겹쳐 잡힐 수 있다:
+ * 먼저 만든 회의를 제자리에 그리고, 나중 것은 겹친 만큼을 「+1」로, 겹치지 않은 나머지만 제자리에 그린다.
+ */
+export function layoutRoom<T extends Stacked>(bookings: readonly T[]): RoomLayout<T> {
+  return [...bookings].sort(byPriority).reduce<RoomLayout<T>>(
+    (layout, booking) => {
+      const hits = layout.blocks.filter((block) => touches(block, booking));
+      const overlaps = hits.reduce<readonly Overlap<T>[]>((known, hit) => {
+        const part = { startMin: Math.max(hit.startMin, booking.startMin), endMin: Math.min(hit.endMin, booking.endMin) };
+        const lane = known.filter((entry) => touches(entry, part)).length;
+        return [...known, { booking, over: hit.booking, ...part, lane }];
+      }, layout.overlaps);
+      const rest = hits.reduce<Range[]>(
+        (ranges, hit) => ranges.flatMap((range) => minus(range, hit)),
+        [{ startMin: booking.startMin, endMin: booking.endMin }],
+      );
+      return { blocks: [...layout.blocks, ...rest.map((range) => ({ booking, ...range }))], overlaps };
+    },
+    { blocks: [], overlaps: [] },
+  );
+}

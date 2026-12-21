@@ -9,6 +9,7 @@ import {
   type AsanaRoom,
 } from '../../common/asana';
 import { kstMoment, parseTaskName } from '../../common/asana-time';
+import { toRepeat } from './recurrence';
 
 /** 아사나 응답은 외부 자료다: 쓰는 필드만 골라 모양을 확인한다. (순수 변환) */
 const refSchema = z.object({ gid: z.string(), name: z.string().nullish() });
@@ -40,6 +41,9 @@ export const taskSchema = z.object({
   due_at: z.string().nullish(),
   start_on: z.string().nullish(),
   due_on: z.string().nullish(),
+  created_at: z.string().nullish(),
+  /** 「반복으로 설정」. 모양은 recurrence.ts가 읽는다. */
+  recurrence: z.unknown(),
   assignee: refSchema.nullish(),
   memberships: z
     .array(z.object({ project: refSchema.nullish(), section: refSchema.nullish() }))
@@ -64,6 +68,8 @@ export const TASK_FIELDS = [
   'due_at',
   'start_on',
   'due_on',
+  'created_at',
+  'recurrence',
   'assignee.name',
   'memberships.project.gid',
   'memberships.section.gid',
@@ -138,6 +144,9 @@ export function toBooking(task: AsanaTask, context: FloorContext, meGid: string)
     mine: task.assignee?.gid === meGid,
     attending: people.some((person) => person.gid === meGid),
     attendees: people.map(toPerson),
+    repeat: toRepeat(task.recurrence),
+    planned: false,
+    createdAt: task.created_at ?? null,
   };
 }
 

@@ -5,10 +5,8 @@ import {
   type AsanaBookingInput,
   type AsanaFloorId,
   type AsanaRepeat,
-  type AsanaRepeatDay,
 } from '../../../../common/asana';
-import { repeatNotice, repeatSummary } from '../../../../common/asana-repeat';
-import { ok } from '../../../../common/result';
+import { anchorRepeat, repeatLabel } from '../../../../common/asana-repeat';
 import { kstToday } from '../../../../common/asana-time';
 import { Button } from '../../../shared/ui/Button';
 import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog';
@@ -42,7 +40,6 @@ const UPDATED_NOTICE = '예약을 고쳤습니다.';
 const DELETED_NOTICE = '예약을 삭제했습니다.';
 const TAKEN_NOTICE = '그사이 다른 회의가 잡혔습니다. 시간을 다시 골라 주세요.';
 const NO_REPEAT_LABEL = '안 함';
-const NO_DAYS: readonly AsanaRepeatDay[] = [];
 
 const slotOf = (booking: AsanaBooking): BookingSlot => ({
   floor: booking.floor,
@@ -72,7 +69,7 @@ export function RoomsScreen({ navigate, notice }: ScreenProps) {
   const [draft, setDraft] = useState<BookingDraft>(EMPTY_DRAFT);
   const [editing, setEditing] = useState<AsanaBooking | null>(null);
   const [deleting, setDeleting] = useState<AsanaBooking | null>(null);
-  /** 매주 반복. 새 예약에만 쓴다. */
+  /** 아사나의 「반복으로 설정」. 고칠 때는 걸려 있던 반복에서 시작한다. */
   const [repeat, setRepeat] = useState<AsanaRepeat | null>(null);
   /** 반복 설정을 연 곳: 닫으면 그리로 돌아간다. */
   const [repeatFrom, setRepeatFrom] = useState<'grid' | 'form' | null>(null);
@@ -90,24 +87,6 @@ export function RoomsScreen({ navigate, notice }: ScreenProps) {
     if (!selection || !room) return null;
     return { floor, roomGid: room.gid, roomName: room.name, day, startMin: selection.startMin, endMin: selection.endMin };
   };
-  /** 반복으로 몇 건이 예약될지: 폼을 열어 둔 동안에만 센다. */
-  const counting = formOpen && slot !== null && repeat !== null && !editing;
-  const repeatLoad = useAsanaLoad<readonly AsanaRepeatDay[]>(
-    navigate,
-    () =>
-      counting
-        ? window.deeri.asana.repeatCheck({
-            floor: slot.floor,
-            roomGid: slot.roomGid,
-            day: slot.day,
-            startMin: slot.startMin,
-            endMin: slot.endMin,
-            repeat,
-          })
-        : Promise.resolve(ok(NO_DAYS)),
-    counting ? JSON.stringify([slot, repeat, version]) : 'none',
-  );
-  const repeatCount = counting && repeatLoad.data ? repeatLoad.data.filter((entry) => entry.state === 'free').length : null;
   const saving = useAsanaRequest(navigate);
   const removing = useAsanaRequest(navigate);
 
@@ -131,6 +110,8 @@ export function RoomsScreen({ navigate, notice }: ScreenProps) {
   const changeTab = (next: TabId): void => {
     setTab(next);
     setDone(null);
+    // 다른 탭에 다녀오면 막혔던 안내는 지난 일이다.
+    setTaken(false);
     if (next === 'mine') return;
     setFloor(next);
     select(null);
@@ -169,36 +150,21 @@ export function RoomsScreen({ navigate, notice }: ScreenProps) {
     setSelection({ roomGid: booking.roomGid, startMin: booking.startMin, endMin: booking.endMin });
     setDone(null);
     setTaken(false);
-    setRepeat(null);
+    setRepeat(booking.repeat);
     saving.clearError();
     setFormOpen(true);
   };
 
-  /** 날짜가 바뀌면 첫 날의 요일이 달라진다: 정해 둔 반복은 버린다. */
+  /** 날짜가 바뀌면 첫 날의 요일과 날짜가 달라진다: 정해 둔 반복을 새 날짜에 맞춘다. */
   const changeDay = (next: string): void => {
     setDay(next);
-    setRepeat(null);
+    setRepeat((current) => (current ? anchorRepeat(current, next) : null));
   };
 
   const applyRepeat = (next: AsanaRepeat | null): void => {
     setRepeat(next);
     setRepeatFrom(null);
     saving.clearError();
-  };
-
-  /** 반복 예약: 비어 있는 날마다 하나씩 만든다. */
-  const submitRepeat = async (input: AsanaBookingInput, weekly: AsanaRepeat): Promise<void> => {
-    const result = await saving.run(() => window.deeri.asana.createRepeat({ ...input, repeat: weekly }));
-    setVersion((value) => value + 1);
-    if (!result) return;
-    const first = result.created[0];
-    reset();
-    if (first) {
-      setFloor(first.floor);
-      setTab(first.floor);
-      setDay(first.day);
-    }
-    setDone(repeatNotice(result));
   };
 
   /** 폼을 접고 타임테이블로 돌아가 회의실과 시간을 다시 고른다. 적던 내용은 남는다. */
@@ -214,7 +180,6 @@ export function RoomsScreen({ navigate, notice }: ScreenProps) {
   };
 
   const submit = async (input: AsanaBookingInput): Promise<void> => {
-    if (repeat && !editing) return submitRepeat(input, repeat);
     const saved = await saving.run(() =>
       editing ? window.deeri.asana.update({ ...input, gid: editing.gid }) : window.deeri.asana.create(input),
     );
@@ -253,6 +218,7 @@ export function RoomsScreen({ navigate, notice }: ScreenProps) {
         navigate={navigate}
         slot={repeatSlot}
         value={repeat}
+        ignoreGid={editing?.gid ?? null}
         onApply={applyRepeat}
         onCancel={() => setRepeatFrom(null)}
       />
@@ -267,7 +233,6 @@ export function RoomsScreen({ navigate, notice }: ScreenProps) {
         editing={editing}
         people={peopleLoad.data}
         repeat={repeat}
-        repeatCount={repeatCount}
         busy={saving.busy}
         error={saving.error}
         onDraft={setDraft}
@@ -284,7 +249,6 @@ export function RoomsScreen({ navigate, notice }: ScreenProps) {
       <Tabs label="층" tabs={tabsOf(news.fresh.size > 0)} value={tab} onChange={changeTab} />
       {notice && <Notice>{notice}</Notice>}
       {done && <Notice>{done}</Notice>}
-      {taken && tab !== 'mine' && <Notice tone="error">{TAKEN_NOTICE}</Notice>}
       {editing && (
         <p className="asana-editing" role="status">
           <span className="asana-ellipsis">「{editing.title}」의 회의실·시간을 다시 고릅니다.</span>
@@ -311,13 +275,14 @@ export function RoomsScreen({ navigate, notice }: ScreenProps) {
             load={dayLoad}
             selection={selection}
             editingGid={editing?.gid ?? null}
-            crowded={Boolean(notice || done || editing || taken)}
-            repeatLabel={editing ? null : repeat ? repeatSummary(repeat) : NO_REPEAT_LABEL}
+            crowded={Boolean(notice || done || editing)}
+            repeatLabel={repeat ? repeatLabel(repeat, day) : NO_REPEAT_LABEL}
             onDay={changeDay}
             onSelect={select}
             onRepeat={() => setRepeatFrom('grid')}
             booking={checking}
             onBook={() => void book()}
+            blocked={taken ? TAKEN_NOTICE : null}
             onEdit={edit}
             onDelete={setDeleting}
           />

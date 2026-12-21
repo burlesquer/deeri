@@ -177,7 +177,6 @@ export const IPC = {
   asanaUpdate: 'asana:update',
   asanaDelete: 'asana:delete',
   asanaRepeatCheck: 'asana:repeat-check',
-  asanaCreateRepeat: 'asana:create-repeat',
   /** 패널 → 메인: 기본 브라우저로 아사나의 토큰 발급 화면을 연다 */
   asanaOpenTokenPage: 'asana:open-token-page',
   /** 메인 → 두 창: 아사나 계정 상태가 바뀌었다 */

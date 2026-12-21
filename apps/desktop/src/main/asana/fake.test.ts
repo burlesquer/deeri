@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ASANA_FLOOR_IDS, asanaBookingUpdateSchema } from '../../common/asana';
+import { weekdayOf } from '../../common/asana-repeat';
 import { kstToday, shiftDay } from '../../common/asana-time';
 import { createFakeAsanaClient, createFakeAsanaVault, FAKE_EXPIRED_TOKEN, FAKE_REJECTED_TOKEN } from './fake';
 import { loadFloor, roomOptionGid } from './floors';
@@ -312,21 +313,41 @@ describe('fake asana bookings', () => {
     expect(changed.attendees).toEqual([second]);
   });
 
-  it('books every free day of a repeat and skips the day that is taken', async () => {
+  it('books a repeat as one task and keeps its later days taken', async () => {
     const { service } = setup();
     const slot = await freeSlot(service);
-    // 2026-12-17(목)에서 시작해 3주 동안 목요일마다: 둘째 주를 먼저 채워 둔다.
-    const repeat = { weekdays: [4], weeks: 3 };
-    const input = { ...slot, title: '주간 반복', startMin: 600, endMin: 660, attendeeGids: [] };
-    await unwrap(service.create(USER, { ...input, day: shiftDay(slot.day, 7), title: '먼저 잡힌 회의' }));
+    const repeat = { type: 'weekly' as const, weekdays: [weekdayOf(slot.day)], every: 1 };
+    const input = { floor: slot.floor, roomGid: slot.roomGid, day: slot.day, title: '주간 반복', startMin: 600, endMin: 660, attendeeGids: [] };
+    const nextWeek = shiftDay(slot.day, 7);
 
-    const states = await unwrap(service.repeatCheck(USER, { ...slot, startMin: 600, endMin: 660, repeat }));
-    const result = await unwrap(service.createRepeat(USER, { ...input, repeat }));
+    const made = await unwrap(service.create(USER, { ...input, repeat }));
+    const later = await unwrap(service.day(USER, { floor: slot.floor, day: nextWeek }));
+    const squeezed = await service.create(USER, { ...input, day: nextWeek, title: '끼어든 회의' });
+    const clashes = await unwrap(
+      service.repeatCheck(USER, { floor: slot.floor, roomGid: slot.roomGid, day: slot.day, startMin: 630, endMin: 690, repeat, ignoreGid: null }),
+    );
+    const own = await unwrap(
+      service.repeatCheck(USER, { floor: slot.floor, roomGid: slot.roomGid, day: slot.day, startMin: 630, endMin: 690, repeat, ignoreGid: made.gid }),
+    );
 
-    expect(states.map((entry) => entry.state)).toEqual(['free', 'busy', 'free']);
-    expect(result.created.map((booking) => booking.day)).toEqual([slot.day, shiftDay(slot.day, 14)]);
-    expect(result.skipped).toEqual([shiftDay(slot.day, 7)]);
-    expect(result.failed).toEqual([]);
+    expect(made.repeat).toEqual(repeat);
+    expect(later.bookings.filter((booking) => booking.gid === made.gid)).toMatchObject([{ day: nextWeek, planned: true }]);
+    expect(!squeezed.ok && squeezed.error.code).toBe('ASANA_CONFLICT');
+    expect(clashes.slice(0, 2).map((clash) => clash.day)).toEqual([slot.day, nextWeek]);
+    expect(own).toEqual([]);
+  });
+
+  it('turns a repeat off', async () => {
+    const { service } = setup();
+    const slot = await freeSlot(service);
+    const input = { floor: slot.floor, roomGid: slot.roomGid, day: slot.day, title: '주간 반복', startMin: 600, endMin: 660, attendeeGids: [] };
+    const made = await unwrap(service.create(USER, { ...input, repeat: { type: 'weekly', weekdays: [weekdayOf(slot.day)], every: 1 } }));
+
+    const off = await unwrap(service.update(USER, { ...input, gid: made.gid, repeat: null }));
+    const later = await unwrap(service.day(USER, { floor: slot.floor, day: shiftDay(slot.day, 7) }));
+
+    expect(off.repeat).toBeNull();
+    expect(later.bookings.filter((booking) => booking.gid === made.gid)).toEqual([]);
   });
 
   it('keeps each fake client to itself', async () => {

@@ -10,18 +10,18 @@ import {
   type AsanaFloorId,
   type AsanaOverview,
   type AsanaPerson,
-  type AsanaRepeatBookingInput,
+  type AsanaRepeat,
   type AsanaRepeatCheckInput,
-  type AsanaRepeatDay,
-  type AsanaRepeatResult,
+  type AsanaRepeatClash,
 } from '../../common/asana';
-import { repeatDays } from '../../common/asana-repeat';
-import { overlaps, taskName, toIso } from '../../common/asana-time';
+import { anchorRepeat, repeatDaysAfter, repeatHorizon } from '../../common/asana-repeat';
+import { kstToday, taskName, toIso } from '../../common/asana-time';
 import { fail, ok, type Result } from '../../common/result';
 import { logError } from '../log';
 import { ASANA_FORBIDDEN_MESSAGE, ASANA_UNAVAILABLE_MESSAGE, type AsanaClient } from './client';
 import { loadFloor, roomOptionGid, type FloorInfo } from './floors';
 import { byTime, meSchema, parseEach, taskSchema, TASK_FIELDS, toBooking, toPerson, type AsanaTask } from './mapping';
+import { clashesOf, toRecurrence, withPlanned } from './recurrence';
 import type { AsanaTokenVault, StoredAsanaAccount } from './token-vault';
 
 export const ASANA_NOT_VERIFIED_MESSAGE = '아사나 계정을 먼저 등록해 주세요.';
@@ -32,7 +32,7 @@ export const ASANA_UNLINK_FAILED_MESSAGE = '이 PC에 저장한 토큰을 지우
 export const ASANA_CONFLICT_MESSAGE = '그 시간에 이미 다른 회의가 있습니다. 시간을 다시 골라 주세요.';
 export const ASANA_PAST_MESSAGE = '이미 지난 시간에는 예약할 수 없습니다.';
 export const ASANA_ROOM_MISSING_MESSAGE = '회의실을 찾을 수 없습니다. 다시 골라 주세요.';
-export const ASANA_REPEAT_NONE_MESSAGE = '예약할 수 있는 날이 없습니다. 요일이나 기간을 다시 골라 주세요.';
+export const ASANA_REPEAT_CONFLICT_MESSAGE = '반복하는 날 중에 다른 회의와 겹치는 날이 있습니다. 반복 설정을 확인해 주세요.';
 export const ASANA_NOT_MINE_MESSAGE = '내가 담당자인 예약만 고치거나 지울 수 있습니다.';
 
 const MASK = '••••';
@@ -59,9 +59,8 @@ export interface AsanaService {
   create(userId: string, input: AsanaBookingInput): Promise<Result<AsanaBooking>>;
   update(userId: string, input: AsanaBookingUpdateInput): Promise<Result<AsanaBooking>>;
   remove(userId: string, gid: string): Promise<Result<{ ok: true }>>;
-  repeatCheck(userId: string, input: AsanaRepeatCheckInput): Promise<Result<readonly AsanaRepeatDay[]>>;
-  /** 비어 있는 날마다 예약을 하나씩 만든다. 하나도 만들지 못하면 실패 */
-  createRepeat(userId: string, input: AsanaRepeatBookingInput): Promise<Result<AsanaRepeatResult>>;
+  /** 그 시간으로 반복하면 앞으로 석 달 동안 다른 회의와 겹치는 날들. 없으면 빈 목록 */
+  repeatCheck(userId: string, input: AsanaRepeatCheckInput): Promise<Result<readonly AsanaRepeatClash[]>>;
   /** 탈퇴한 사용자의 토큰을 이 PC에서 지운다. */
   forget(userId: string): void;
 }
@@ -135,55 +134,46 @@ export function createAsanaService({ client, vault, onChanged, now = () => new D
 
   const isPast = (day: string, endMin: number): boolean => Date.parse(toIso(day, endMin)) <= now().getTime();
 
-  /** 예약을 넣기 전의 확인: 지난 시간이 아닌지, 룸이 있는지, 다른 회의와 겹치지 않는지 */
+  /** 반복의 앞날을 내다보는 끝(오늘부터 석 달) */
+  const horizon = (): string => repeatHorizon(kstToday(now()));
+  /** 받은 반복을 그 회의의 날짜에 맞춘다(요일·몇째·날짜): 화면이 맞춰 보내지만, 어긋난 값이 아사나에 적히지 않게 여기서도 맞춘다. */
+  const anchored = (repeat: AsanaRepeat | null, day: string): AsanaRepeat | null => (repeat ? anchorRepeat(repeat, day) : null);
+
+  /** 그 룸이 있는 층과, 그 층의 예약(반복 예정까지 편 것). ignoreGid는 고치는 중인 내 예약: 그 자리는 비어 있는 것으로 본다. */
+  const floorPlan = async (
+    session: Session,
+    slot: { floor: AsanaFloorId; roomGid: string },
+    ignoreGid: string | null,
+  ): Promise<Result<{ info: FloorInfo; bookings: AsanaBooking[] }>> => {
+    const info = await floorOf(session, slot.floor);
+    if (!info.ok) return info;
+    if (!info.data.rooms.some((room) => room.gid === slot.roomGid)) {
+      return fail('VALIDATION', ASANA_ROOM_MISSING_MESSAGE);
+    }
+    const existing = await floorBookings(session, info.data);
+    if (!existing.ok) return existing;
+    const bookings = withPlanned(existing.data, kstToday(now()), horizon()).filter((booking) => booking.gid !== ignoreGid);
+    return ok({ info: info.data, bookings });
+  };
+
+  /**
+   * 예약을 넣기 전의 확인: 지난 시간이 아닌지, 룸이 있는지, 다른 회의와 겹치지 않는지.
+   * 다른 반복 회의의 「반복 예정」 자리도 차 있는 것으로 본다. repeat가 있으면 그 반복의 앞날(석 달)도 함께 본다.
+   */
   const check = async (
     session: Session,
     input: AsanaBookingInput,
     ignoreGid: string | null,
+    repeat: AsanaRepeat | null,
   ): Promise<Result<FloorInfo>> => {
     if (isPast(input.day, input.endMin)) return fail('VALIDATION', ASANA_PAST_MESSAGE);
-    const info = await floorOf(session, input.floor);
-    if (!info.ok) return info;
-    if (!info.data.rooms.some((room) => room.gid === input.roomGid)) {
-      return fail('VALIDATION', ASANA_ROOM_MISSING_MESSAGE);
-    }
-    const existing = await floorBookings(session, info.data);
-    if (!existing.ok) return existing;
-    const clash = existing.data.some(
-      (booking) =>
-        booking.gid !== ignoreGid &&
-        booking.roomGid === input.roomGid &&
-        booking.day === input.day &&
-        overlaps(booking.startMin, booking.endMin, input.startMin, input.endMin),
-    );
-    return clash ? fail('ASANA_CONFLICT', ASANA_CONFLICT_MESSAGE) : info;
-  };
-
-  /** 반복할 날마다 그 룸의 그 시간이 비어 있는지. 층의 예약은 한 번만 받는다. */
-  const repeatStates = async (
-    session: Session,
-    input: AsanaRepeatCheckInput,
-  ): Promise<Result<{ info: FloorInfo; days: AsanaRepeatDay[] }>> => {
-    const info = await floorOf(session, input.floor);
-    if (!info.ok) return info;
-    if (!info.data.rooms.some((room) => room.gid === input.roomGid)) {
-      return fail('VALIDATION', ASANA_ROOM_MISSING_MESSAGE);
-    }
-    const existing = await floorBookings(session, info.data);
-    if (!existing.ok) return existing;
-    const days = repeatDays(input.day, input.repeat).map((day): AsanaRepeatDay => {
-      if (isPast(day, input.endMin)) return { day, state: 'past', clash: null };
-      const clash = existing.data.find(
-        (booking) =>
-          booking.roomGid === input.roomGid &&
-          booking.day === day &&
-          overlaps(booking.startMin, booking.endMin, input.startMin, input.endMin),
-      );
-      return clash
-        ? { day, state: 'busy', clash: { title: clash.title, ownerName: clash.ownerName } }
-        : { day, state: 'free', clash: null };
-    });
-    return ok({ info: info.data, days });
+    const plan = await floorPlan(session, input, ignoreGid);
+    if (!plan.ok) return plan;
+    const later = repeat ? repeatDaysAfter(input.day, repeat, horizon()) : [];
+    const clashes = clashesOf(plan.data.bookings, { ...input, days: [input.day, ...later] });
+    if (clashes.length === 0) return ok(plan.data.info);
+    const firstDay = clashes.some((clash) => clash.day === input.day);
+    return fail('ASANA_CONFLICT', firstDay ? ASANA_CONFLICT_MESSAGE : ASANA_REPEAT_CONFLICT_MESSAGE);
   };
 
   /** 작업에 쓸 값. 프로젝트에 없는 필드는 건드리지 않는다. */
@@ -220,6 +210,7 @@ export function createAsanaService({ client, vault, onChanged, now = () => new D
       query: { opt_fields: TASK_FIELDS },
       body: {
         ...taskBody(info, input),
+        ...(input.repeat ? { recurrence: toRecurrence(anchored(input.repeat, input.day), input.day) } : {}),
         assignee: session.stored.userGid,
         // 아사나는 작업이 어느 워크스페이스의 것인지 따로 적어 주어야 받는다.
         workspace: ASANA_WORKSPACE_GID,
@@ -339,7 +330,10 @@ export function createAsanaService({ client, vault, onChanged, now = () => new D
           floor: query.floor,
           day: query.day,
           rooms: info.data.rooms,
-          bookings: bookings.data.filter((booking) => booking.day === query.day),
+          // 반복 회의의 앞날 회차는 아직 작업이 없다: 「반복 예정」으로 펴서 함께 보여 준다.
+          bookings: withPlanned(bookings.data, kstToday(now()), horizon())
+            .filter((booking) => booking.day === query.day)
+            .sort(byTime),
         });
       }),
     mine: (userId) =>
@@ -372,59 +366,47 @@ export function createAsanaService({ client, vault, onChanged, now = () => new D
       }),
     create: (userId, input) =>
       withSession(userId, async (session) => {
-        const info = await check(session, input, null);
+        const info = await check(session, input, null, anchored(input.repeat ?? null, input.day));
         if (!info.ok) return info;
         return post(session, info.data, input);
       }),
     repeatCheck: (userId, input) =>
       withSession(userId, async (session) => {
-        const states = await repeatStates(session, input);
-        return states.ok ? ok(states.data.days) : states;
-      }),
-    createRepeat: (userId, input) =>
-      withSession(userId, async (session) => {
-        const states = await repeatStates(session, input);
-        if (!states.ok) return states;
-        const { info, days } = states.data;
-        const free = days.filter((entry) => entry.state === 'free').map((entry) => entry.day);
-        const created: AsanaBooking[] = [];
-        let failure: Result<AsanaBooking> | null = null;
-        // 하나가 실패하면 그 뒤는 보내지 않는다(토큰이 막혔거나 아사나가 닿지 않는다).
-        for (const day of free) {
-          if (failure) break;
-          const result = await post(session, info, { ...input, day });
-          if (result.ok) created.push(result.data);
-          else failure = result;
-        }
-        if (created.length === 0) {
-          return failure && !failure.ok ? failure : fail('ASANA_CONFLICT', ASANA_REPEAT_NONE_MESSAGE);
-        }
-        // 몇 건을 만든 뒤 토큰이 막혔어도, 계정은 바로 "재인증 필요"로 표시해 둔다.
-        if (failure) await watch(session, failure);
-        return ok({
-          created,
-          skipped: days.filter((entry) => entry.state !== 'free').map((entry) => entry.day),
-          failed: free.slice(created.length),
-        });
+        const plan = await floorPlan(session, input, input.ignoreGid);
+        if (!plan.ok) return plan;
+        const days = [input.day, ...repeatDaysAfter(input.day, anchorRepeat(input.repeat, input.day), horizon())];
+        return ok(clashesOf(plan.data.bookings, { ...input, days }));
       }),
     update: (userId, input) =>
       withSession(userId, async (session) => {
         const own = await ownTask(session, input.gid);
         if (!own.ok) return own;
-        const info = await check(session, input, input.gid);
-        if (!info.ok) return info;
         const current = toBooking(own.data.task, own.data.floor, session.stored.userGid);
+        // 반복을 적지 않았으면 걸려 있던 것을 그대로 둔다.
+        const repeat = anchored(input.repeat === undefined ? (current?.repeat ?? null) : input.repeat, input.day);
+        const moved =
+          current?.roomGid !== input.roomGid ||
+          current.day !== input.day ||
+          current.startMin !== input.startMin ||
+          current.endMin !== input.endMin;
+        const recurrence = toRecurrence(repeat, input.day);
+        const repeatChanged =
+          JSON.stringify(recurrence) !== JSON.stringify(toRecurrence(current?.repeat ?? null, current?.day ?? input.day));
+        // 자리도 반복도 그대로면(제목·참석자만 고침) 앞날의 회차는 다시 따지지 않는다.
+        const info = await check(session, input, input.gid, moved || repeatChanged ? repeat : null);
+        if (!info.ok) return info;
         const relocating = own.data.floor.projectGid !== info.data.projectGid || current?.roomGid !== input.roomGid;
         if (relocating) {
-          const moved = await move(session, input.gid, own.data.floor, info.data, input.roomGid);
-          if (!moved.ok) return moved;
+          const relocated = await move(session, input.gid, own.data.floor, info.data, input.roomGid);
+          if (!relocated.ok) return relocated;
         }
         const updated = await client.request({
           token: session.stored.token,
           method: 'PUT',
           path: `/tasks/${input.gid}`,
           query: { opt_fields: TASK_FIELDS },
-          body: taskBody(info.data, input),
+          // 반복은 달라졌을 때만 보낸다: 아사나에서 건 반복을 괜히 다시 쓰지 않는다.
+          body: { ...taskBody(info.data, input), ...(repeatChanged ? { recurrence } : {}) },
         });
         if (updated.ok) return parseBooking(updated.data, info.data, session);
         // 옮기기만 되고 시간은 못 고쳤으면, 옛 시간으로 새 룸에 남지 않도록 되돌려 놓는다.

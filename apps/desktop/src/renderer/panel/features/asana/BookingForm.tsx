@@ -1,4 +1,3 @@
-import { WHY } from '../../why';
 import { useState, type FormEvent } from 'react';
 import {
   ASANA_LIMITS,
@@ -11,7 +10,7 @@ import {
   type AsanaPerson,
   type AsanaRepeat,
 } from '../../../../common/asana';
-import { repeatSummary } from '../../../../common/asana-repeat';
+import { repeatLabel, sameRepeat } from '../../../../common/asana-repeat';
 import { dayLabel, formatMin, taskName } from '../../../../common/asana-time';
 import type { ClientError } from '../../../../common/result';
 import { fieldErrors } from '../../../../common/validation';
@@ -47,10 +46,8 @@ export interface BookingFormProps {
   /** 고치는 중인 예약. 새 예약이면 null */
   editing: AsanaBooking | null;
   people: readonly AsanaPerson[] | null;
-  /** 매주 반복. 고치는 중에는 쓰지 않는다. */
+  /** 아사나의 「반복으로 설정」. 반복하지 않으면 null */
   repeat: AsanaRepeat | null;
-  /** 반복으로 예약될 건수. 아직 모르면 null */
-  repeatCount: number | null;
   busy: boolean;
   error: ClientError | null;
   onDraft: (draft: BookingDraft) => void;
@@ -69,22 +66,19 @@ const EDIT_TITLE = '예약 수정';
 
 /** 예약 만들기와 수정. 작업 이름의 [시작-마감], 담당자, 시작·마감 시각은 알아서 들어간다. */
 export function BookingForm(props: BookingFormProps) {
-  const { slot, draft, editing, people, repeat, repeatCount, busy, error } = props;
+  const { slot, draft, editing, people, repeat, busy, error } = props;
   const { onDraft, onSubmit, onRepick, onRepeat, onCancel } = props;
-  const repeating = repeat !== null && !editing;
-  const bookLabel = !repeating ? '예약' : repeatCount === null ? '반복 예약' : `${repeatCount}건 예약`;
   const [titleError, setTitleError] = useState<string | null>(null);
   /** 제목 말고 다른 값이 맞지 않을 때(10분 단위가 아닌 시간 등) */
   const [slotError, setSlotError] = useState<string | null>(null);
   /** 폼이 열릴 때의 값. 회의실·시간을 다시 고르러 다녀오면 그때의 값이 기준이 된다. */
   // 처음 값은 고치던 예약(새 예약이면 빈 값)이다. 반복 설정을 다녀와도 그사이 적은 것을 쓰던 내용으로 센다.
   const initial = draftKey({ title: editing?.title ?? '', attendees: editing?.attendees ?? [] });
-  const guard = useDiscardGuard({ dirty: isDirty(initial, draftKey(draft)), busy, onClose: onCancel });
+  const repeatTouched = !sameRepeat(repeat, editing?.repeat ?? null);
+  const guard = useDiscardGuard({ dirty: isDirty(initial, draftKey(draft)) || repeatTouched, busy, onClose: onCancel });
 
   const submit = (event: FormEvent): void => {
     event.preventDefault();
-    // 꺼진 예약 버튼은 제출 버튼이 아니어서, 제목 칸에서 Enter를 누르면 여기로 온다.
-    if (repeating && repeatCount === 0) return;
     const input = {
       floor: slot.floor,
       roomGid: slot.roomGid,
@@ -93,6 +87,7 @@ export function BookingForm(props: BookingFormProps) {
       endMin: slot.endMin,
       title: draft.title,
       attendeeGids: draft.attendees.map((person) => person.gid),
+      repeat,
     };
     const parsed = asanaBookingInputSchema.safeParse(input);
     if (!parsed.success) {
@@ -112,21 +107,19 @@ export function BookingForm(props: BookingFormProps) {
         <InfoRows
           rows={[
             { label: '회의실', value: `${floorLabel(slot.floor)} · ${slot.roomName}` },
-            { label: repeating ? '첫 날' : '날짜', value: dayLabel(slot.day) },
+            { label: repeat ? '첫 날' : '날짜', value: dayLabel(slot.day) },
             { label: '시간', value: `${formatMin(slot.startMin)} – ${formatMin(slot.endMin)}` },
             { label: '담당자', value: '나' },
-            ...(editing ? [] : [{ label: '반복', value: repeat ? repeatSummary(repeat) : '안 함' }]),
+            { label: '반복', value: repeat ? repeatLabel(repeat, slot.day) : '안 함' },
           ]}
         />
         <div className="asana-form-links">
           <Button variant="link" size="small" onClick={onRepick} disabled={busy}>
             ◀ 회의실·시간 다시 고르기
           </Button>
-          {!editing && (
-            <Button variant="link" size="small" onClick={onRepeat} disabled={busy}>
-              반복 설정 ▶
-            </Button>
-          )}
+          <Button variant="link" size="small" onClick={onRepeat} disabled={busy}>
+            반복 설정 ▶
+          </Button>
         </div>
       </section>
       <div className="stack stack-tight">
@@ -158,8 +151,8 @@ export function BookingForm(props: BookingFormProps) {
         <Button onClick={guard.requestClose} disabled={busy}>
           취소
         </Button>
-        <Button type="submit" variant="primary" busy={busy} busyLabel="보내는 중" disabled={repeating && repeatCount === 0} why={WHY.repeatNoDay}>
-          {editing ? '저장' : bookLabel}
+        <Button type="submit" variant="primary" busy={busy} busyLabel="보내는 중">
+          {editing ? '저장' : '예약'}
         </Button>
       </div>
       {guard.dialog}

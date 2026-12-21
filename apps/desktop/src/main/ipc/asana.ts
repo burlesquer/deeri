@@ -5,7 +5,6 @@ import {
   asanaBookingRefSchema,
   asanaBookingUpdateSchema,
   asanaDayQuerySchema,
-  asanaRepeatBookingSchema,
   asanaRepeatCheckSchema,
   asanaVerifySchema,
 } from '../../common/asana';
@@ -61,7 +60,6 @@ export function registerAsanaIpc(router: IpcRouter, ctx: IpcContext): void {
   router.handle(IPC.asanaUpdate, asanaBookingUpdateSchema, (input) => asUser((id) => asana.update(id, input)));
   router.handle(IPC.asanaDelete, asanaBookingRefSchema, ({ gid }) => asUser((id) => asana.remove(id, gid)));
   router.handle(IPC.asanaRepeatCheck, asanaRepeatCheckSchema, (input) => asUser((id) => asana.repeatCheck(id, input)));
-  router.handle(IPC.asanaCreateRepeat, asanaRepeatBookingSchema, (input) => asUser((id) => asana.createRepeat(id, input)));
 
   // 열 주소는 여기 적힌 하나뿐이다: 렌더러가 주소를 정하지 못한다.
   router.on(IPC.asanaOpenTokenPage, noPayloadSchema, () => {

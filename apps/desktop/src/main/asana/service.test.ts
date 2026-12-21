@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ASANA_FLOORS, ASANA_WORKSPACE_GID, type AsanaBookingInput } from '../../common/asana';
 import { fail, ok, type Result } from '../../common/result';
 import type { AsanaClient, AsanaRequest } from './client';
-import { ASANA_UNLINK_FAILED_MESSAGE, createAsanaService } from './service';
+import { ASANA_CONFLICT_MESSAGE, ASANA_REPEAT_CONFLICT_MESSAGE, ASANA_UNLINK_FAILED_MESSAGE, createAsanaService } from './service';
 import { fakeFs, fakeSafeStorage } from './test-fakes';
 import { createAsanaTokenVault } from './token-vault';
 
@@ -25,6 +25,7 @@ interface RawTask {
   assignee: { gid: string; name: string } | null;
   memberships: { project: { gid: string }; section: { gid: string } }[];
   custom_fields: unknown[];
+  recurrence?: unknown;
 }
 
 const task = (gid: string, section: string, start: string, end: string, owner = 'ME', project = P16): RawTask => ({
@@ -515,80 +516,124 @@ describe('asana service: booking', () => {
     expect(code(await service.update('u1', { ...input({ startMin: 960, endMin: 1020 }), gid: '1' }))).toBe('ASANA_CONFLICT');
   });
 
-  it('tells which repeated days are free, taken or already over', async () => {
-    const nextWeek = { ...task('5', '161', '14:30', '15:30', 'OTHER'), start_at: kst('2026-12-16', '14:30'), due_at: kst('2026-12-16', '15:30') };
-    const { service } = await verified([nextWeek]);
-    const repeat = { weekdays: [3], weeks: 3 };
+  const WEDNESDAYS = { type: 'weekly' as const, weekdays: [3], every: 1 };
+  const WEDNESDAYS_WIRE = { type: 'weekly', data: { days_of_week: [3], frequency: 1 } };
+  const nextWeekTask = (): RawTask => ({
+    ...task('5', '161', '14:30', '15:30', 'OTHER'),
+    start_at: kst('2026-12-16', '14:30'),
+    due_at: kst('2026-12-16', '15:30'),
+  });
+  const message = (result: Result<unknown>): string | null => (result.ok ? null : result.error.message);
+  const sent = (state: { calls: AsanaRequest[] }, method: string): Record<string, unknown>[] =>
+    state.calls.filter((call) => call.method === method && call.path.startsWith('/tasks')).map((call) => (call.body ?? {}) as Record<string, unknown>);
 
-    const afternoon = await service.repeatCheck('u1', { floor: '16', roomGid: '161', day: '2026-12-09', startMin: 840, endMin: 900, repeat });
-    const morning = await service.repeatCheck('u1', { floor: '16', roomGid: '161', day: '2026-12-09', startMin: 540, endMin: 600, repeat });
+  it('lists the days on which a repeat would run into another meeting', async () => {
+    const { service } = await verified([nextWeekTask()]);
+    const slot = { floor: '16' as const, roomGid: '161', day: '2026-12-09', repeat: WEDNESDAYS, ignoreGid: null };
 
-    expect(afternoon.ok && afternoon.data).toEqual([
-      { day: '2026-12-09', state: 'free', clash: null },
-      { day: '2026-12-16', state: 'busy', clash: { title: '회의 5', ownerName: '이도윤' } },
-      { day: '2026-12-23', state: 'free', clash: null },
+    const afternoon = await service.repeatCheck('u1', { ...slot, startMin: 840, endMin: 900 });
+    const morning = await service.repeatCheck('u1', { ...slot, startMin: 540, endMin: 600 });
+
+    expect(afternoon.ok && afternoon.data).toEqual([{ day: '2026-12-16', title: '회의 5', ownerName: '이도윤' }]);
+    expect(morning.ok && morning.data).toEqual([]);
+    expect(code(await service.repeatCheck('u1', { ...slot, roomGid: '999', startMin: 840, endMin: 900 }))).toBe('VALIDATION');
+  });
+
+  it('books a repeat as a single task that carries the repeat', async () => {
+    const { service, state } = await verified();
+
+    const made = await service.create('u1', input({ repeat: WEDNESDAYS }));
+
+    expect(made.ok && made.data.repeat).toEqual(WEDNESDAYS);
+    expect(made.ok && made.data.planned).toBe(false);
+    expect(state.tasks).toHaveLength(1);
+    expect(sent(state, 'POST')[0]?.['recurrence']).toEqual(WEDNESDAYS_WIRE);
+  });
+
+  it('fits a repeat to the day of the meeting before writing it', async () => {
+    const { service, state } = await verified();
+
+    await service.create('u1', input({ repeat: { type: 'weekly', weekdays: [1, 1], every: 1 } }));
+    await service.create('u1', input({ startMin: 960, endMin: 1020, repeat: { type: 'monthlyDate', date: 30, every: 1 } }));
+
+    expect(sent(state, 'POST').map((body) => body['recurrence'])).toEqual([
+      { type: 'weekly', data: { days_of_week: [3], frequency: 1 } },
+      { type: 'monthly', data: { date: 9, frequency: 1 } },
     ]);
-    expect(morning.ok && morning.data.map((entry) => entry.state)).toEqual(['past', 'free', 'free']);
-    expect(code(await service.repeatCheck('u1', { floor: '16', roomGid: '999', day: '2026-12-09', startMin: 840, endMin: 900, repeat }))).toBe('VALIDATION');
   });
 
-  it('books every free repeated day as its own task and skips the taken ones', async () => {
-    const nextWeek = { ...task('5', '161', '14:30', '15:30', 'OTHER'), start_at: kst('2026-12-16', '14:30'), due_at: kst('2026-12-16', '15:30') };
-    const { service, state } = await verified([nextWeek]);
+  it('sends no repeat for a booking that does not repeat', async () => {
+    const { service, state } = await verified();
 
-    const result = await service.createRepeat('u1', { ...input(), repeat: { weekdays: [3], weeks: 3 } });
+    await service.create('u1', input({ repeat: null }));
+    await service.create('u1', input({ startMin: 960, endMin: 1020 }));
 
-    expect(result.ok && result.data.created.map((booking) => booking.day)).toEqual(['2026-12-09', '2026-12-23']);
-    expect(result.ok && result.data.skipped).toEqual(['2026-12-16']);
-    expect(result.ok && result.data.failed).toEqual([]);
-    expect(state.tasks.filter((entry) => entry.assignee?.gid === 'ME').map((entry) => entry.start_at)).toEqual([
-      kst('2026-12-09', '14:00'),
-      kst('2026-12-23', '14:00'),
+    expect(sent(state, 'POST').map((body) => 'recurrence' in body)).toEqual([false, false]);
+  });
+
+  it('refuses a repeat that would run into another meeting on a later day', async () => {
+    const { service, state } = await verified([nextWeekTask()]);
+
+    const made = await service.create('u1', input({ repeat: WEDNESDAYS }));
+
+    expect(code(made)).toBe('ASANA_CONFLICT');
+    expect(message(made)).toBe(ASANA_REPEAT_CONFLICT_MESSAGE);
+    expect(sent(state, 'POST')).toHaveLength(0);
+    // 반복하지 않으면 그날 하루는 비어 있다.
+    expect((await service.create('u1', input())).ok).toBe(true);
+  });
+
+  it('keeps the later days of a repeating meeting taken and shows them as planned', async () => {
+    const weeklyTask = { ...task('5', '161', '14:00', '15:00', 'OTHER'), recurrence: WEDNESDAYS_WIRE };
+    const { service } = await verified([weeklyTask]);
+
+    const nextWeek = await service.day('u1', { floor: '16', day: '2026-12-16' });
+    const clash = await service.create('u1', input({ day: '2026-12-16' }));
+
+    expect(nextWeek.ok && nextWeek.data.bookings).toMatchObject([{ gid: '5', day: '2026-12-16', planned: true, repeat: WEDNESDAYS }]);
+    expect(code(clash)).toBe('ASANA_CONFLICT');
+    expect(message(clash)).toBe(ASANA_CONFLICT_MESSAGE);
+    // 석 달 너머는 내다보지 않는다.
+    const far = await service.day('u1', { floor: '16', day: '2027-03-10' });
+    expect(far.ok && far.data.bookings).toEqual([]);
+  });
+
+  it('leaves the repeat alone when an update does not mention or change it', async () => {
+    const mine = { ...task('1', '161', '14:00', '15:00'), recurrence: WEDNESDAYS_WIRE };
+    const { service, state } = await verified([mine]);
+
+    const renamed = await service.update('u1', { ...input({ title: '바꾼 제목' }), gid: '1' });
+    const same = await service.update('u1', { ...input({ repeat: WEDNESDAYS }), gid: '1' });
+
+    expect(renamed.ok && renamed.data.repeat).toEqual(WEDNESDAYS);
+    expect(same.ok).toBe(true);
+    expect(sent(state, 'PUT').map((body) => 'recurrence' in body)).toEqual([false, false]);
+  });
+
+  it('changes the repeat or turns it off on update', async () => {
+    const mine = { ...task('1', '161', '14:00', '15:00'), recurrence: WEDNESDAYS_WIRE };
+    const { service, state } = await verified([mine]);
+
+    const monthly = await service.update('u1', { ...input({ repeat: { type: 'monthlyDate', date: 9, every: 1 } }), gid: '1' });
+    const off = await service.update('u1', { ...input({ repeat: null }), gid: '1' });
+
+    expect(monthly.ok && monthly.data.repeat).toEqual({ type: 'monthlyDate', date: 9, every: 1 });
+    expect(off.ok && off.data.repeat).toBeNull();
+    expect(sent(state, 'PUT').map((body) => body['recurrence'])).toEqual([
+      { type: 'monthly', data: { date: 9, frequency: 1 } },
+      { type: 'never' },
     ]);
-    expect(state.calls.filter((call) => call.path.endsWith('/tasks') && call.method === 'GET')).toHaveLength(1);
   });
 
-  it('stops a repeat at the first failure and reports the days it could not book', async () => {
-    const { service, client } = await verified();
-    const realRequest = client.request.bind(client);
-    let posts = 0;
-    vi.spyOn(client, 'request').mockImplementation((request) => {
-      if (request.method !== 'POST') return realRequest(request);
-      posts += 1;
-      return posts === 2 ? Promise.resolve(fail('ASANA_UNAVAILABLE', 'x')) : realRequest(request);
-    });
+  it('checks the later days of my repeat only when its time or rule changes', async () => {
+    const mine = { ...task('1', '161', '14:00', '15:00'), recurrence: WEDNESDAYS_WIRE };
+    const { service } = await verified([mine, nextWeekTask()]);
 
-    const result = await service.createRepeat('u1', { ...input(), repeat: { weekdays: [3], weeks: 3 } });
+    const renamed = await service.update('u1', { ...input({ title: '바꾼 제목' }), gid: '1' });
+    const longer = await service.update('u1', { ...input({ endMin: 930 }), gid: '1' });
 
-    expect(result.ok && result.data.created).toHaveLength(1);
-    expect(result.ok && result.data.failed).toEqual(['2026-12-16', '2026-12-23']);
-    expect(posts).toBe(2);
-  });
-
-  it('marks the account for re-verification when the token is rejected partway through a repeat', async () => {
-    const { service, client, onChanged } = await verified();
-    const realRequest = client.request.bind(client);
-    let posts = 0;
-    vi.spyOn(client, 'request').mockImplementation((request) => {
-      if (request.method !== 'POST') return realRequest(request);
-      posts += 1;
-      return posts === 2 ? Promise.resolve(fail('ASANA_TOKEN_INVALID', 'x')) : realRequest(request);
-    });
-
-    const result = await service.createRepeat('u1', { ...input(), repeat: { weekdays: [3], weeks: 2 } });
-
-    expect(result.ok && result.data.created).toHaveLength(1);
-    expect(await service.overview('u1')).toEqual({ status: 'invalid' });
-    expect(onChanged).toHaveBeenCalledTimes(1);
-  });
-
-  it('fails a repeat that could book nothing', async () => {
-    const { service, state } = await verified([task('1', '161', '14:00', '15:00', 'OTHER')]);
-
-    expect(code(await service.createRepeat('u1', { ...input(), repeat: { weekdays: [3], weeks: 1 } }))).toBe('ASANA_CONFLICT');
-    state.tasks = [];
-    state.status = 500;
-    expect(code(await service.createRepeat('u1', { ...input(), repeat: { weekdays: [3], weeks: 1 } }))).toBe('ASANA_UNAVAILABLE');
+    expect(renamed.ok).toBe(true);
+    expect(message(longer)).toBe(ASANA_REPEAT_CONFLICT_MESSAGE);
   });
 
   it('deletes my booking', async () => {

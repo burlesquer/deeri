@@ -21,10 +21,8 @@ import type {
   AsanaNews,
   AsanaOverview,
   AsanaPerson,
-  AsanaRepeatBookingInput,
   AsanaRepeatCheckInput,
-  AsanaRepeatDay,
-  AsanaRepeatResult,
+  AsanaRepeatClash,
   AsanaVerifyInput,
 } from './asana';
 import type { AssetsApi } from './assets-api';
@@ -260,10 +258,8 @@ export interface DeeriApi {
     /** 내가 담당자인 예약만 고치고 지울 수 있다. */
     update(input: AsanaBookingUpdateInput): Promise<Result<AsanaBooking>>;
     remove(input: AsanaBookingRef): Promise<Result<Done>>;
-    /** 매주 반복할 날마다 그 시간이 비어 있는지 */
-    repeatCheck(input: AsanaRepeatCheckInput): Promise<Result<readonly AsanaRepeatDay[]>>;
-    /** 비어 있는 날마다 예약을 하나씩 만든다. 겹치는 날은 건너뛴다. */
-    createRepeat(input: AsanaRepeatBookingInput): Promise<Result<AsanaRepeatResult>>;
+    /** 그 시간으로 반복하면 앞으로 석 달 동안 다른 회의와 겹치는 날들. 없으면 빈 목록 */
+    repeatCheck(input: AsanaRepeatCheckInput): Promise<Result<readonly AsanaRepeatClash[]>>;
     openTokenPage(): void;
     onChanged(listener: () => void): Unsubscribe;
   };
