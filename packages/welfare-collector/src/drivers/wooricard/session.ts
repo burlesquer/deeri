@@ -1,4 +1,4 @@
-import puppeteer, { type Browser, type CDPSession, type Page } from 'puppeteer-core';
+import type { Browser, CDPSession, Page } from 'puppeteer-core';
 import {
   ACCEPT_LANGUAGE,
   LAUNCH_ARGS,
@@ -265,7 +265,9 @@ function createSession(browser: Browser, page: Page, cdp: CDPSession, sleep: Sle
 
 /** 새 브라우저를 띄우고 우리카드용으로 준비된 탭 하나를 돌려준다. */
 export async function openSession(options: SessionOptions): Promise<Session> {
-  const browser = await puppeteer.launch({
+  // puppeteer-core는 수집할 때에야 읽는다: 앱을 켤 때 읽으면 그만큼 늦게 켜지고 메모리를 더 쓴다.
+  const { launch } = await import('puppeteer-core');
+  const browser = await launch({
     // puppeteer 22의 true는 새 헤드리스 모드(--headless=new)다.
     headless: true,
     executablePath: options.executablePath,

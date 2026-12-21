@@ -54,7 +54,11 @@ const config = {
   main: {
     build: {
       externalizeDeps: { exclude: BUNDLED_DEPS },
-      rollupOptions: { input: { index: resolve(__dirname, 'src/main/index.ts') } },
+      rollupOptions: {
+        input: { index: resolve(__dirname, 'src/main/index.ts') },
+        // 쓸 때에야 읽는 모듈(puppeteer-core)도 전처럼 require로 읽는다: import()로 두면 같은 패키지의 다른 빌드(ESM)를 읽게 된다.
+        output: { dynamicImportInCjs: false },
+      },
     },
   },
   preload: {

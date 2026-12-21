@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { findBrowser } from '@deeri/welfare-collector';
-import puppeteer, { type Browser } from 'puppeteer-core';
+import type { Browser } from 'puppeteer-core';
 import { MAILPLUG_ATTENDANCE_URL } from '../../common/mailplug';
 import { logError } from '../log';
 import { userFileKey } from '../welfare/credential-vault';
@@ -71,7 +71,9 @@ export async function launchHeadless(executablePath: string, userDataDir: string
   mkdirSync(userDataDir, { recursive: true });
   for (let attempt = 1; attempt <= LAUNCH_ATTEMPTS; attempt += 1) {
     try {
-      return await puppeteer.launch({
+      // puppeteer-core는 브라우저를 띄울 때에야 읽는다: 앱을 켤 때 읽으면 쓰지 않는 사람도 그만큼 늦게 켜지고 메모리를 더 쓴다.
+      const { launch } = await import('puppeteer-core');
+      return await launch({
         executablePath,
         userDataDir,
         headless: true,
