@@ -37,8 +37,8 @@ import { secureWebPreferences } from './security';
 const LAUNCH_FALLBACK_MS = 3000;
 /** 브라우저 배율이 1에서 이만큼 벗어나 있으면 누가 바꿔 둔 것으로 본다. */
 const BROWSER_ZOOM_EPSILON = 0.01;
-/** Windows에서 펫 창의 "항상 위"가 풀렸는지 살피는 간격 */
-const KEEP_ON_TOP_MS = 1000;
+/** Windows가 창의 자리나 앞뒤 순서를 바꾼 뒤 그 창에 보내는 메시지 */
+const WM_WINDOWPOSCHANGED = 0x0047;
 
 export interface PetWindow {
   readonly window: BrowserWindow;
@@ -329,8 +329,8 @@ export function createPetWindow(
   screen.on('display-metrics-changed', onDisplayChange);
   screen.on('display-added', onDisplayChange);
   screen.on('display-removed', onDisplayChange);
-  // Windows에서는 화면 캡처(Win+Shift+S)가 닫힌 뒤 "항상 위"가 풀려 캐릭터가 다른 창 뒤에 묻히는 일이 있다(모니터가 세 대일 때 봤다).
-  // 창은 포커스도 마우스도 받지 않아 스스로 올라올 계기가 없으므로, 보이는 동안 풀렸는지 살펴 다시 건다.
+  // Windows에서는 캐릭터를 누른 직후 화면을 캡처하면(Win+Shift+S) 캡처가 닫힐 때 "항상 위"가 풀려 캐릭터가 다른 창 뒤에 묻힌다.
+  // 밖에서 풀면 Electron의 always-on-top-changed는 오지 않는다. 앞뒤 순서가 바뀌었다는 메시지를 받아 풀렸으면 다시 건다.
   let topLossLogged = false;
   const keepOnTop = (): void => {
     if (window.isDestroyed() || !window.isVisible() || window.isAlwaysOnTop()) return;
@@ -340,9 +340,13 @@ export function createPetWindow(
     }
     window.setAlwaysOnTop(true);
   };
-  const keepOnTopTimer = process.platform === 'win32' ? setInterval(keepOnTop, KEEP_ON_TOP_MS) : null;
+  if (process.platform === 'win32') {
+    // 메시지를 처리하는 도중에 순서를 또 바꾸지 않도록, 처리가 끝난 뒤에 건다.
+    window.hookWindowMessage(WM_WINDOWPOSCHANGED, () => {
+      if (!window.isAlwaysOnTop()) setImmediate(keepOnTop);
+    });
+  }
   window.once('closed', () => {
-    if (keepOnTopTimer) clearInterval(keepOnTopTimer);
     screen.off('display-metrics-changed', onDisplayChange);
     screen.off('display-added', onDisplayChange);
     screen.off('display-removed', onDisplayChange);
