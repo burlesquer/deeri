@@ -80,7 +80,7 @@ export function createWelfareManagementService(deps: Deps): WelfareManagementSer
   /** 한 번에 한 달만 취합한다. 이 달의 열려 있는 취합에 더하는 요청은 새 취합이 아니므로 막지 않는다. */
   const assertNoOtherActive = (teamId: string, month: string): void => {
     if (book.current(teamId, month)?.open) return;
-    const other = book.list(teamId).find((view) => isActive(view) && view.record.scope !== month);
+    const other = book.listOpen(teamId).find((view) => isActive(view) && view.record.scope !== month);
     if (!other) return;
     const label = `${Number(other.record.scope.slice(5))}월`;
     throw new AppError('COLLECTION_ACTIVE', `${label} 취합이 진행 중입니다. 끝난 뒤에 새로 요청해 주세요.`);

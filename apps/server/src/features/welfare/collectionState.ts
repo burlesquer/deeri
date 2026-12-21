@@ -15,10 +15,10 @@ export interface WelfareCollectionState {
   everSigned(capture: CaptureRecord): boolean;
 }
 
-export function createWelfareCollectionState(book: Pick<CollectionBook, 'current' | 'list'>): WelfareCollectionState {
+export function createWelfareCollectionState(book: Pick<CollectionBook, 'current' | 'list' | 'listOpen'>): WelfareCollectionState {
   const awaitedMonths = (teamId: string, userId: string): string[] =>
     book
-      .list(teamId)
+      .listOpen(teamId)
       .filter((view) => isActive(view) && memberOf(view, userId)?.status === 'pending')
       .map(({ record }) => record.scope)
       .sort();
@@ -27,7 +27,7 @@ export function createWelfareCollectionState(book: Pick<CollectionBook, 'current
     current: (teamId, month) => book.current(teamId, month),
     activeMonth: (teamId) =>
       book
-        .list(teamId)
+        .listOpen(teamId)
         .filter(isActive)
         .map(({ record }) => record.scope)
         .sort()

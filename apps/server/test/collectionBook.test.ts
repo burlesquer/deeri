@@ -59,6 +59,25 @@ describe('collection state', () => {
   });
 });
 
+describe('open collections', () => {
+  test('lists what the full list would call open, and nothing that ended or was recalled', () => {
+    const ended = request().record;
+    ctx.clock.advance(ended.deadline - ctx.clock.now());
+    const recalled = book.request({ teamId, scope: 'b', defaultDeadline: ctx.clock.now() + HOUR, userIds: [ann], replaces: null });
+    book.recall(teamId, recalled.record.id);
+    const open = book.request({ teamId, scope: 'c', defaultDeadline: ctx.clock.now() + HOUR, userIds: [ann, bob], replaces: null });
+    sign(open.record.id, ann);
+
+    expect(book.listOpen(teamId)).toEqual(book.list(teamId).filter((view) => view.open));
+    expect(book.listOpen(teamId).map(({ record, state, signed }) => [record.id, state, signed])).toEqual([
+      [open.record.id, 'active', 1],
+    ]);
+
+    ctx.clock.advance(HOUR);
+    expect(book.listOpen(teamId)).toEqual([]);
+  });
+});
+
 describe('requesting again', () => {
   test('before the deadline it is the same collection, which has to be named; everyone signs again', () => {
     const { record: first } = request();

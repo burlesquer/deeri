@@ -46,6 +46,8 @@ export interface CollectionRepository {
   latest(teamId: string, scope: string): CollectionRecord | null;
   /** 최근 것부터. 회수된 것도 있다. scope를 생략하면 모든 범위 */
   list(teamId: string, scope?: string): CollectionRecord[];
+  /** 지금 서명을 받는 것만(회수되지 않았고 기한 전), 최근 것부터. 지난 취합이 쌓여도 읽는 양이 늘지 않는다. */
+  listOpen(teamId: string, now: number): CollectionRecord[];
   insert(collection: CollectionRecord, userIds: readonly string[]): void;
   setDeadline(ref: CollectionRef, deadline: number): void;
   /** 회수된 것으로 적고 받은 서명을 지운다. */
@@ -124,6 +126,13 @@ export function createCollectionRepository(db: Db, feature: CollectionFeature): 
               .prepare(`SELECT * FROM collections WHERE team_id = ? AND feature = ? AND scope = ? ${RECENT_FIRST}`)
               .all(teamId, feature, scope);
       return rows.map(toCollection);
+    },
+
+    listOpen(teamId, now) {
+      return db
+        .prepare(`SELECT * FROM collections WHERE team_id = ? AND feature = ? AND recalled_at IS NULL AND deadline > ? ${RECENT_FIRST}`)
+        .all(teamId, feature, now)
+        .map(toCollection);
     },
 
     insert(collection, userIds) {

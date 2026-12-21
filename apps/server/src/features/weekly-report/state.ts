@@ -44,7 +44,7 @@ export interface WeeklyReportState {
 interface Deps {
   users: Pick<UserRepository, 'listByTeam' | 'findById'>;
   entries: Pick<EntryRepository, 'listByWeek'>;
-  book: Pick<CollectionBook, 'current' | 'list'>;
+  book: Pick<CollectionBook, 'current' | 'listOpen'>;
   isHoliday: (date: string) => boolean;
   clock: Clock;
 }
@@ -89,7 +89,7 @@ export function createWeeklyReportState(deps: Deps): WeeklyReportState {
   return {
     at,
     current: (teamId) => at(teamId, currentWeek(clock())),
-    activeWeek: (teamId) => earliest(book.list(teamId).filter(isActive)),
-    awaitedWeek: (teamId, userId) => earliest(book.list(teamId).filter((view) => memberOf(view, userId)?.status === 'pending')),
+    activeWeek: (teamId) => earliest(book.listOpen(teamId).filter(isActive)),
+    awaitedWeek: (teamId, userId) => earliest(book.listOpen(teamId).filter((view) => memberOf(view, userId)?.status === 'pending')),
   };
 }

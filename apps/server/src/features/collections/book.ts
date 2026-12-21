@@ -51,6 +51,8 @@ export interface CollectionBook {
   /** 없거나 다른 팀·기능의 것이면 COLLECTION_NOT_FOUND */
   get(teamId: string, id: string): CollectionView;
   list(teamId: string, scope?: string): CollectionView[];
+  /** 지금 서명을 받는 취합만. 진행 중인 취합이나 서명을 기다리는 취합을 찾을 때는 이것을 쓴다(지난 취합을 모두 읽지 않는다). */
+  listOpen(teamId: string): CollectionView[];
   /** 열려 있는 취합이 있으면 거기에 더하고, 없으면 새로 시작한다. 요청할 수 없는 사람을 골랐으면 VALIDATION */
   request(input: CollectionInput): RequestedCollection;
   /** 열려 있는 취합만. 아니면 COLLECTION_CLOSED */
@@ -145,8 +147,7 @@ export function createCollectionBook(
   const openRowsOf = (teamId: string, userId: string): { record: CollectionRecord; row: MemberRecord }[] => {
     const now = clock();
     return collections
-      .list(teamId)
-      .filter((record) => isAccepting(record, now))
+      .listOpen(teamId, now)
       .flatMap((record) => {
         const row = collections.members(record).find((member) => member.userId === userId);
         return row ? [{ record, row }] : [];
@@ -185,6 +186,8 @@ export function createCollectionBook(
     current,
     get,
     list: (teamId, scope) => collections.list(teamId, scope).map(view),
+    // 읽는 사이에 기한이 지난 것은 view가 닫힌 것으로 본다.
+    listOpen: (teamId) => collections.listOpen(teamId, clock()).map(view).filter(({ open }) => open),
 
     request(input) {
       const { teamId, scope } = input;

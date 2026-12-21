@@ -84,6 +84,20 @@ describe('collections are kept apart', () => {
 });
 
 describe('collection records', () => {
+  test('only collections that still take signatures are open: not recalled, and before the deadline', () => {
+    weekly.insert(record('c-past', { scope: '2026-12-07', deadline: 2_000 }), [first.userId]);
+    weekly.insert(record('c-recalled', { scope: '2026-12-21', deadline: 9_000 }), [first.userId]);
+    weekly.recall({ id: 'c-recalled', teamId: first.teamId }, 1_500);
+    weekly.insert(record('c-open', { deadline: 5_000 }), [first.userId]);
+    weekly.insert(record('c-other-team', { teamId: second.teamId, deadline: 9_000 }), [second.userId]);
+    assets.insert(record('c-other-feature', { deadline: 9_000 }), [first.userId]);
+
+    expect(weekly.listOpen(first.teamId, 3_000).map(({ id }) => id)).toEqual(['c-open']);
+    // 기한이 된 순간부터는 열려 있지 않다.
+    expect(weekly.listOpen(first.teamId, 4_999).map(({ id }) => id)).toEqual(['c-open']);
+    expect(weekly.listOpen(first.teamId, 5_000)).toEqual([]);
+  });
+
   test('a recalled collection stays on the list without signatures and is no longer the latest', () => {
     weekly.insert(record('c-1'), [first.userId]);
     const later = record('c-2', { requestedAt: 2_000 });
