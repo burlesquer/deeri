@@ -550,7 +550,9 @@
   align-items: center;
   gap: var(--space-3);
   box-sizing: border-box;
-  height: 35px;
+  /* 한 줄뿐이면 칸 높이를 다 채운다: 가리킨 줄의 검은 바탕 위아래로 흰 띠가 남지 않는다. */
+  flex: 1 0 auto;
+  min-height: 35px;
   padding: 0 var(--space-3);
   background: var(--paper);
   color: var(--ink);
