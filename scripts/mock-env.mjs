@@ -18,11 +18,12 @@ export function memberFolder(number = '1') {
 }
 
 /** 앱마다 폴더가 달라야 로그인이 섞이지 않고, 앱 여러 개를 함께 띄울 수 있다. */
-export const mockDesktopEnv = (userDataFolder) => ({
+export const mockDesktopEnv = (userDataFolder, { realAsana = false } = {}) => ({
   DEERI_API_URL: `http://127.0.0.1:${MOCK_PORT}`,
   DEERI_WELFARE_DRIVER: 'fake',
   // 회의실 예약은 가짜 아사나로: 토큰 없이 열리고, 만든 예약은 앱을 끄면 사라진다.
-  DEERI_ASANA_DRIVER: 'fake',
+  // realAsana면 진짜 아사나로: 앱에서 토큰을 넣어야 열리고, 만든 예약은 실제 아사나 작업이 된다.
+  DEERI_ASANA_DRIVER: realAsana ? 'asana' : 'fake',
   // 평소 쓰는 앱의 로그인·설정과 섞이지 않게 목업 전용 폴더를 쓴다.
   DEERI_USER_DATA_DIR: resolve(repoRoot, 'apps', 'desktop', userDataFolder),
 });
