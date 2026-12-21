@@ -13,6 +13,7 @@ import {
   viewEnd,
   type Range,
   isPastSlot,
+  isTaken,
   linePx,
 } from './grid';
 
@@ -217,5 +218,24 @@ describe('timetable grid: past time', () => {
     expect(linePx(wide, 1140)).toBeNull();
     expect(linePx(wide, null)).toBeNull();
     expect(linePx(gridView(10, 0), 800)).toBeNull();
+  });
+});
+
+describe('checking a picked time again', () => {
+  const booked = [
+    { gid: 'a', roomGid: 'blue', startMin: H(13), endMin: H(15) },
+    { gid: 'b', roomGid: 'navy', startMin: H(15), endMin: H(16) },
+  ];
+
+  it('finds a meeting that now overlaps the picked time in that room', () => {
+    expect(isTaken(booked, { roomGid: 'blue', startMin: H(14, 30), endMin: H(16) }, null)).toBe(true);
+  });
+
+  it('leaves a time that only touches another meeting, or overlaps one in another room', () => {
+    expect(isTaken(booked, { roomGid: 'blue', startMin: H(15), endMin: H(18) }, null)).toBe(false);
+  });
+
+  it('ignores the booking being moved', () => {
+    expect(isTaken(booked, { roomGid: 'blue', startMin: H(14), endMin: H(16) }, 'a')).toBe(false);
   });
 });

@@ -56,6 +56,8 @@ export interface AsanaLoad<T> {
   loading: boolean;
   error: ClientError | null;
   reload(): void;
+  /** 새로 받아 화면에 반영하고 그 자료를 돌려준다. 실패했거나 그사이 다른 자료를 보게 됐으면 null */
+  refresh(): Promise<T | null>;
 }
 
 /**
@@ -73,12 +75,14 @@ export function useAsanaLoad<T>(navigate: Navigate, fetcher: () => Promise<Resul
   /** 겹쳐 나간 요청 가운데 마지막 것의 답만 쓴다. */
   const sequence = useRef(0);
 
-  const load = useCallback(async (): Promise<void> => {
+  const load = useCallback(async (): Promise<T | null> => {
     const asked = latestKey.current;
     sequence.current += 1;
     const mine = sequence.current;
     const loaded = await run(() => latestFetcher.current());
-    if (loaded !== null && latestKey.current === asked && sequence.current === mine) setState({ key: asked, data: loaded });
+    if (loaded === null || latestKey.current !== asked || sequence.current !== mine) return null;
+    setState({ key: asked, data: loaded });
+    return loaded;
   }, [run]);
 
   useEffect(() => {
@@ -86,5 +90,5 @@ export function useAsanaLoad<T>(navigate: Navigate, fetcher: () => Promise<Resul
   }, [load, key]);
   usePanelShown(() => void load());
 
-  return { data: state?.key === key ? state.data : null, loading: busy, error, reload: () => void load() };
+  return { data: state?.key === key ? state.data : null, loading: busy, error, reload: () => void load(), refresh: load };
 }

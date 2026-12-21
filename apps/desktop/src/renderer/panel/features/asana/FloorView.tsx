@@ -24,6 +24,8 @@ export interface FloorViewProps {
   /** 반복 설정 버튼에 적을 말('안 함', '매주 수 · 4주'). 반복을 쓸 수 없으면(고치는 중) null */
   repeatLabel: string | null;
   onRepeat: () => void;
+  /** 고른 시간이 아직 비어 있는지 확인하는 중 */
+  booking: boolean;
   /** 고른 시간으로 예약 폼을 연다. */
   onBook: () => void;
   onEdit: (booking: AsanaBooking) => void;
@@ -57,7 +59,7 @@ function Stepper({ label, value, onStep }: StepperProps) {
 
 /** 한 층의 하루: 날짜 이동, 확대, 타임테이블, 그리고 고른 시간이나 회의 내용 */
 export function FloorView(props: FloorViewProps) {
-  const { floor, day, load, selection, editingGid, crowded, repeatLabel, onDay, onSelect, onRepeat, onBook, onEdit, onDelete } = props;
+  const { floor, day, load, selection, editingGid, crowded, repeatLabel, booking, onDay, onSelect, onRepeat, onBook, onEdit, onDelete } = props;
   const [zoom, setZoom] = useState<Zoom>(30);
   const [page, setPage] = useState(0);
   const [openGid, setOpenGid] = useState<string | null>(null);
@@ -241,7 +243,7 @@ export function FloorView(props: FloorViewProps) {
               <span aria-hidden="true">~</span>
               <Stepper label="마감" value={formatMin(selection.endMin)} onStep={(delta) => adjust(0, delta)} />
               <span className="asana-pick-duration">{formatDuration(selection.endMin - selection.startMin)}</span>
-              <Button variant="primary" onClick={onBook} disabled={selectionPast} why={WHY.slotPast}>
+              <Button variant="primary" onClick={onBook} disabled={selectionPast} why={WHY.slotPast} busy={booking} busyLabel="확인 중">
                 {editingGid ? '이 시간으로' : '예약하기'}
               </Button>
             </div>

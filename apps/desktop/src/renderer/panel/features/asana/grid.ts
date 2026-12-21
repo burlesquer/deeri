@@ -52,6 +52,27 @@ export const pageOf = (min: number): number => clampPage((min - DAY_START_MIN) /
 export const isFree = (busy: readonly Range[], startMin: number, endMin: number): boolean =>
   busy.every((range) => range.endMin <= startMin || range.startMin >= endMin);
 
+/** 예약 하나가 차지한 자리와 시간 */
+export interface BookedRange extends Range {
+  gid: string;
+  roomGid: string;
+}
+
+/**
+ * 새로 받은 그날의 예약으로 다시 본다: 고른 자리의 그 시간을 다른 회의가 차지했는지.
+ * ignoreGid는 옮기는 중인 내 예약(그 예약의 지금 시간은 비어 있는 것으로 본다).
+ */
+export const isTaken = (
+  bookings: readonly BookedRange[],
+  picked: Range & { roomGid: string },
+  ignoreGid: string | null,
+): boolean =>
+  !isFree(
+    bookings.filter((booking) => booking.roomGid === picked.roomGid && booking.gid !== ignoreGid),
+    picked.startMin,
+    picked.endMin,
+  );
+
 const stepUp = (min: number): number => Math.ceil(min / BOOKING_STEP_MIN) * BOOKING_STEP_MIN;
 const stepDown = (min: number): number => Math.floor(min / BOOKING_STEP_MIN) * BOOKING_STEP_MIN;
 

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   ASANA_FLOORS,
   type AsanaBooking,
@@ -17,6 +17,7 @@ import { tabId, tabPanelId, Tabs, type TabItem } from '../../../shared/ui/Tabs';
 import type { ScreenProps } from '../../router';
 import { BookingForm, type BookingDraft, type BookingSlot } from './BookingForm';
 import { FloorView } from './FloorView';
+import { isTaken } from './grid';
 import { bookingWhen, MyBookings } from './MyBookings';
 import { MY_MEETINGS_LABEL, NEW_MEETINGS_LABEL } from './my-meetings';
 import { RepeatForm } from './RepeatForm';
@@ -39,6 +40,7 @@ const EMPTY_DRAFT: BookingDraft = { title: '', attendees: [] };
 const BOOKED_NOTICE = '예약했습니다.';
 const UPDATED_NOTICE = '예약을 고쳤습니다.';
 const DELETED_NOTICE = '예약을 삭제했습니다.';
+const TAKEN_NOTICE = '그사이 다른 회의가 잡혔습니다. 시간을 다시 골라 주세요.';
 const NO_REPEAT_LABEL = '안 함';
 const NO_DAYS: readonly AsanaRepeatDay[] = [];
 
@@ -57,6 +59,13 @@ export function RoomsScreen({ navigate, notice }: ScreenProps) {
   const [floor, setFloor] = useState<AsanaFloorId>(ASANA_FLOORS[0].id);
   const [day, setDay] = useState(kstToday);
   const [selection, setSelection] = useState<RoomSelection | null>(null);
+  /** 기다리는 사이 고른 시간이나 탭이 바뀌었는지 보려고 지금 값을 둔다. */
+  const latest = useRef({ selection, tab });
+  latest.current = { selection, tab };
+  /** 예약하기를 누른 뒤, 고른 시간이 아직 비어 있는지 아사나에 다시 묻는 중 */
+  const [checking, setChecking] = useState(false);
+  /** 다시 물어보니 그사이 다른 회의가 잡혀 있었다. 시간을 새로 고르면 지운다. */
+  const [taken, setTaken] = useState(false);
   /** 폼이 다루는 자리와 시간. 폼을 열 때 정한다. */
   const [slot, setSlot] = useState<BookingSlot | null>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -108,9 +117,15 @@ export function RoomsScreen({ navigate, notice }: ScreenProps) {
     setEditing(null);
     setDraft(EMPTY_DRAFT);
     setSelection(null);
+    setTaken(false);
     setRepeat(null);
     setRepeatFrom(null);
     saving.clearError();
+  };
+
+  const select = (next: RoomSelection | null): void => {
+    setSelection(next);
+    setTaken(false);
   };
 
   const changeTab = (next: TabId): void => {
@@ -118,15 +133,30 @@ export function RoomsScreen({ navigate, notice }: ScreenProps) {
     setDone(null);
     if (next === 'mine') return;
     setFloor(next);
-    setSelection(null);
+    select(null);
   };
 
-  /** 타임테이블에서 고른 시간으로 폼을 연다. */
-  const book = (): void => {
+  /**
+   * 타임테이블에서 고른 시간으로 폼을 연다.
+   * 화면을 띄워 둔 사이 다른 사람이 그 시간을 잡았을 수 있다: 제목과 참석자를 적기 전에 새로 받아 확인한다.
+   */
+  const book = async (): Promise<void> => {
     const picked = pickedSlot();
-    if (!picked) return;
-    setSlot(picked);
+    if (!picked || checking) return;
+    const asked = selection;
     setDone(null);
+    setChecking(true);
+    const fresh = await dayLoad.refresh();
+    setChecking(false);
+    // 받지 못했으면 타임테이블 위에 오류가 뜬다. 기다리는 사이 시간을 다시 골랐거나 내 회의로 넘어갔으면 폼을 열지 않는다.
+    if (!fresh || latest.current.selection !== asked || latest.current.tab !== picked.floor) return;
+    const roomGone = !fresh.rooms.some((room) => room.gid === picked.roomGid);
+    if (roomGone || isTaken(fresh.bookings, picked, editing?.gid ?? null)) {
+      setSelection(null);
+      setTaken(true);
+      return;
+    }
+    setSlot(picked);
     setFormOpen(true);
   };
 
@@ -138,6 +168,7 @@ export function RoomsScreen({ navigate, notice }: ScreenProps) {
     setDay(booking.day);
     setSelection({ roomGid: booking.roomGid, startMin: booking.startMin, endMin: booking.endMin });
     setDone(null);
+    setTaken(false);
     setRepeat(null);
     saving.clearError();
     setFormOpen(true);
@@ -253,6 +284,7 @@ export function RoomsScreen({ navigate, notice }: ScreenProps) {
       <Tabs label="층" tabs={tabsOf(news.fresh.size > 0)} value={tab} onChange={changeTab} />
       {notice && <Notice>{notice}</Notice>}
       {done && <Notice>{done}</Notice>}
+      {taken && tab !== 'mine' && <Notice tone="error">{TAKEN_NOTICE}</Notice>}
       {editing && (
         <p className="asana-editing" role="status">
           <span className="asana-ellipsis">「{editing.title}」의 회의실·시간을 다시 고릅니다.</span>
@@ -279,12 +311,13 @@ export function RoomsScreen({ navigate, notice }: ScreenProps) {
             load={dayLoad}
             selection={selection}
             editingGid={editing?.gid ?? null}
-            crowded={Boolean(notice || done || editing)}
+            crowded={Boolean(notice || done || editing || taken)}
             repeatLabel={editing ? null : repeat ? repeatSummary(repeat) : NO_REPEAT_LABEL}
             onDay={changeDay}
-            onSelect={setSelection}
+            onSelect={select}
             onRepeat={() => setRepeatFrom('grid')}
-            onBook={book}
+            booking={checking}
+            onBook={() => void book()}
             onEdit={edit}
             onDelete={setDeleting}
           />
