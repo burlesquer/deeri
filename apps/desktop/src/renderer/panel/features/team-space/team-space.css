@@ -163,7 +163,7 @@
 }
 
 /* ---------- 글쓰기 ---------- */
-/* 내용 입력칸: 줄 수가 정해져 있고, 가장 길게 접히는 글도 들어가므로 스크롤하지 않는다. */
+/* 내용 입력칸: 줄 수가 정해져 있다. 그보다 길어질 수 있는 글쓰기(.space-scroll-area)만 입력칸 안에서 넘겨 본다. */
 .space-textarea {
   height: auto;
   padding: var(--space-2);
@@ -172,6 +172,26 @@
   resize: none;
   overflow: hidden;
   border-radius: 0;
+}
+
+.space-scroll-area .space-textarea {
+  overflow-y: auto;
+}
+
+/* 긴 글은 상자 안에서 넘겨 보고(막대 없음) 「크게 보기」로 펼친다: 높이는 team-space-layout.ts의 POST_BODY_FOLD_HEIGHT */
+.space-post-body[data-folded] {
+  box-sizing: border-box;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.space-post-body[data-folded]::-webkit-scrollbar {
+  display: none;
+}
+
+/* 「크게 보기」·「작게 보기」는 수정·삭제의 반대쪽 끝에 둔다. */
+.space-actions > .space-more {
+  margin-right: auto;
 }
 
 /* ---------- 일정 ---------- */

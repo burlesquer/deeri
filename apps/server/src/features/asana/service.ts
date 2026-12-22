@@ -11,15 +11,22 @@ export interface AsanaMeetingService {
   sync(userId: string, gids: readonly string[]): AsanaMeetingNewsDto;
   /** 회의 하나를 본 것으로 적는다. */
   markSeen(userId: string, gid: string): { ok: true };
+  /** 내 아사나 계정 번호를 적어 둔다. */
+  saveAccount(userId: string, asanaGid: string): { ok: true };
+  removeAccount(userId: string): { ok: true };
+  /** 참석자의 아사나 계정 번호를 받아, 그 가운데 Deeri 사용자인 사람(부른 사람은 빼고)의 열린 앱에 알린다. */
+  notify(userId: string, asanaGids: readonly string[]): { ok: true };
 }
 
 interface Deps {
   db: Db;
   meetings: AsanaMeetingRepository;
   clock: Clock;
+  /** 이 사람들의 열린 앱에 아사나 신호를 보낸다. */
+  signal: (userIds: readonly string[]) => void;
 }
 
-export function createAsanaMeetingService({ db, meetings, clock }: Deps): AsanaMeetingService {
+export function createAsanaMeetingService({ db, meetings, clock, signal }: Deps): AsanaMeetingService {
   return {
     sync: (userId, gids) =>
       inTransaction(db, () => {
@@ -44,5 +51,20 @@ export function createAsanaMeetingService({ db, meetings, clock }: Deps): AsanaM
         if (meetings.count(userId) < ASANA_MEETING_LIMITS.listMax) meetings.markSeen(userId, [gid], clock());
         return { ok: true as const };
       }),
+
+    saveAccount: (userId, asanaGid) => {
+      meetings.saveAccount(userId, asanaGid, clock());
+      return { ok: true };
+    },
+
+    removeAccount: (userId) => {
+      meetings.removeAccount(userId);
+      return { ok: true };
+    },
+
+    notify: (userId, asanaGids) => {
+      signal(meetings.usersOf(asanaGids).filter((id) => id !== userId));
+      return { ok: true };
+    },
   };
 }

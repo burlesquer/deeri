@@ -11,3 +11,4 @@ export * from './weekly-report.js';
 export * from './holidays.js';
 export * from './operator.js';
 export * from './asana-meetings.js';
+export * from './signals.js';

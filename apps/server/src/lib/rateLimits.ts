@@ -101,6 +101,8 @@ export const RATE_LIMITS = {
   parkingWrite: perSession(30),
   /** 아사나 회의의 "봤다" 기록. 펫 메뉴를 열 때마다 한 번, 회의를 열 때마다 한 번 나간다. 한 사람당 1분에 60번. */
   asanaMeetings: perSession(60),
+  /** 신호 연결. 앱이 한 번 열어 두고, 끊기면 간격을 늘려 가며 다시 붙는다. 한 사람당 1분에 20번. */
+  signals: perSession(20),
   /** 팀 게시판·일정 조회. 쪽을 넘기고 글을 여닫으며 여러 번 나간다. 한 사람당 1분에 120번. */
   teamSpaceRead: perSession(120),
   /** 글·댓글·일정 쓰기와 고치기, 일정 화면 "봤다" 표시. 한 사람당 1분에 30번. */

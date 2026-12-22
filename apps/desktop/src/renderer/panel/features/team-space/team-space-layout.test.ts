@@ -8,9 +8,11 @@ import {
   CONTENT_MAX_HEIGHT,
   DAY_ENTRIES_PAGE_SIZE,
   ERROR_NOTICE_ALLOWANCE,
+  POST_BODY_FOLD_LINES,
   POST_BODY_TEXT_WIDTH,
   POST_TITLE_TEXT_WIDTH,
   postBodyWorstLines,
+  postExpandedHeight,
   postFormHeight,
   postTextareaRows,
   postTitleLines,
@@ -75,16 +77,23 @@ describe('post view budget', () => {
     expect(postTitleLines()).toBe(2);
   });
 
-  it('fits the longest possible post, a full page of comments, the actions and an error inside the window cap', () => {
-    const worst = postViewHeight(postBodyWorstLines(), COMMENTS_PAGE_SIZE, true);
+  it('fits a folded post, a full page of comments, the actions and an error inside the window cap', () => {
+    const worst = postViewHeight(POST_BODY_FOLD_LINES, COMMENTS_PAGE_SIZE, true);
 
     expect(worst + ERROR_NOTICE_ALLOWANCE).toBeLessThanOrEqual(CONTENT_MAX_HEIGHT);
   });
 
   it('uses the room it has: one more comment per page would not fit', () => {
-    expect(postViewHeight(postBodyWorstLines(), COMMENTS_PAGE_SIZE + 1, true) + ERROR_NOTICE_ALLOWANCE).toBeGreaterThan(
+    expect(postViewHeight(POST_BODY_FOLD_LINES, COMMENTS_PAGE_SIZE + 1, true) + ERROR_NOTICE_ALLOWANCE).toBeGreaterThan(
       CONTENT_MAX_HEIGHT,
     );
+  });
+
+  it('fits the longest possible post once it is unfolded and the comments are put away', () => {
+    expect(postBodyWorstLines()).toBe(21);
+    // 줄바꿈 없이 쓴 500자는 25자씩 20줄
+    expect(Math.ceil(L.postBodyMax / charsPerLine(POST_BODY_TEXT_WIDTH))).toBeLessThanOrEqual(postBodyWorstLines());
+    expect(postExpandedHeight(postBodyWorstLines()) + ERROR_NOTICE_ALLOWANCE).toBeLessThanOrEqual(CONTENT_MAX_HEIGHT);
   });
 
   it('would not fit with the earlier limits (200 characters, 8 lines)', () => {
@@ -95,17 +104,17 @@ describe('post view budget', () => {
 });
 
 describe('post form budget', () => {
-  it('shows exactly the lines a post may have, and wraps no later than the post view', () => {
-    expect(postTextareaRows()).toBe(L.postBodyLinesMax);
+  it('wraps no later than the post view', () => {
     expect(TEXTAREA_TEXT_WIDTH).toBeLessThanOrEqual(POST_BODY_TEXT_WIDTH);
   });
 
-  it('still holds every post written under the earlier limits (110 characters, 7 line breaks)', () => {
-    expect(worstWrappedLines(110, 7, charsPerLine(TEXTAREA_TEXT_WIDTH))).toBeLessThanOrEqual(L.postBodyLinesMax);
+  it('shows every post written under the earlier limits (110 characters, 11 lines) without unfolding', () => {
+    expect(worstWrappedLines(110, 7, charsPerLine(TEXTAREA_TEXT_WIDTH))).toBeLessThanOrEqual(POST_BODY_FOLD_LINES);
   });
 
-  it('fits the whole form and an error inside the window cap', () => {
+  it('fits the whole form and an error inside the window cap, with no room for one more row', () => {
     expect(postFormHeight(postTextareaRows()) + ERROR_NOTICE_ALLOWANCE).toBeLessThanOrEqual(CONTENT_MAX_HEIGHT);
+    expect(postFormHeight(postTextareaRows() + 1) + ERROR_NOTICE_ALLOWANCE).toBeGreaterThan(CONTENT_MAX_HEIGHT);
   });
 });
 

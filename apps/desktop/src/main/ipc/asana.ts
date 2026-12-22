@@ -7,6 +7,7 @@ import {
   asanaDayQuerySchema,
   asanaRepeatCheckSchema,
   asanaVerifySchema,
+  type AsanaBooking,
 } from '../../common/asana';
 import { IPC } from '../../common/ipc';
 import { noPayloadSchema } from '../../common/payloads';
@@ -22,7 +23,7 @@ const SESSION_REQUIRED_MESSAGE = '로그인이 필요합니다.';
  * Deeri 서버로 보내지 않고, 렌더러로 돌려주지 않고, 기록하지 않는다.
  */
 export function registerAsanaIpc(router: IpcRouter, ctx: IpcContext): void {
-  const { session, asana, asanaNews } = ctx;
+  const { session, asana, asanaNews, asanaAccountSync } = ctx;
 
   /** 로그인한 사용자의 것으로만 일한다. */
   const asUser = async <T>(run: (userId: string) => Promise<Result<T>>): Promise<Result<T>> => {
@@ -42,13 +43,17 @@ export function registerAsanaIpc(router: IpcRouter, ctx: IpcContext): void {
       if (session.getUser()?.id !== id) asana.forget(id);
       // 다른 아사나 계정일 수 있다: 읽어 둔 참석 회의를 버린다.
       asanaNews.forget(id);
+      // 참석자로 지목되면 바로 알 수 있게, 계정 번호(토큰이 아니다)를 Deeri 서버에 적어 둔다.
+      if (result.ok) void asanaAccountSync.upload(id);
       return result;
     }),
   );
   router.handle(IPC.asanaUnlink, noPayloadSchema, () =>
-    asUser((id) => {
+    asUser(async (id) => {
       asanaNews.forget(id);
-      return asana.unlink(id);
+      const result = await asana.unlink(id);
+      if (result.ok) void asanaAccountSync.unlinked(id);
+      return result;
     }),
   );
   router.handle(IPC.asanaDay, asanaDayQuerySchema, (query) => asUser((id) => asana.day(id, query)));
@@ -56,8 +61,13 @@ export function registerAsanaIpc(router: IpcRouter, ctx: IpcContext): void {
   router.handle(IPC.asanaNews, noPayloadSchema, () => asUser((id) => asanaNews.news(id)));
   router.handle(IPC.asanaSeen, asanaBookingRefSchema, ({ gid }) => asUser((id) => asanaNews.seen(id, gid)));
   router.handle(IPC.asanaPeople, noPayloadSchema, () => asUser((id) => asana.people(id)));
-  router.handle(IPC.asanaCreate, asanaBookingInputSchema, (input) => asUser((id) => asana.create(id, input)));
-  router.handle(IPC.asanaUpdate, asanaBookingUpdateSchema, (input) => asUser((id) => asana.update(id, input)));
+  /** 예약이 됐으면 참석자의 앱에 바로 알리게 한다. 기다리지 않는다: 알리지 못해도 예약은 된 것이다. */
+  const tellAttendees = (id: string, result: Result<AsanaBooking>): Result<AsanaBooking> => {
+    if (result.ok) void asanaAccountSync.booked(id, result.data.attendees.map((person) => person.gid));
+    return result;
+  };
+  router.handle(IPC.asanaCreate, asanaBookingInputSchema, (input) => asUser(async (id) => tellAttendees(id, await asana.create(id, input))));
+  router.handle(IPC.asanaUpdate, asanaBookingUpdateSchema, (input) => asUser(async (id) => tellAttendees(id, await asana.update(id, input))));
   router.handle(IPC.asanaDelete, asanaBookingRefSchema, ({ gid }) => asUser((id) => asana.remove(id, gid)));
   router.handle(IPC.asanaRepeatCheck, asanaRepeatCheckSchema, (input) => asUser((id) => asana.repeatCheck(id, input)));
 

@@ -14,6 +14,7 @@ import {
   WELFARE_MENU_ID,
   ASANA_MENU_ID,
   ASANA_NEWS_LABEL,
+  hasMenuAlert,
   asanaLockReason,
   MAILPLUG_LOGIN_ALERT_LABEL,
   MAILPLUG_MENU_ID,
@@ -241,7 +242,11 @@ describe('the 복리후생비 chip', () => {
     expect(topChip(member, overview({ badges: { ...NO_BADGES, capture: true } })).badge).toMatchObject({ kind: 'alert' });
     expect(
       topChip(member, overview({ accountStatus: 'none', balanceReady: false, badges: { ...NO_BADGES, account: true } })).badge,
-    ).toMatchObject({ kind: 'alert' });
+    ).toMatchObject({ kind: 'auth' });
+    // 인증이 먼저다: 확인할 내역이 함께 있어도 처음 메뉴의 칩에는 자물쇠가 붙는다.
+    expect(
+      topChip(member, overview({ accountStatus: 'none', badges: { ...NO_BADGES, account: true, capture: true } })).badge,
+    ).toMatchObject({ kind: 'auth' });
   });
 
   it('ignores the members alert for someone who cannot see 관리자 설정', () => {
@@ -259,7 +264,7 @@ describe('the team chip', () => {
   });
   const mainChip = (user: UserDto, requestCount: number, teamSpace: TeamSpaceOverviewDto | null = null): MenuItem =>
     byLabel(menuItems({ user, level: 'main', requestCount, overview: null, teamSpace }), '팀');
-  const COUNT_3: MenuBadge = { kind: 'count', text: '3', label: '가입 요청 3건' };
+  const COUNT_3: MenuBadge = { kind: 'alert', label: '가입 요청 3건' };
 
   it('opens the team sub-menu with the flag icon, with or without a team', () => {
     for (const user of [solo, teamUser('member'), teamUser('admin')]) {
@@ -281,7 +286,7 @@ describe('the team chip', () => {
   });
 
   it('asks a user without a team to make or join one with the alert mark', () => {
-    expect(mainChip(solo, 0).badge).toEqual({ kind: 'alert', label: TEAM_JOIN_ALERT_LABEL });
+    expect(mainChip(solo, 0).badge).toEqual({ kind: 'auth', label: TEAM_JOIN_ALERT_LABEL });
     expect(TEAM_JOIN_ALERT_LABEL).toBe('팀을 만들거나 들어가 주세요');
   });
 
@@ -297,7 +302,7 @@ describe('the team chip', () => {
   });
 
   it('ignores a stale team space overview for a user who has left the team', () => {
-    expect(mainChip(solo, 0, space(5, 5, 5)).badge).toEqual({ kind: 'alert', label: TEAM_JOIN_ALERT_LABEL });
+    expect(mainChip(solo, 0, space(5, 5, 5)).badge).toEqual({ kind: 'auth', label: TEAM_JOIN_ALERT_LABEL });
   });
 });
 
@@ -354,7 +359,7 @@ describe('teamMenuItems', () => {
     it('keeps 팀원 open with the alert mark, since that is where a team is made or joined', () => {
       expect(byLabel(items, '팀원')).toMatchObject({
         disabled: false,
-        badge: { kind: 'alert', label: TEAM_JOIN_ALERT_LABEL },
+        badge: { kind: 'auth', label: TEAM_JOIN_ALERT_LABEL },
       });
     });
 
@@ -372,7 +377,7 @@ describe('teamMenuItems', () => {
     });
 
     it('puts the join request count on 팀원 for the admin only', () => {
-      expect(badgeOf(admin, 3, space(), '팀원')).toEqual({ kind: 'count', text: '3', label: '가입 요청 3건' });
+      expect(badgeOf(admin, 3, space(), '팀원')).toEqual({ kind: 'alert', label: '가입 요청 3건' });
       expect(badgeOf(member, 3, space(), '팀원')).toBeNull();
       expect(badgeOf(admin, 0, space(), '팀원')).toBeNull();
     });
@@ -515,8 +520,8 @@ describe('welfareMenuItems', () => {
     });
 
     it('puts the alert mark on 계정 and on the top-level chip', () => {
-      expect(byLabel(welfareMenuItems(member, overview(blocked)), '계정').badge).toMatchObject({ kind: 'alert' });
-      expect(topChip(member, overview(blocked)).badge).toMatchObject({ kind: 'alert' });
+      expect(byLabel(welfareMenuItems(member, overview(blocked)), '계정').badge).toMatchObject({ kind: 'auth' });
+      expect(topChip(member, overview(blocked)).badge).toMatchObject({ kind: 'auth' });
     });
   });
 
@@ -525,7 +530,7 @@ describe('welfareMenuItems', () => {
       byLabel(welfareMenuItems(manager, overview({ isManager: true, badges: { ...NO_BADGES, ...badges } })), label).badge;
 
     it('marks 계정 when the account was never verified', () => {
-      expect(badgeOf('계정', { account: true })).toMatchObject({ kind: 'alert' });
+      expect(badgeOf('계정', { account: true })).toMatchObject({ kind: 'auth' });
       expect(badgeOf('계정', {})).toBeNull();
     });
 
@@ -658,13 +663,13 @@ describe('asana menu', () => {
       menuItems({ user: solo, level: 'main', requestCount: 0, overview: null, asana: 'invalid', asanaNews: 2 }),
       '아사나',
     );
-    expect(invalid.badge).toEqual({ kind: 'alert', label: '아사나 재인증이 필요합니다' });
+    expect(invalid.badge).toEqual({ kind: 'auth', label: '아사나 재인증이 필요합니다' });
   });
 
   it('marks the account chip and the asana chip with an alert until verified', () => {
     for (const status of ['none', 'invalid'] as const) {
-      expect(byLabel(asanaMenuItems(status), '계정').badge?.kind).toBe('alert');
-      expect(main(status).badge?.kind).toBe('alert');
+      expect(byLabel(asanaMenuItems(status), '계정').badge?.kind).toBe('auth');
+      expect(main(status).badge?.kind).toBe('auth');
     }
     expect(byLabel(asanaMenuItems('verified'), '계정').badge).toBeNull();
     expect(main('verified').badge).toBeNull();
@@ -714,8 +719,8 @@ describe('mailplug menu', () => {
 
   it('marks the account chip and the mailplug chip with an alert until logged in', () => {
     for (const status of ['none', 'expired'] as const) {
-      expect(byLabel(mailplugMenuItems(status), '계정').badge).toEqual({ kind: 'alert', label: MAILPLUG_LOGIN_ALERT_LABEL });
-      expect(main(status).badge?.kind).toBe('alert');
+      expect(byLabel(mailplugMenuItems(status), '계정').badge).toEqual({ kind: 'auth', label: MAILPLUG_LOGIN_ALERT_LABEL });
+      expect(main(status).badge?.kind).toBe('auth');
     }
     expect(main('verified').badge).toBeNull();
     expect(byLabel(mailplugMenuItems('verified'), '연차').disabled).toBe(false);
@@ -794,5 +799,28 @@ describe('assets menu', () => {
     ]);
     for (const route of ['assets-status', 'assets-download', 'assets-admin']) expect(PANEL_ROUTES).toContain(route);
     expect(PANEL_ROUTES).not.toContain('assets');
+  });
+});
+
+describe('hasMenuAlert (the mark on the character while the menu is folded)', () => {
+  const base = { level: 'main', requestCount: 0, overview: null, asana: 'verified', mailplug: 'verified' } as const;
+
+  it('is on for an alert on any chip of the first menu, whatever level is open', () => {
+    const member = teamUser('member');
+    expect(hasMenuAlert({ ...base, user: member })).toBe(false);
+    expect(hasMenuAlert({ ...base, user: member, asanaNews: 1 })).toBe(true);
+    expect(hasMenuAlert({ ...base, user: member, asanaNews: 1, level: 'team' })).toBe(true);
+    expect(hasMenuAlert({ ...base, user: teamUser('admin'), requestCount: 2 })).toBe(true);
+  });
+
+  it('ignores the lock marks: not verified, not logged in, no team', () => {
+    expect(hasMenuAlert({ ...base, user: solo })).toBe(false);
+    expect(hasMenuAlert({ ...base, user: teamUser('member'), asana: 'invalid', mailplug: 'expired' })).toBe(false);
+    expect(hasMenuAlert({ ...base, user: null })).toBe(false);
+  });
+
+  it('ignores an alert on a chip the user has hidden', () => {
+    const state = { ...base, user: teamUser('member'), asanaNews: 1 };
+    expect(hasMenuAlert({ ...state, prefs: { hidden: ['asana'], order: [] } })).toBe(false);
   });
 });

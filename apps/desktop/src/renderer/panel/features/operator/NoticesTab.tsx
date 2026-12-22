@@ -13,8 +13,8 @@ import { Notice } from '../../../shared/ui/Notice';
 import { Pager } from '../../../shared/ui/Pager';
 import { TextField } from '../../../shared/ui/TextField';
 import { useDiscardGuard } from '../../../shared/ui/useDiscardGuard';
-import { noticeTextareaRows } from '../support/notice-layout';
-import { canDeleteNotice, counterText, NOTICE_STATE_HINTS, NOTICE_TAGS } from '../support/support-format';
+import { NOTICE_BODY_MAX_HEIGHT, noticeTextareaRows } from '../support/notice-layout';
+import { canDeleteNotice, counterText, NOTICE_TAGS } from '../support/support-format';
 import { postDateTime } from '../team-space/board-format';
 import { cleanLineInput } from '../team-space/text-limits';
 import { POST_BODY_TEXT_WIDTH } from '../team-space/team-space-layout';
@@ -89,7 +89,7 @@ function NoticeForm({ current, onClose, onSaved }: NoticeFormProps) {
   return (
     <section className="stack stack-tight" aria-label={title}>
       <FormTitle title={title} level={2} />
-      <form className="stack stack-tight support-small-area" onSubmit={(event) => void submit(event)} noValidate>
+      <form className="stack stack-tight support-small-area support-scroll-area" onSubmit={(event) => void submit(event)} noValidate>
         <TextField
           label="제목"
           value={values.title}
@@ -166,7 +166,9 @@ function NoticeView({ notice, onClose, onEdit, onChanged, onRemoved }: NoticeVie
           <span>{postDateTime(notice.updatedAt)}</span>
         </p>
       </section>
-      <div className="space-post-body space-wrap">{notice.body}</div>
+      <div className="space-post-body space-wrap notice-body" style={{ maxHeight: NOTICE_BODY_MAX_HEIGHT }} tabIndex={0}>
+        {notice.body}
+      </div>
       <div className="space-actions">
         {deletable ? (
           <Button size="small" onClick={() => setAsking('delete')}>
@@ -183,8 +185,6 @@ function NoticeView({ notice, onClose, onEdit, onChanged, onRemoved }: NoticeVie
           </>
         )}
       </div>
-      <p className="support-hint">{NOTICE_STATE_HINTS[notice.status]}</p>
-      {!deletable && <p className="support-hint">삭제하려면 먼저 내려야 합니다.</p>}
       <ConfirmDialog
         open={asking !== null}
         title={asking === 'delete' ? '공지 삭제' : '공지 내리기'}

@@ -62,7 +62,6 @@ describe('feedback: the sender', () => {
     const bad = [
       { body: '   ', os: 'windows' },
       { body: 'a'.repeat(L.feedbackBodyMax + 1), os: 'windows' },
-      { body: Array.from({ length: L.feedbackBodyLinesMax + 1 }, () => '줄').join('\n'), os: 'windows' },
       { body: '의견', os: 'linux' },
     ];
     for (const body of bad) {

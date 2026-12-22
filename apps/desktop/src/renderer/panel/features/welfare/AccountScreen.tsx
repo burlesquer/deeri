@@ -20,7 +20,7 @@ import {
   VERIFYING_NOTE,
 } from '../../../../common/welfare-account';
 import { useVisibleInterval } from '../../../shared/hooks/usePanelVisibility';
-import { AlertMark } from '../../../shared/ui/AlertMark';
+import { AuthMark } from '../../../shared/ui/AuthMark';
 import { Button } from '../../../shared/ui/Button';
 import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog';
 import { ErrorNotice } from '../../../shared/ui/ErrorNotice';
@@ -113,7 +113,7 @@ export function AccountScreen({ notice }: ScreenProps) {
       <LoadGuard empty={account === null} loading={loading} error={error} onRetry={reload}>
         {blocked && !inProgress && (
           <p className="welfare-blocked" role="alert">
-            <AlertMark label="수집이 멈췄습니다" />
+            <AuthMark label="수집이 멈췄습니다" />
             <span>{BLOCKED_WARNING}</span>
           </p>
         )}

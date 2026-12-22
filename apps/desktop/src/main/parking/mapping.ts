@@ -19,6 +19,31 @@ export function isIparkingSignedInUrl(address: string): boolean {
   return url.hostname === IPARKING_HOST && SIGNED_IN_PATH.test(url.pathname);
 }
 
+/** 아이파킹의 로그인 화면(로그인을 지나지 못한 주소)인지. 다른 곳이나 오류 화면이면 false */
+export function isIparkingLoginUrl(address: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(address);
+  } catch {
+    return false;
+  }
+  return url.hostname === IPARKING_HOST && !SIGNED_IN_PATH.test(url.pathname);
+}
+
+/** 주소의 # 뒤만 다른지: 그런 주소로 가면 화면이 새로 열리지 않는다. */
+export const isSameDocument = (from: string, to: string): boolean => from.split('#')[0] === to.split('#')[0];
+
+/** 아이파킹이 로그인을 받아 주지 않았다는 응답 코드: 없는 아이디, 틀린 아이디·비밀번호, 없는 사용자, 틀린 비밀번호 */
+const LOGIN_REJECTED_CODES: readonly string[] = ['2001', '2002', '2041', '2042'];
+
+/** 로그인 응답이 '이 아이디와 비밀번호로는 안 된다'는 뜻인지. 서버 오류나 모르는 응답이면 false */
+export function isLoginRejected(body: unknown): boolean {
+  if (typeof body !== 'object' || body === null) return false;
+  const { result, code } = body as { result?: unknown; code?: unknown };
+  const answer = result || code;
+  return typeof answer === 'string' && LOGIN_REJECTED_CODES.includes(answer);
+}
+
 /** "32", "1,234" → 숫자. "무제한"처럼 숫자가 아니면 null */
 export function parseCount(text: string): number | null {
   const digits = text.replace(/,/g, '').trim();

@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from 'react';
 import type { ParkingAccountView } from '../../../../common/parking';
 import { NEEDS_PARKING_ACCOUNT_NOTICE, NEEDS_PARKING_REVERIFY_NOTICE } from '../../../../common/parking-access';
 import type { Result } from '../../../../common/result';
-import { AlertMark } from '../../../shared/ui/AlertMark';
+import { AuthMark } from '../../../shared/ui/AuthMark';
 import { Button } from '../../../shared/ui/Button';
 import { ErrorNotice } from '../../../shared/ui/ErrorNotice';
 import { Notice } from '../../../shared/ui/Notice';
@@ -183,7 +183,7 @@ export function ParkingAccountScreen({ notice, navigate, user }: ScreenProps) {
           <>
             {expired && (
               <p className="welfare-blocked" role="alert">
-                <AlertMark label="재인증이 필요합니다" />
+                <AuthMark label="재인증이 필요합니다" />
                 <span>{EXPIRED_WARNING}</span>
               </p>
             )}

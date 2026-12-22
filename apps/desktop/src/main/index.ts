@@ -65,6 +65,10 @@ import { createPetPinStore } from './windows/pet-pin-store';
 import { createPetZoomStore } from './windows/pet-zoom-store';
 import { createPositionStore } from './windows/position-store';
 import { installGlobalGuards } from './windows/security';
+import { createSignalListener } from './signals/listener';
+import { createAsanaAccountSync } from './asana/account-sync';
+import { startMidnightTick } from './signals/midnight';
+import type { PetSignal } from '../common/api';
 
 const SESSION_FILE = 'session.bin';
 const POSITION_FILE = 'pet-position.json';
@@ -154,6 +158,27 @@ function start(): void {
   const panel = createPanelWindow(() => {
     if (!pet.window.isDestroyed()) pet.window.webContents.send(IPC.petPanelHidden);
   });
+  /** 펫 창에만 보낸다: 메뉴의 요약을 다시 받을 뿐이라, 패널에서 쓰고 있던 화면은 건드리지 않는다. */
+  const petSignal = (topic: PetSignal): void => {
+    if (!pet.window.isDestroyed()) pet.window.webContents.send(IPC.petSignal, topic);
+  };
+  /** 아사나 신호를 받으면 방금 읽어 둔 회의 목록을 버리고 다시 읽게 한다. 뒤에서 채운다. */
+  let forgetAsanaNews: (() => void) | null = null;
+  /** 로그인하면 이 PC의 아사나 계정 번호를 서버에 올린다. 뒤에서 채운다. */
+  let uploadAsanaAccount: ((userId: string) => void) | null = null;
+  const signals = createSignalListener({
+    baseUrl,
+    fetchFn: (input, init) => fetch(input, init),
+    getToken: tokenStore.get,
+    clientHeader: formatClientHeader(app.getVersion(), clientOsOf(process.platform)),
+    onSignal: (topic) => {
+      if (topic === 'asana') forgetAsanaNews?.();
+      petSignal(topic);
+    },
+    onReconnected: () => petSignal('all'),
+  });
+  // 오늘 처음 받은 내역의 느낌표는 날짜가 바뀌면 꺼진다: 서버가 알릴 일이 아니라 앱이 자정에 한 번 다시 받는다.
+  startMidnightTick(() => petSignal('welfare'));
   const vault = createVerificationVault();
   // 세션과 서로를 참조하므로 세션을 만든 뒤에 채운다.
   let welfareLocal: WelfareLocal | null = null;
@@ -165,6 +190,8 @@ function start(): void {
       broadcastSession(pet, panel, user);
       // 로그인했거나 세션이 복원되면 밀린 수집을 하고, 팀을 나갔으면 저장한 우리카드 계정을 지운다.
       welfareLocal?.onSession(user);
+      signals.setActive(user !== null);
+      if (user) uploadAsanaAccount?.(user.id);
     },
   });
 
@@ -207,6 +234,7 @@ function start(): void {
   welfareLocal = local;
   local.start();
   powerMonitor.on('resume', local.resumed);
+  powerMonitor.on('resume', signals.reconnect);
 
   const asanaDriver = resolveAsanaDriver(process.env['DEERI_ASANA_DRIVER'], app.isPackaged);
   if (asanaDriver.problem) logError('env', ASANA_DRIVER_PROBLEM_MESSAGES[asanaDriver.problem]);
@@ -301,7 +329,22 @@ function start(): void {
     markSeen: (gid) => session.guard(() => endpoints.asanaMeetingSeen(gid)),
     onChanged: () => broadcast(pet, panel, IPC.asanaChanged),
   });
-  const ctx = { endpoints, session, vault, pet, panel, welfare, assets, weeklyReport, teamSpace, support, welfareLocal: local, asana, asanaNews, mailplug, parking, menuPrefs, holidays };
+  const asanaAccountSync = createAsanaAccountSync({
+    userGid: (userId) => asana.userGid(userId),
+    save: (gid) => session.guard(() => endpoints.asanaAccountSave(gid)),
+    remove: () => session.guard(() => endpoints.asanaAccountRemove()),
+    notify: (gids) => session.guard(() => endpoints.asanaMeetingsNotify(gids)),
+    isCurrent: (userId) => session.getUser()?.id === userId,
+  });
+  uploadAsanaAccount = (userId) => void asanaAccountSync.upload(userId);
+  // 세션이 이미 복원돼 있으면 지금 올린다. 이 버전으로 올라온 사람은 다시 인증하지 않아도 여기서 올라간다.
+  const signedIn = session.getUser();
+  if (signedIn) uploadAsanaAccount(signedIn.id);
+  forgetAsanaNews = () => {
+    const user = session.getUser();
+    if (user) asanaNews.forget(user.id);
+  };
+  const ctx = { endpoints, session, vault, pet, panel, welfare, assets, weeklyReport, teamSpace, support, welfareLocal: local, asana, asanaNews, asanaAccountSync, mailplug, parking, menuPrefs, holidays };
   registerAuthIpc(router, ctx);
   registerTeamIpc(router, ctx);
   registerMeIpc(router, ctx);

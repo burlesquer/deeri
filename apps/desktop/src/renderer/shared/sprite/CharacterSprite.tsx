@@ -1,5 +1,5 @@
 import type { Character } from '@deeri/shared';
-import { useMemo, type CSSProperties } from 'react';
+import { useMemo, type CSSProperties, type ReactNode } from 'react';
 import { composeCharacter, NO_ARMBANDS, type ArmbandFlags, type SpriteLayer } from './compose';
 import type { PathLayer } from './grid';
 import './sprite.css';
@@ -16,6 +16,8 @@ export interface CharacterSpriteProps {
   blink?: boolean;
   /** 주면 이미지로 읽히고, 없으면 장식으로 숨겨진다. */
   label?: string;
+  /** 캐릭터 위에 덧그릴 것(svg 요소, 좌표는 스프라이트 칸). 캐릭터와 함께 떠다니고, 캔버스 밖으로 나가도 잘리지 않는다. */
+  children?: ReactNode;
 }
 
 const DEFAULT_SCALE = 6;
@@ -56,6 +58,7 @@ export function CharacterSprite({
   float = false,
   blink = true,
   label,
+  children,
 }: CharacterSpriteProps) {
   const px = Math.max(1, Math.round(scale));
   const { admin, welfare, asset, parking, report } = armbands;
@@ -74,6 +77,7 @@ export function CharacterSprite({
       height={composed.height * px}
       viewBox={`0 0 ${composed.width} ${composed.height}`}
       shapeRendering="crispEdges"
+      overflow={children ? 'visible' : undefined}
       role={label ? 'img' : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}
@@ -81,6 +85,7 @@ export function CharacterSprite({
       {composed.layers.map((layer) => (
         <Layer key={layer.id} layer={layer} blink={blink} />
       ))}
+      {children}
     </svg>
   );
 }

@@ -65,23 +65,19 @@ import type { TeamMemberDto } from './api.js';
 export const OPERATOR_LIMITS = {
   /** 공지 제목: 한 줄. 목록에는 제목만 보인다 */
   noticeTitleMax: 40,
-  /** 가장 넓은 글자(한글)로 noticeBodyLinesMax줄을 꽉 채운 길이(한 줄 25자) */
-  noticeBodyMax: 450,
+  /** 공지 내용의 글자 수(줄바꿈도 한 글자). 줄바꿈 없이 가장 넓은 글자로 채우면 20줄이다(한 줄 25자) */
+  noticeBodyMax: 500,
   /**
    * 공지 내용의 줄 수: 공지 보기 화면에 보이는 줄(저절로 접힌 줄 포함). 스크롤 없이 들어가는 가장 큰 값이다.
    * 접힌 줄은 쓰기 화면이 지키고 서버는 줄바꿈으로만 검사한다. 늘릴 때는 데스크톱의 notice-layout.test.ts가 통과하는지 본다
    */
-  noticeBodyLinesMax: 18,
+  noticeBodyLinesMax: 21,
   /** 사용자에게 한 번에 내려 주는 게시 중인 공지 수 */
   noticesActiveMax: 10,
   /** 운영 화면 공지 목록 한 쪽 */
   noticesPageSize: 4,
+  /** 의견과 답변: 글자 수로만 제한한다(줄바꿈도 한 글자). 긴 글은 입력칸과 글타래 안에서 넘겨 본다 */
   feedbackBodyMax: 500,
-  /**
-   * 의견과 답변의 줄 수(줄바꿈 기준). 의견 보내기의 입력칸(FeedbackForm.tsx의 ROWS, 19줄)에 줄이 접히지 않으면 한눈에 들어오는 값이다.
-   * 줄이 접혀 그보다 길어진 글은 입력칸과 글타래 안에서 넘겨 본다
-   */
-  feedbackBodyLinesMax: 18,
   /** 한 타래에 쌓을 수 있는 글 수(보낸 사람과 운영자의 글을 합쳐서) */
   feedbackMessagesMax: 20,
   /** 내 의견 목록 한 쪽(게시판 목록과 같은 줄 수) */
@@ -102,10 +98,11 @@ export const OPERATOR_LIMITS = {
 const L = OPERATOR_LIMITS;
 
 const lineCount = (text: string): number => text.split('\n').length;
-/** 줄 끝의 \r 과 앞뒤 공백을 정리한다. 줄 수 제한은 정리한 뒤의 줄바꿈으로 센다. */
+/** 줄 끝의 \r 과 앞뒤 공백을 정리한다. 글자 수와 줄 수는 정리한 뒤에 센다. */
 const normalizeText = (text: string): string => text.replace(/\r\n?/g, '\n').trim();
 
-const limitedText = (max: number, lines: number, name: string) =>
+/** lines를 주면 줄바꿈으로 센 줄 수도 제한한다. */
+const limitedText = (max: number, name: string, lines: number = Number.POSITIVE_INFINITY) =>
   z
     .string()
     .transform(normalizeText)
@@ -125,7 +122,7 @@ export const noticeSchema = z.object({
     .min(1, '제목을 입력해 주세요.')
     .max(L.noticeTitleMax, `제목은 ${L.noticeTitleMax}자 이하여야 합니다.`)
     .refine((title) => !/[\r\n]/.test(title), '제목에는 줄바꿈을 쓸 수 없습니다.'),
-  body: limitedText(L.noticeBodyMax, L.noticeBodyLinesMax, '내용'),
+  body: limitedText(L.noticeBodyMax, '내용', L.noticeBodyLinesMax),
 });
 export type NoticeRequest = z.infer<typeof noticeSchema>;
 
@@ -133,7 +130,7 @@ export const CLIENT_OS = ['windows', 'macos', 'other'] as const;
 export const clientOsSchema = z.enum(CLIENT_OS);
 export type ClientOs = z.infer<typeof clientOsSchema>;
 
-export const feedbackBodySchema = limitedText(L.feedbackBodyMax, L.feedbackBodyLinesMax, '내용');
+export const feedbackBodySchema = limitedText(L.feedbackBodyMax, '내용');
 
 /** 새 의견: 내용과 보내는 PC의 운영체제 */
 export const feedbackCreateSchema = z.object({ body: feedbackBodySchema, os: clientOsSchema });

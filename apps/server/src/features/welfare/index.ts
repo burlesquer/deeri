@@ -70,6 +70,8 @@ interface Deps {
   clock: Clock;
   log: WelfareLogger;
   options: WelfareOptions;
+  /** 자동 취합 요청을 보낸 뒤에 부른다: 그 팀의 열린 앱에 알린다. */
+  onAutoFired?: (teamId: string) => void;
 }
 
 export interface WelfareModule {
@@ -134,7 +136,10 @@ export function createWelfareModule(deps: Deps): WelfareModule {
 
   const auto: AutoCollection = createAutoCollection({
     autos: createAutoRepository(db, 'welfare'),
-    fire: (teamId, request) => services.management.fireAuto(teamId, request),
+    fire: (teamId, request) => {
+      services.management.fireAuto(teamId, request);
+      deps.onAutoFired?.(teamId);
+    },
     clock,
     log,
     feature: 'welfare',

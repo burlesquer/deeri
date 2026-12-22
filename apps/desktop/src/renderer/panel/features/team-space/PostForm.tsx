@@ -9,7 +9,7 @@ import { FormTitle } from '../../../shared/ui/FormTitle';
 import { Switch } from '../../../shared/ui/Switch';
 import { TextField } from '../../../shared/ui/TextField';
 import { useTeamSpaceRequest } from './team-space-context';
-import { postTextareaRows, TEXTAREA_TEXT_WIDTH } from './team-space-layout';
+import { postTextareaRows, POST_BODY_TEXT_WIDTH } from './team-space-layout';
 import { TextArea } from './TextArea';
 import {
   cleanLineInput,
@@ -24,7 +24,8 @@ import { countVisibleLines, fitInput } from './visible-lines';
 const L = TEAM_SPACE_LIMITS;
 const TITLE_ID = 'space-post-form-title';
 /** 입력칸에 보이는 줄 수. 글 보기는 이보다 넓어서 줄이 더 늘지 않는다. */
-const bodyLines = (body: string): number => countVisibleLines(body, TEXTAREA_TEXT_WIDTH);
+/** 글 보기에서 차지하는 줄 수: 입력칸은 더 좁아 접히는 자리가 다르므로, 읽는 화면의 폭으로 센다. */
+const bodyLines = (body: string): number => countVisibleLines(body, POST_BODY_TEXT_WIDTH);
 const BODY_LIMITS = { chars: L.postBodyMax, lines: L.postBodyLinesMax, countLines: bodyLines };
 const EMPTY: PostFormValues = { title: '', body: '', notice: false };
 
@@ -73,7 +74,7 @@ export function PostForm({ current, onClose, onSaved }: PostFormProps) {
     <div className="team-screen">
       <section className="team-head" aria-labelledby={TITLE_ID}>
         <FormTitle title={current ? '글 수정' : '글쓰기'} id={TITLE_ID} level={2} />
-        <form className="stack stack-tight" onSubmit={(event) => void submit(event)} noValidate>
+        <form className="stack stack-tight space-scroll-area" onSubmit={(event) => void submit(event)} noValidate>
           <TextField
             label="제목"
             value={values.title}
@@ -90,7 +91,7 @@ export function PostForm({ current, onClose, onSaved }: PostFormProps) {
             onChange={(text) => change({ body: fitInput(values.body, text, BODY_LIMITS) })}
             rows={postTextareaRows()}
             maxLength={L.postBodyMax}
-            hint={`${counterText(values.body, L.postBodyMax)} · ${bodyLines(values.body)} / ${L.postBodyLinesMax}줄`}
+            hint={`${counterText(values.body, L.postBodyMax)}자 · 읽는 화면에서 ${bodyLines(values.body)} / ${L.postBodyLinesMax}줄`}
             error={errors.body}
             disabled={busy}
           />

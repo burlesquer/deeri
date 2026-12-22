@@ -72,7 +72,7 @@ describe('the 주차 sub-menu', () => {
     expect(parkingLockReason('parking-apply', manager, overview({ account: 'none' }))).toBe('parking-no-account');
     expect(parkingLockReason('parking-manage', manager, overview({ account: 'expired' }))).toBe('parking-reverify');
     const account = parkingMenuItems(manager, overview({ account: 'none' })).find((item) => item.id === 'parking-account');
-    expect(account).toMatchObject({ disabled: false, badge: { kind: 'alert', label: PARKING_ACCOUNT_ALERT_LABEL } });
+    expect(account).toMatchObject({ disabled: false, badge: { kind: 'auth', label: PARKING_ACCOUNT_ALERT_LABEL } });
   });
 
   it('stays locked while the summary has not arrived', () => {
@@ -80,11 +80,11 @@ describe('the 주차 sub-menu', () => {
     expect(parkingLockReason('parking-account', manager, null)).toBeNull();
   });
 
-  it('counts waiting requests on 관리 for the manager only, capped at 99+', () => {
+  it('marks waiting requests on 관리 for the manager only, with the count (capped at 99+) in the label', () => {
     const waiting = overview({ pendingCount: 3 });
-    expect(parkingMenuItems(manager, waiting)[1]?.badge).toMatchObject({ kind: 'count', text: '3' });
+    expect(parkingMenuItems(manager, waiting)[1]?.badge).toEqual({ kind: 'alert', label: '승인을 기다리는 주차 신청 3건' });
     expect(parkingMenuItems(member, waiting)[1]?.badge).toBeNull();
-    expect(parkingMenuItems(manager, overview({ pendingCount: 120 }))[1]?.badge).toMatchObject({ text: '99+' });
+    expect(parkingMenuItems(manager, overview({ pendingCount: 120 }))[1]?.badge).toEqual({ kind: 'alert', label: '승인을 기다리는 주차 신청 99+건' });
   });
 
   it('marks 신청 when one of my requests was decided', () => {
@@ -110,8 +110,8 @@ describe('the 주차 chip on the first menu', () => {
   });
 
   it('puts the account alert before the waiting count for the manager', () => {
-    expect(mainChip(manager, overview({ account: 'none', pendingCount: 2 }))?.badge).toMatchObject({ kind: 'alert' });
-    expect(mainChip(manager, overview({ pendingCount: 2 }))?.badge).toMatchObject({ kind: 'count', text: '2' });
+    expect(mainChip(manager, overview({ account: 'none', pendingCount: 2 }))?.badge).toMatchObject({ kind: 'auth' });
+    expect(mainChip(manager, overview({ pendingCount: 2 }))?.badge).toEqual({ kind: 'alert', label: '승인을 기다리는 주차 신청 2건' });
     expect(mainChip(member, overview({ unseenCount: 1 }))?.badge).toMatchObject({ kind: 'alert' });
   });
 

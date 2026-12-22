@@ -7,8 +7,8 @@ import type { Character } from './character.js';
  *
  * 게시판
  * - 그냥 글이다: 제목과 내용. 누구나 쓰고, 누구나 「공지」로 올릴 수 있다. 공지는 목록 맨 위(공지끼리는 최신순), 나머지는 최신순.
- * - 고치기는 글쓴이만. 지우기는 글쓴이와 팀 관리자(떠난 사람의 글을 치울 수 있어야 한다).
- * - 댓글: 한 줄. 지우기는 댓글 쓴 사람과 팀 관리자. 고치기는 없다.
+ * - 고치기와 지우기는 글쓴이만(팀 관리자도 남의 글은 지울 수 없다).
+ * - 댓글: 한 줄. 지우기는 댓글 쓴 사람만. 고치기는 없다.
  * - 화면에 스크롤이 생기지 않도록 글자 수와 줄 수를 제한한다(TEAM_SPACE_LIMITS). 목록과 댓글은 쪽 단위로 본다.
  * - 안 읽음(느낌표):
  *     unread      = 남이 쓴 글이고, 내가 팀에 들어온 뒤에 올라왔고, 아직 열어 보지 않았다.
@@ -29,7 +29,7 @@ import type { Character } from './character.js';
  * GET    /board/posts/:id                  -> BoardPostDto           (읽음 처리. 없거나 다른 팀 글이면 BOARD_POST_NOT_FOUND 404)
  * POST   /board/posts                      -> BoardPostDto
  * PUT    /board/posts/:id                  -> BoardPostDto           (글쓴이만, 아니면 FORBIDDEN)
- * DELETE /board/posts/:id                  -> { ok: true }           (글쓴이·팀 관리자만)
+ * DELETE /board/posts/:id                  -> { ok: true }           (글쓴이만)
  * POST   /board/posts/:id/comments         -> BoardPostDto           (댓글이 commentsPerPostMax면 VALIDATION)
  * DELETE /board/posts/:id/comments/:commentId -> BoardPostDto        (없으면 BOARD_COMMENT_NOT_FOUND 404)
  * GET    /schedule?month=YYYY-MM           -> ScheduleMonthDto       (그 달과 하루라도 겹치는 일정)
@@ -43,10 +43,11 @@ export const TEAM_SPACE_LIMITS = {
   postTitleMax: 30,
   /**
    * 글 내용: 글자 수와 줄 수를 함께 제한해, 글 보기 화면이 스크롤 없이 한 화면에 들어온다.
-   * 줄 수는 화면에 보이는 줄(저절로 접힌 줄 포함)이다. 접힌 줄은 글꼴이 있는 앱만 셀 수 있어 입력칸이 지키고, 서버는 줄바꿈으로만 검사한다
+   * 줄 수는 글 보기에 보이는 줄(저절로 접힌 줄 포함)이다. 접힌 줄은 글꼴이 있는 앱만 셀 수 있어 입력칸이 지키고, 서버는 줄바꿈으로만 검사한다.
+   * 글 보기는 앞의 몇 줄만 보여 주고 「크게 보기」로 펼친다: 펼치면 댓글이 접히고 이 줄 수까지 한 화면에 들어온다(데스크톱의 team-space-layout.ts)
    */
-  postBodyMax: 110,
-  postBodyLinesMax: 11,
+  postBodyMax: 500,
+  postBodyLinesMax: 21,
   /** 댓글은 한 줄이다(줄바꿈 없음). 댓글 줄의 한 줄 칸(삭제 버튼이 있을 때)에 다 들어가는 길이다 */
   commentMax: 22,
   commentsPerPostMax: 100,
@@ -210,7 +211,7 @@ export interface BoardCommentDto {
   body: string;
   createdAt: string;
   mine: boolean;
-  /** 댓글 쓴 사람이거나 팀 관리자 */
+  /** 댓글 쓴 사람 */
   canDelete: boolean;
   /** 내 글에 달린 댓글 중, 내가 이 글을 마지막으로 연 뒤에 남이 단 것 (이번 응답까지만 표시된다) */
   isNew: boolean;
@@ -230,7 +231,7 @@ export interface BoardPostDto {
   mine: boolean;
   /** 글쓴이만 */
   canEdit: boolean;
-  /** 글쓴이이거나 팀 관리자 */
+  /** 글쓴이 */
   canDelete: boolean;
   /** 오래된 것 먼저 */
   comments: BoardCommentDto[];

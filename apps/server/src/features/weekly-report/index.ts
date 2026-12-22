@@ -55,6 +55,8 @@ interface Deps {
   clock: Clock;
   log: MessengerLogger;
   options: WeeklyReportOptions;
+  /** 자동 취합 요청을 보낸 뒤에 부른다: 그 팀의 열린 앱에 알린다. */
+  onAutoFired?: (teamId: string) => void;
 }
 
 export interface WeeklyReportModule {
@@ -133,7 +135,10 @@ export function createWeeklyReportModule(deps: Deps): WeeklyReportModule {
 
   const auto: AutoCollection = createAutoCollection({
     autos: createAutoRepository(db, 'weekly-report'),
-    fire: (teamId, request) => services.collection.fireAuto(teamId, request),
+    fire: (teamId, request) => {
+      services.collection.fireAuto(teamId, request);
+      deps.onAutoFired?.(teamId);
+    },
     clock,
     log,
     feature: 'weekly-report',

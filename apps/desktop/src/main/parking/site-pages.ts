@@ -10,7 +10,10 @@ import { LOGGED_OUT, siteFailed, siteOk, type SiteResult } from '../mailplug/sit
 import {
   asEnvelope,
   failureMessage,
+  isIparkingLoginUrl,
   isIparkingSignedInUrl,
+  isLoginRejected,
+  isSameDocument,
   parseCount,
   productIndex,
   resultList,
@@ -31,6 +34,12 @@ const POPUP_SETTLE_MS = 1_500;
 const POPUP_CLOSE_MS = 5_000;
 const MAX_POPUP_ROUNDS = 3;
 
+/** 로그인 화면이 「자동 로그인」으로 다시 로그인할 때 부르는 API */
+const LOGIN_API = '/api/oauth/store/authorize';
+/** 「자동 로그인」을 체크하고 로그인하면 아이파킹이 localStorage에 남기는 것 */
+const SAVED_LOGIN_KEY = 'remember';
+/** 로그인 화면에 뜨는 긴급 공지의 닫기(X) 단추 */
+const NOTICE_CLOSE = '#noticePopup #popupCancel';
 const TICKET_CARD = '#ticketList .list';
 const CAR_LIST_API = '/discount/carlist';
 const PRODUCT_LIST_API = '/discount/product/list';
@@ -102,13 +111,47 @@ async function dismissPopups(page: Page): Promise<void> {
   }
 }
 
-/** 홈으로 간다. 로그인이 남아 있으면 아이파킹이 홈 화면으로 넘겨 주고, 없으면 로그인 화면에 머문다. */
+/** 「자동 로그인」으로 저장해 둔 로그인이 이 프로필에 없는지. 로그인 화면이 아니거나 읽지 못하면 false */
+const savedLoginMissing = async (page: Page): Promise<boolean> =>
+  isIparkingLoginUrl(page.url()) && (await page.evaluate((key) => !window.localStorage.getItem(key), SAVED_LOGIN_KEY).catch(() => false));
+
+/** 로그인 화면의 긴급 공지를 닫는다(「다시 보지 않기」가 아니라 닫기만). 닫기 전에는 아이파킹이 자동 로그인을 시작하지 않는다. */
+async function closeNotice(page: Page): Promise<void> {
+  if (await waitShown(page, NOTICE_CLOSE, 0)) await page.click(NOTICE_CLOSE).catch(() => undefined);
+}
+
+/**
+ * 홈으로 간다. 아이파킹의 「자동 로그인」은 로그인 화면이 저장해 둔 아이디로 스스로 다시 로그인해 홈으로 넘겨 주는 것이다.
+ * 로그인이 풀렸다고 하는 것은 저장해 둔 로그인이 없거나 아이파킹이 그 로그인을 받아 주지 않았을 때뿐이다:
+ * 아이파킹이 느리거나 오류를 내 홈으로 넘어가지 못한 것은 잠깐의 실패이고, 다시 인증하게 만들지 않는다.
+ */
 export async function openHome(page: Page): Promise<SiteResult<null>> {
-  await page.goto(IPARKING_HOME_URL, { waitUntil: 'domcontentloaded' });
-  // 이미 홈에 있었으면 주소의 #만 바뀌어 화면이 새로 그려지지 않는다.
-  if (isIparkingSignedInUrl(page.url())) await page.reload({ waitUntil: 'domcontentloaded' });
-  const signedIn = await waitUntil(async () => isIparkingSignedInUrl(page.url()), LOGIN_CHECK_MS);
-  if (!signedIn) return LOGGED_OUT;
+  let answer: unknown = null;
+  const watch = (response: HTTPResponse): void => {
+    if (response.request().method() !== 'POST' || !endsWithPath(response, LOGIN_API)) return;
+    void response
+      .json()
+      .then((body: unknown) => (answer = body))
+      .catch(() => undefined);
+  };
+  page.on('response', watch);
+  try {
+    // 주소의 #만 다르면(앞서 로그인 화면에 머물렀거나 이미 홈이면) 화면이 새로 열리지 않는다.
+    const stays = isSameDocument(page.url(), IPARKING_HOME_URL);
+    await page.goto(IPARKING_HOME_URL, { waitUntil: 'domcontentloaded' });
+    if (stays || isIparkingSignedInUrl(page.url())) await page.reload({ waitUntil: 'domcontentloaded' });
+    const seen: { arrival: 'home' | 'logged-out' | 'timeout' } = { arrival: 'timeout' };
+    await waitUntil(async () => {
+      if (isIparkingSignedInUrl(page.url())) seen.arrival = 'home';
+      else if (isLoginRejected(answer) || (await savedLoginMissing(page))) seen.arrival = 'logged-out';
+      else await closeNotice(page);
+      return seen.arrival !== 'timeout';
+    }, LOGIN_CHECK_MS);
+    if (seen.arrival === 'logged-out') return LOGGED_OUT;
+    if (seen.arrival === 'timeout') return siteFailed(SITE_SLOW_MESSAGE);
+  } finally {
+    page.off('response', watch);
+  }
   if (!(await waitShown(page, TICKET_CARD, LOGIN_CHECK_MS))) return siteFailed(SITE_SLOW_MESSAGE);
   await dismissPopups(page);
   return siteOk(null);

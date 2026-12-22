@@ -282,6 +282,8 @@ export const IPC = {
   /** 펫 창 → 메인: 고정한 메뉴가 보고 있는 단계. 다시 켰을 때 그 단계로 펼치려고 기억한다. */
   petPinMenuLevel: 'pet:pin-menu-level',
   petPanelHidden: 'pet:panel-hidden',
+  /** 메인 → 펫 창: 서버가 무언가 바뀌었다고 알렸다(주제), 또는 연결이 다시 붙었다('all'). 메뉴의 요약을 다시 받는다 */
+  petSignal: 'pet:signal',
   /** 패널 창 → 메인: 캐릭터가 할 말(꺼진 버튼을 눌렀을 때의 까닭) */
   petTell: 'pet:tell',
   /** 메인 → 펫 창: 그 말을 말풍선으로 띄운다 */

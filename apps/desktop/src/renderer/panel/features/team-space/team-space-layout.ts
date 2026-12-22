@@ -66,7 +66,13 @@ export const postTitleLines = (): number =>
 /** 한 쪽에 보여 줄 댓글 수 */
 export const COMMENTS_PAGE_SIZE = 3;
 
-/** 글 보기의 가장 많은 줄 수: 글쓰기가 보이는 줄로 제한하고, 글 보기는 입력칸보다 넓어 줄이 더 늘지 않는다. */
+/** 글 보기가 처음에 보여 주는 내용 줄 수: 댓글 한 쪽과 함께 한 화면에 들어가는 가장 큰 값. 더 긴 글은 「크게 보기」로 펼친다. */
+export const POST_BODY_FOLD_LINES = 11;
+/** 접힌 내용 상자의 높이(px) */
+export const POST_BODY_FOLD_HEIGHT = POST_BODY_CHROME + POST_BODY_FOLD_LINES * TEXT_LINE_HEIGHT;
+/** 펼친 내용 상자의 가장 큰 높이(px): 줄 계산이 글꼴과 어긋나 한두 줄 넘친 글도 화면을 넘지 않고 상자 안에서 넘겨 본다. */
+export const POST_BODY_FULL_HEIGHT = POST_BODY_CHROME + TEAM_SPACE_LIMITS.postBodyLinesMax * TEXT_LINE_HEIGHT;
+/** 펼친 글의 가장 많은 줄 수: 글쓰기가 글 보기에서 접히는 줄로 세어 제한한다. */
 export const postBodyWorstLines = (): number => TEAM_SPACE_LIMITS.postBodyLinesMax;
 
 const listHeight = (rows: number, rowHeight: number = MEMBER_ROW): number =>
@@ -81,13 +87,19 @@ export function postViewHeight(bodyLines: number, commentRows: number, withActio
   return sections.reduce((sum, height) => sum + height, 0) + (sections.length - 1) * GAP;
 }
 
+/** 펼친 글 보기의 높이: 제목 상자, 내용 전체, 「작게 보기」·수정·삭제 줄. 댓글은 접혀 있다. */
+export function postExpandedHeight(bodyLines: number): number {
+  const head = HEAD_CHROME + Math.max(postTitleLines() * BODY_LINE, 32) + GAP + SMALL_LINE;
+  return head + POST_BODY_CHROME + bodyLines * TEXT_LINE_HEIGHT + SMALL_BUTTON_ROW + 2 * GAP;
+}
+
 // ---------- 글쓰기 ----------
 
 /** 글쓰기의 내용 입력칸: 제목 상자 안쪽 372 - 입력칸 테두리 6 - 여백 8×2 */
 export const TEXTAREA_TEXT_WIDTH = CONTENT_WIDTH - 4 - 6 - 24 - 6 - 16;
 
-/** 내용 입력칸의 줄 수: 쓸 수 있는 줄 수와 같다. 칸이 차면 더 쓸 수 없다. */
-export const postTextareaRows = (): number => TEAM_SPACE_LIMITS.postBodyLinesMax;
+/** 내용 입력칸의 줄 수: 글쓰기 화면에 들어가는 가장 큰 값. 더 긴 글은 입력칸 안에서 넘겨 본다. */
+export const postTextareaRows = (): number => 15;
 
 /** 입력칸 하나: 이름 줄 18 + 간격 4 + 입력칸 + 간격 4 + 글자 수 줄 18 */
 const fieldHeight = (input: number): number => SMALL_LINE + 4 + input + 4 + SMALL_LINE;

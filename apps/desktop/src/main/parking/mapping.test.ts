@@ -1,5 +1,17 @@
 import { describe, expect, test } from 'vitest';
-import { asEnvelope, failureMessage, isIparkingSignedInUrl, parseCount, productIndex, resultList, toCars, toCoupons } from './mapping';
+import {
+  asEnvelope,
+  failureMessage,
+  isIparkingLoginUrl,
+  isIparkingSignedInUrl,
+  isLoginRejected,
+  isSameDocument,
+  parseCount,
+  productIndex,
+  resultList,
+  toCars,
+  toCoupons,
+} from './mapping';
 
 describe('isIparkingSignedInUrl', () => {
   test('accepts inner pages and nothing else', () => {
@@ -10,6 +22,34 @@ describe('isIparkingSignedInUrl', () => {
     expect(isIparkingSignedInUrl('http://evil.example/html/home.html')).toBe(false);
     expect(isIparkingSignedInUrl('http://members.iparking.co.kr.evil.example/html/home.html')).toBe(false);
     expect(isIparkingSignedInUrl('not a url')).toBe(false);
+  });
+});
+
+describe('login screen', () => {
+  test('tells the login screen from inner pages and other sites', () => {
+    expect(isIparkingLoginUrl('http://members.iparking.co.kr/#!')).toBe(true);
+    expect(isIparkingLoginUrl('http://members.iparking.co.kr/html/login.html')).toBe(true);
+    expect(isIparkingLoginUrl('http://members.iparking.co.kr/html/home.html')).toBe(false);
+    expect(isIparkingLoginUrl('chrome-error://chromewebdata/')).toBe(false);
+    expect(isIparkingLoginUrl('about:blank')).toBe(false);
+    expect(isIparkingLoginUrl('not a url')).toBe(false);
+  });
+
+  test('sees addresses that differ only after the #', () => {
+    expect(isSameDocument('http://members.iparking.co.kr/#!', 'http://members.iparking.co.kr/#!')).toBe(true);
+    expect(isSameDocument('http://members.iparking.co.kr/', 'http://members.iparking.co.kr/#!')).toBe(true);
+    expect(isSameDocument('http://members.iparking.co.kr/html/home.html', 'http://members.iparking.co.kr/#!')).toBe(false);
+    expect(isSameDocument('about:blank', 'http://members.iparking.co.kr/#!')).toBe(false);
+  });
+
+  test('treats only refused credentials as a rejected login', () => {
+    expect(isLoginRejected({ result: '2002' })).toBe(true);
+    expect(isLoginRejected({ code: '2042' })).toBe(true);
+    expect(isLoginRejected({ result: '0000' })).toBe(false);
+    expect(isLoginRejected({ result: '1001', resultMessage: '서버 오류' })).toBe(false);
+    expect(isLoginRejected({ result: 2002 })).toBe(false);
+    expect(isLoginRejected(null)).toBe(false);
+    expect(isLoginRejected('2002')).toBe(false);
   });
 });
 

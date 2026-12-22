@@ -1,5 +1,6 @@
 import { PixelIcon } from '../shared/sprite/PixelIcon';
 import { AlertMark } from '../shared/ui/AlertMark';
+import { AuthMark } from '../shared/ui/AuthMark';
 import type { MenuItem } from './menu-items';
 
 export interface MenuChipProps {
@@ -34,9 +35,9 @@ export function MenuChip({ item, delayMs, autoFocus, asked, onChoose }: MenuChip
     >
       <PixelIcon name={item.icon} />
       <span>{item.label}</span>
-      {item.badge?.kind === 'count' && (
-        <span className="pet-chip-badge" aria-label={item.badge.label}>
-          {item.badge.text}
+      {item.badge?.kind === 'auth' && (
+        <span className="pet-chip-alert">
+          <AuthMark label={item.badge.label} />
         </span>
       )}
       {item.badge?.kind === 'alert' && (

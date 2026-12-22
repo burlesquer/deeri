@@ -1,6 +1,7 @@
 import type { ClientOs, UserDto } from '@deeri/shared';
 import type { Result } from '../../common/result';
 import type { AsanaNewsService } from '../asana/news';
+import type { AsanaAccountSync } from '../asana/account-sync';
 import type { AsanaService } from '../asana/service';
 import type { Endpoints } from '../api/endpoints';
 import type { HolidayService } from '../holidays/service';
@@ -36,6 +37,8 @@ export interface IpcContext {
   asana: AsanaService;
   /** 아사나 느낌표: 새로 참석하게 된 회의. 본 기록은 Deeri 서버에 계정별로 둔다. */
   asanaNews: AsanaNewsService;
+  /** 아사나 계정 번호를 서버에 올리고, 회의를 잡으면 참석자에게 알리게 한다. */
+  asanaAccountSync: AsanaAccountSync;
   /** 메일플러그 연차. 로그인은 이 PC의 전용 브라우저 프로필에만 있다. */
   mailplug: MailplugService;
   /** 주차 할인권. 아이파킹 로그인은 주차 관리자 PC의 전용 브라우저 프로필에만 있다. changed는 두 창에 parking:changed를 알린다. */

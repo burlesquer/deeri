@@ -17,6 +17,22 @@
   line-height: 1;
 }
 
+/* ---------- 자물쇠 ----------
+   인증하거나 팀에 들어가야 쓸 수 있다는 표시. 느낌표와 같은 크기와 틀에 그림만 다르다. */
+.auth-mark {
+  display: inline-flex;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  background: var(--accent);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.auth-mark > svg {
+  display: block;
+}
+
 /* ---------- 토글 스위치 ---------- */
 .switch-row {
   display: flex;

@@ -201,7 +201,8 @@
   line-height: 1.4;
 }
 
-.welfare-blocked > .alert-mark {
+.welfare-blocked > .alert-mark,
+.welfare-blocked > .auth-mark {
   flex: none;
 }
 

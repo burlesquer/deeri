@@ -6,10 +6,9 @@ import {
   ERROR_NOTICE_ALLOWANCE,
   POST_BODY_TEXT_WIDTH,
   TEXT_LINE_HEIGHT,
-  worstWrappedLines,
 } from '../team-space/team-space-layout';
 import {
-  noticeBodyWorstLines,
+  NOTICE_BODY_VIEW_LINES,
   noticeFormHeight,
   noticeTextareaRows,
   noticeTitleLines,
@@ -19,29 +18,25 @@ import {
 const L = OPERATOR_LIMITS;
 
 describe('notice limits', () => {
-  it('lets a notice fill every visible line with the widest characters', () => {
-    expect(L.noticeBodyLinesMax).toBe(18);
-    expect(L.noticeBodyMax).toBe(L.noticeBodyLinesMax * charsPerLine(POST_BODY_TEXT_WIDTH));
+  it('shows the longest notice written without line breaks whole, with the widest characters', () => {
+    expect(L.noticeBodyMax).toBe(500);
+    expect(L.noticeBodyLinesMax).toBe(21);
+    expect(Math.ceil(L.noticeBodyMax / charsPerLine(POST_BODY_TEXT_WIDTH))).toBeLessThanOrEqual(NOTICE_BODY_VIEW_LINES);
   });
 
-  it('counts the longest notice in screen lines', () => {
+  it('counts the title and the writing box in screen lines', () => {
     // 제목 40자는 19자씩 3줄
     expect(noticeTitleLines()).toBe(3);
-    expect(noticeBodyWorstLines()).toBe(L.noticeBodyLinesMax);
-    expect(noticeTextareaRows()).toBe(L.noticeBodyLinesMax);
-  });
-
-  it('still holds every notice written under the earlier limits (200 characters, 10 line breaks)', () => {
-    expect(worstWrappedLines(200, 10, charsPerLine(POST_BODY_TEXT_WIDTH))).toBeLessThanOrEqual(L.noticeBodyLinesMax);
+    expect(noticeTextareaRows()).toBe(18);
   });
 });
 
 describe('notice screens fit the panel without scrolling', () => {
-  it('shows the longest notice to a reader', () => {
+  it('shows a full content box to a reader', () => {
     expect(noticeViewHeight('reader')).toBeLessThanOrEqual(CONTENT_MAX_HEIGHT);
   });
 
-  it('shows the longest notice to the operator, with its actions and hints under the tabs', () => {
+  it('shows a full content box to the operator, with its actions under the tabs', () => {
     expect(noticeViewHeight('operator')).toBeGreaterThan(noticeViewHeight('reader'));
     expect(noticeViewHeight('operator')).toBeLessThanOrEqual(CONTENT_MAX_HEIGHT);
   });
@@ -50,7 +45,8 @@ describe('notice screens fit the panel without scrolling', () => {
     expect(noticeViewHeight('operator') + TEXT_LINE_HEIGHT).toBeGreaterThan(CONTENT_MAX_HEIGHT);
   });
 
-  it('holds the writing form even when saving fails', () => {
+  it('holds the writing form even when saving fails, with no room for one more row', () => {
     expect(noticeFormHeight() + ERROR_NOTICE_ALLOWANCE).toBeLessThanOrEqual(CONTENT_MAX_HEIGHT);
+    expect(noticeFormHeight() + 18 + ERROR_NOTICE_ALLOWANCE).toBeGreaterThan(CONTENT_MAX_HEIGHT);
   });
 });

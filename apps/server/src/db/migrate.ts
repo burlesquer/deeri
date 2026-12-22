@@ -1093,6 +1093,16 @@ const MIGRATIONS: readonly string[] = [
     PRIMARY KEY (team_id, week_start, project_key, user_id)
   );
   `,
+  // 39: 아사나 계정 번호(사용자 gid). 회의를 잡은 앱이 올린 참석자 번호로 Deeri 사용자를 찾아 신호를 보내는 데만 쓴다. 토큰은 없다.
+  `
+  CREATE TABLE asana_accounts (
+    user_id TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+    asana_gid TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  -- 한 아사나 계정을 Deeri 계정 둘이 쓸 수 있다: 유일하지 않다.
+  CREATE INDEX asana_accounts_gid ON asana_accounts (asana_gid);
+  `,
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.length;

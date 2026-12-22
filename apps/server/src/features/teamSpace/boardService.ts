@@ -39,8 +39,8 @@ interface Deps {
 
 const COMMENTS_FULL = `댓글은 한 글에 ${TEAM_SPACE_LIMITS.commentsPerPostMax}개까지 달 수 있습니다.`;
 const AUTHOR_ONLY = '글쓴이만 고칠 수 있습니다.';
-const DELETE_FORBIDDEN = '글쓴이나 팀 관리자만 지울 수 있습니다.';
-const COMMENT_DELETE_FORBIDDEN = '댓글 쓴 사람이나 팀 관리자만 지울 수 있습니다.';
+const DELETE_FORBIDDEN = '글쓴이만 지울 수 있습니다.';
+const COMMENT_DELETE_FORBIDDEN = '댓글 쓴 사람만 지울 수 있습니다.';
 
 export function createBoardService(deps: Deps): BoardService {
   const { db, board, clock } = deps;
@@ -62,7 +62,7 @@ export function createBoardService(deps: Deps): BoardService {
       body: comment.body,
       createdAt: toIso(comment.createdAt),
       mine,
-      canDelete: mine || viewer.isAdmin,
+      canDelete: mine,
       isNew: post.authorId === viewer.userId && !mine && comment.createdAt > newSince,
     };
   };
@@ -84,7 +84,7 @@ export function createBoardService(deps: Deps): BoardService {
       updatedAt: post.updatedAt === null ? null : toIso(post.updatedAt),
       mine,
       canEdit: mine,
-      canDelete: mine || viewer.isAdmin,
+      canDelete: mine,
       comments: board.listComments(post.id).map((comment) => toCommentDto(viewer, post, newSince, comment)),
     };
   };
@@ -148,7 +148,7 @@ export function createBoardService(deps: Deps): BoardService {
     remove(user, postId) {
       const viewer = viewerOf(user);
       const post = postIn(viewer, postId);
-      if (post.authorId !== viewer.userId && !viewer.isAdmin) throw new AppError('FORBIDDEN', DELETE_FORBIDDEN);
+      if (post.authorId !== viewer.userId) throw new AppError('FORBIDDEN', DELETE_FORBIDDEN);
       board.deletePost(post.id);
       return { ok: true };
     },
@@ -174,9 +174,7 @@ export function createBoardService(deps: Deps): BoardService {
       const post = postIn(viewer, postId);
       const comment = board.findComment(commentId);
       if (!comment || comment.postId !== post.id) throw new AppError('BOARD_COMMENT_NOT_FOUND');
-      if (comment.authorId !== viewer.userId && !viewer.isAdmin) {
-        throw new AppError('FORBIDDEN', COMMENT_DELETE_FORBIDDEN);
-      }
+      if (comment.authorId !== viewer.userId) throw new AppError('FORBIDDEN', COMMENT_DELETE_FORBIDDEN);
       board.deleteComment(comment.id);
       return presentNow(viewer, post.id);
     },

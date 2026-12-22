@@ -54,6 +54,8 @@ interface Deps {
   clock: Clock;
   log: MessengerLogger;
   options: AssetOptions;
+  /** 자동 취합 요청을 보낸 뒤에 부른다: 그 팀의 열린 앱에 알린다. */
+  onAutoFired?: (teamId: string) => void;
 }
 
 export interface AssetModule {
@@ -130,7 +132,10 @@ export function createAssetModule(deps: Deps): AssetModule {
 
   const auto: AutoCollection = createAutoCollection({
     autos: createAutoRepository(db, 'asset'),
-    fire: (teamId, request) => services.management.fireAuto(teamId, request),
+    fire: (teamId, request) => {
+      services.management.fireAuto(teamId, request);
+      deps.onAutoFired?.(teamId);
+    },
     clock,
     log,
     feature: 'asset',

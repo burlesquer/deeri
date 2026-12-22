@@ -252,7 +252,18 @@
   display: inline-block;
 }
 
-/* 의견 보내기의 입력칸은 가장 길게 접히는 글보다 낮다(FeedbackForm.tsx의 ROWS): 넘치면 입력칸 안에서 넘겨 본다. */
+/* 공지 보기의 내용 상자: 높이는 notice-layout.ts가 정한다. 줄바꿈이 많아 넘치는 글은 막대 없이 상자 안에서 넘겨 본다. */
+.notice-body {
+  box-sizing: border-box;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.notice-body::-webkit-scrollbar {
+  display: none;
+}
+
+/* 의견 보내기·공지 쓰기의 입력칸은 가장 길게 접히는 글보다 낮다(ROWS): 넘치면 입력칸 안에서 넘겨 본다. */
 .support-scroll-area .space-textarea {
   overflow-y: auto;
 }

@@ -90,26 +90,7 @@ body {
   transform: translateY(3px);
 }
 
-/* 가입 요청 수: 칩이 뒤집히면 배지도 함께 뒤집힌다. */
-.pet-chip-badge {
-  min-width: 18px;
-  margin-left: auto;
-  padding: 3px 4px;
-  background: var(--ink);
-  color: var(--paper);
-  font-family: var(--font-small);
-  font-size: var(--text-small);
-  line-height: 1;
-  text-align: center;
-}
-
-.pet-chip:hover .pet-chip-badge,
-.pet-chip:focus-visible .pet-chip-badge {
-  background: var(--paper);
-  color: var(--ink);
-}
-
-/* 확인할 것이 있다는 느낌표: 가입 요청 수와 같은 자리(오른쪽 끝) */
+/* 자물쇠(인증)와 느낌표(알림): 칩의 오른쪽 끝 */
 .pet-chip-alert {
   display: flex;
   margin-left: auto;

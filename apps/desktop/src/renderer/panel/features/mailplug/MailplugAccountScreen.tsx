@@ -3,7 +3,7 @@ import type { MailplugAccountView } from '../../../../common/mailplug';
 import type { Result } from '../../../../common/result';
 import { NEEDS_MAILPLUG_ACCOUNT_NOTICE, NEEDS_MAILPLUG_REVERIFY_NOTICE } from '../../../../common/mailplug-access';
 import { useRequest } from '../../../shared/hooks/useRequest';
-import { AlertMark } from '../../../shared/ui/AlertMark';
+import { AuthMark } from '../../../shared/ui/AuthMark';
 import { Button } from '../../../shared/ui/Button';
 import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog';
 import { ErrorNotice } from '../../../shared/ui/ErrorNotice';
@@ -201,7 +201,7 @@ export function MailplugAccountScreen({ notice, navigate }: ScreenProps) {
           <>
             {expired && (
               <p className="welfare-blocked" role="alert">
-                <AlertMark label="재인증이 필요합니다" />
+                <AuthMark label="재인증이 필요합니다" />
                 <span>{EXPIRED_WARNING}</span>
               </p>
             )}

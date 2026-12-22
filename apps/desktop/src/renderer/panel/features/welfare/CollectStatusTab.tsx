@@ -3,7 +3,7 @@ import { useState, type CSSProperties } from 'react';
 import { useVisibleInterval } from '../../../shared/hooks/usePanelVisibility';
 import { paginate } from '../../../shared/paginate';
 import { CharacterSprite } from '../../../shared/sprite/CharacterSprite';
-import { AlertMark } from '../../../shared/ui/AlertMark';
+import { AuthMark } from '../../../shared/ui/AuthMark';
 import { ListHead } from '../../../shared/ui/ListHead';
 import { Pager } from '../../../shared/ui/Pager';
 import {
@@ -43,10 +43,10 @@ function StatusRow({ member, captureMonth, requested, now }: StatusRowProps) {
             {member.nickname}
           </span>
         </p>
-        {/* 색이 아니라 무늬(꽉 참 / 빈 점선 / 느낌표)와 글자로 구분한다. */}
+        {/* 색이 아니라 무늬(꽉 참 / 빈 점선 / 자물쇠)와 글자로 구분한다. */}
         <p className="member-meta">
           {member.accountStatus === 'blocked' ? (
-            <AlertMark label="우리카드 재인증이 필요합니다" />
+            <AuthMark label="우리카드 재인증이 필요합니다" />
           ) : (
             <span className="state-mark" data-state={member.accountStatus} aria-hidden="true" />
           )}

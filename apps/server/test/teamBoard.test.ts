@@ -189,14 +189,15 @@ describe('team board: posts', () => {
     expect(memberView.items.find((item) => item.id === post.id)).toMatchObject({ title: '바뀐 제목', unread: false });
   });
 
-  test('the author or the team admin can delete a post, nobody else', async () => {
+  test('only the author can delete a post, not even the team admin', async () => {
     const byMember = await writePost(team, team.member.token);
     const byAdmin = await writePost(team, team.admin.token);
     const another = await writePost(team, team.member.token);
 
     expect(errorCodeOf(await deletePost(team.third.token, byMember.id))).toBe('FORBIDDEN');
     expect(errorCodeOf(await deletePost(team.member.token, byAdmin.id))).toBe('FORBIDDEN');
-    expect(dataOf(await deletePost(team.admin.token, byMember.id))).toEqual({ ok: true });
+    expect(errorCodeOf(await deletePost(team.admin.token, byMember.id))).toBe('FORBIDDEN');
+    expect(dataOf(await deletePost(team.member.token, byMember.id))).toEqual({ ok: true });
     expect(dataOf(await deletePost(team.member.token, another.id))).toEqual({ ok: true });
     expect(errorCodeOf(await deletePost(team.member.token, another.id))).toBe('BOARD_POST_NOT_FOUND');
 
@@ -209,7 +210,7 @@ describe('team board: posts', () => {
     const asAdmin = dataOf(await openPost(team, team.admin.token, post.id));
     const asThird = dataOf(await openPost(team, team.third.token, post.id));
 
-    expect([asAdmin.mine, asAdmin.canEdit, asAdmin.canDelete]).toEqual([false, false, true]);
+    expect([asAdmin.mine, asAdmin.canEdit, asAdmin.canDelete]).toEqual([false, false, false]);
     expect([asThird.mine, asThird.canEdit, asThird.canDelete]).toEqual([false, false, false]);
   });
 
@@ -258,11 +259,11 @@ describe('team board: comments', () => {
       isNew: false,
     });
     const asAdmin = dataOf(await openPost(team, team.admin.token, post.id));
-    expect(asAdmin.comments.map((c) => c.canDelete)).toEqual([true, true]);
+    expect(asAdmin.comments.map((c) => c.canDelete)).toEqual([false, false]);
     expect((await listPosts(team, team.member.token)).items[0]?.commentCount).toBe(2);
   });
 
-  test('the comment author or the team admin can delete a comment', async () => {
+  test('only the comment author can delete a comment, not even the team admin', async () => {
     const post = await writePost(team, team.member.token);
     const withTwo = await comment(team, team.third.token, post.id, '하나');
     await comment(team, team.third.token, post.id, '둘');
@@ -270,11 +271,12 @@ describe('team board: comments', () => {
 
     // 글쓴이라도 남의 댓글은 지울 수 없다.
     expect(errorCodeOf(await deleteComment(team.member.token, post.id, first?.id ?? ''))).toBe('FORBIDDEN');
-    const afterAdmin = dataOf(await deleteComment(team.admin.token, post.id, first?.id ?? ''));
+    expect(errorCodeOf(await deleteComment(team.admin.token, post.id, first?.id ?? ''))).toBe('FORBIDDEN');
+    const afterFirst = dataOf(await deleteComment(team.third.token, post.id, first?.id ?? ''));
     const afterOwner = dataOf(await deleteComment(team.third.token, post.id, second?.id ?? ''));
 
     expect(withTwo.comments).toHaveLength(1);
-    expect(afterAdmin.comments.map((c) => c.body)).toEqual(['둘']);
+    expect(afterFirst.comments.map((c) => c.body)).toEqual(['둘']);
     expect(afterOwner.comments).toEqual([]);
     expect(errorCodeOf(await deleteComment(team.third.token, post.id, second?.id ?? ''))).toBe('BOARD_COMMENT_NOT_FOUND');
   });

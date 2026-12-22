@@ -29,11 +29,11 @@ describe('dates', () => {
 });
 
 describe('text input', () => {
-  it('keeps feedback text inside the character and line limits while typing', () => {
+  it('keeps feedback text inside the character limit while typing, however many lines it has', () => {
     const L = OPERATOR_LIMITS;
     expect(cleanFeedbackText('a'.repeat(L.feedbackBodyMax + 10))).toHaveLength(L.feedbackBodyMax);
-    const lines = Array.from({ length: L.feedbackBodyLinesMax + 2 }, (_, index) => String(index));
-    expect(cleanFeedbackText(lines.join('\r\n')).split('\n')).toHaveLength(L.feedbackBodyLinesMax);
+    const lines = Array.from({ length: 40 }, (_, index) => String(index));
+    expect(cleanFeedbackText(lines.join('\r\n')).split('\n')).toHaveLength(40);
     expect(cleanFeedbackText('탭\t글')).toBe('탭 글');
     expect(counterText('가나다', 500)).toBe('3 / 500자');
   });

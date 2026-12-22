@@ -55,10 +55,9 @@ describe('team space: when people and teams go away', () => {
     expect(page.items.find((item) => item.id === ownPost.id)?.authorNickname).toBe('member_1');
     const opened = dataOf(await openPost(team, team.admin.token, adminPost.id));
     expect(opened.comments.map((c) => [c.authorNickname, c.body])).toEqual([['member_1', '떠날 사람의 댓글']]);
-    // 떠난 사람의 글은 팀 관리자가 치울 수 있다.
-    expect(dataOf(await call(team.ctx, 'DELETE', `/board/posts/${ownPost.id}`, { token: team.admin.token }))).toEqual({
-      ok: true,
-    });
+    // 떠난 사람의 글도 팀 관리자는 지울 수 없다: 지우기는 글쓴이만 한다.
+    const refused = await call(team.ctx, 'DELETE', `/board/posts/${ownPost.id}`, { token: team.admin.token });
+    expect(refused.body.success ? null : refused.body.error.code).toBe('FORBIDDEN');
     // 이제 팀이 없으니 게시판도 못 본다.
     const gone = await call(team.ctx, 'GET', '/board/posts', { token: team.member.token });
     expect(gone.body.success ? null : gone.body.error.code).toBe('NOT_IN_TEAM');

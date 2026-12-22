@@ -93,26 +93,17 @@ export const NOTICE_TAGS: Readonly<Record<NoticeStatus, TagSpec>> = {
   withdrawn: { label: '내림', tone: 'line' },
 };
 
-/** 공지 보기의 한 줄 설명: 지금 사용자에게 어떻게 보이는지 */
-export const NOTICE_STATE_HINTS: Readonly<Record<NoticeStatus, string>> = {
-  active: '사용자에게 보이고 있습니다. 내리면 바로 사라집니다.',
-  withdrawn: '내린 공지라 사용자에게 보이지 않습니다. 삭제만 할 수 있습니다.',
-};
-
 /** 내린 공지만 지울 수 있고, 내린 공지는 지우는 것밖에 할 수 없다(서버도 같은 규칙으로 막는다). */
 export const canDeleteNotice = (status: NoticeStatus): boolean => status === 'withdrawn';
 
 /** 입력칸 아래의 글자 수 (예: 23 / 500자) */
 export const counterText = (value: string, max: number): string => `${value.length} / ${max}자`;
 
-/** 여러 줄 입력칸: 줄바꿈을 \n으로, 탭을 빈칸으로 바꾸고, 줄 수와 글자 수 제한을 넘는 부분은 받지 않는다. */
-export function cleanText(text: string, max: number, lines: number): string {
-  const normalized = text.replace(/\r\n?/g, '\n').replace(/\t/g, ' ');
-  return normalized.split('\n').slice(0, lines).join('\n').slice(0, max);
-}
+/** 여러 줄 입력칸: 줄바꿈을 \n으로, 탭을 빈칸으로 바꾸고, 글자 수 제한을 넘는 부분은 받지 않는다. */
+export const cleanText = (text: string, max: number): string =>
+  text.replace(/\r\n?/g, '\n').replace(/\t/g, ' ').slice(0, max);
 
-export const cleanFeedbackText = (text: string): string =>
-  cleanText(text, OPERATOR_LIMITS.feedbackBodyMax, OPERATOR_LIMITS.feedbackBodyLinesMax);
+export const cleanFeedbackText = (text: string): string => cleanText(text, OPERATOR_LIMITS.feedbackBodyMax);
 
 // ---------- 글타래 ----------
 
@@ -129,7 +120,7 @@ export function talkStamp(value: string, now: number = Date.now()): string {
   return `${stamp.startsWith(thisYear) ? date.slice(5) : date} ${stamp.slice(11, 16)}`;
 }
 
-/** 이어 쓰는 입력칸에 한 번에 보이는 줄 수. 더 긴 글(feedbackBodyLinesMax줄까지)은 입력칸 안에서 넘겨 본다. */
+/** 이어 쓰는 입력칸에 한 번에 보이는 줄 수. 더 긴 글은 입력칸 안에서 넘겨 본다. */
 export const TALK_COMPOSER_ROWS = 4;
 const TALK_LINE_HEIGHT = 18;
 const TALK_GAP = 8;

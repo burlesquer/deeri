@@ -9,6 +9,7 @@ import { Notice } from '../../../shared/ui/Notice';
 import { Pager } from '../../../shared/ui/Pager';
 import { postDateTime } from '../team-space/board-format';
 import { LoadGuard } from '../welfare/parts';
+import { NOTICE_BODY_MAX_HEIGHT } from './notice-layout';
 import { NOTICE_LIST_PAGE_SIZE, shortDate } from './support-format';
 
 /** 공지를 쓴 사람은 언제나 운영자다(이름은 내려오지 않는다). */
@@ -66,7 +67,9 @@ export function NoticeList({ onClose }: NoticeListProps) {
             <span>{postDateTime(opened.publishedAt)}</span>
           </p>
         </section>
-        <div className="space-post-body space-wrap">{opened.body}</div>
+        <div className="space-post-body space-wrap notice-body" style={{ maxHeight: NOTICE_BODY_MAX_HEIGHT }} tabIndex={0}>
+          {opened.body}
+        </div>
       </div>
     );
   }

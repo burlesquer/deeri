@@ -902,3 +902,8 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* 재인증: 개발자 콘솔 버튼은 「인증」과 같은 오른쪽 끝에 둔다. */
+.asana-console-row {
+  justify-content: flex-end;
+}

@@ -13,6 +13,14 @@ import { z } from 'zod';
  *   - 그 뒤로는 올린 것 가운데 아직 보지 않은 gid를 올린 순서대로 돌려준다.
  *   - 올리지 않은 gid의 기록은 지운다(끝났거나 참석자에서 빠진 회의). 다시 참석자가 되면 새 회의로 친다.
  * POST /asana/meetings/seen  { gid }   -> { ok: true }   (그 회의 하나를 본 것으로 적는다. 여러 번 불러도 같다)
+ *
+ * 참석자에게 바로 알리기 (서버는 여전히 아사나를 부르지 않는다)
+ * PUT    /asana/account  { gid } -> { ok: true }   내 아사나 계정 번호(사용자 gid)를 적어 둔다. 토큰은 올리지 않는다. 여러 번 불러도 같다.
+ * DELETE /asana/account          -> { ok: true }   인증을 풀었다: 적어 둔 번호를 지운다.
+ * POST   /asana/meetings/notify  { gids } -> { ok: true }
+ *   - Deeri에서 회의를 잡거나 고친 앱이 참석자의 아사나 계정 번호를 올린다. 서버는 그 번호를 적어 둔 Deeri 사용자의
+ *     열린 앱에 신호(signals.ts의 'asana')만 보낸다. 받은 앱이 아사나에서 직접 읽어 느낌표를 정한다.
+ *   - 회의의 내용도, 누가 참석자인지도 서버에 남지 않는다. 부른 사람 자신에게는 보내지 않는다.
  */
 
 export const ASANA_MEETING_LIMITS = {
@@ -31,6 +39,14 @@ export type AsanaMeetingSyncRequest = z.infer<typeof asanaMeetingSyncSchema>;
 
 export const asanaMeetingSeenSchema = z.object({ gid: asanaMeetingGidSchema });
 export type AsanaMeetingSeenRequest = z.infer<typeof asanaMeetingSeenSchema>;
+
+export const asanaAccountSchema = z.object({ gid: asanaMeetingGidSchema });
+export type AsanaAccountRequest = z.infer<typeof asanaAccountSchema>;
+
+/** 한 회의의 참석자 수 한도(앱의 ASANA_LIMITS.attendeesMax)와 같다. */
+export const ASANA_NOTIFY_MAX = 30;
+export const asanaMeetingNotifySchema = z.object({ gids: z.array(asanaMeetingGidSchema).max(ASANA_NOTIFY_MAX) });
+export type AsanaMeetingNotifyRequest = z.infer<typeof asanaMeetingNotifySchema>;
 
 export const asanaMeetingNewsDtoSchema = z.object({
   /** 아직 보지 않은 회의의 gid */

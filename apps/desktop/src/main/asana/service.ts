@@ -49,6 +49,8 @@ export interface AsanaServiceOptions {
 
 export interface AsanaService {
   overview(userId: string): Promise<AsanaOverview>;
+  /** 인증한 아사나 계정 번호. 인증 전이거나 재인증이 필요하면 null. 아사나에 묻지 않는다. */
+  userGid(userId: string): Promise<string | null>;
   account(userId: string): Promise<AsanaAccountView>;
   verify(userId: string, token: string): Promise<Result<AsanaAccountView>>;
   /** 인증 해제: 이 PC의 토큰만 지운다. 아사나의 토큰은 그대로이므로 사용자가 개발자 콘솔에서 따로 지운다. */
@@ -279,6 +281,10 @@ export function createAsanaService({ client, vault, onChanged, now = () => new D
   return {
     async overview(userId) {
       return { status: toView(await vault.load(userId)).status };
+    },
+    async userGid(userId) {
+      const stored = await vault.load(userId);
+      return stored && !stored.invalid ? stored.userGid : null;
     },
     async account(userId) {
       return toView(await vault.load(userId));

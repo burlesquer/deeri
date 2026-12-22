@@ -8,7 +8,7 @@ import {
 /**
  * 공지 화면의 높이 예산. (순수 계산)
  * 패널 창은 800px을 넘지 못하고 공지 화면에는 스크롤이 생겨서는 안 되므로, 글자 수·줄 수 제한(OPERATOR_LIMITS)이 만드는
- * 가장 긴 공지가 보기와 쓰기 화면에 들어가는지 여기서 계산한다. 제한을 늘릴 때는 이 계산(notice-layout.test.ts)이 통과해야 한다.
+ * 가장 긴 공지가 공지 보기에 들어가는지 여기서 계산한다. 제한을 늘릴 때는 이 계산(notice-layout.test.ts)이 통과해야 한다.
  * 값은 team.css / team-space.css / support.css / controls.css / ui.css의 치수와 같아야 한다.
  */
 const L = OPERATOR_LIMITS;
@@ -42,20 +42,22 @@ const sum = (sections: readonly number[], gap: number = GAP): number =>
 export const noticeTitleLines = (): number => Math.ceil(L.noticeTitleMax / charsPerLine(TITLE_TEXT_WIDTH));
 
 /** 공지 보기의 가장 많은 내용 줄 수: 쓰기 화면이 공지 보기에서 접히는 줄로 세어 제한한다. */
-export const noticeBodyWorstLines = (): number => L.noticeBodyLinesMax;
+export const NOTICE_BODY_VIEW_LINES = L.noticeBodyLinesMax;
+/** 내용 상자의 가장 큰 높이(px): 줄 계산이 글꼴과 어긋나 한두 줄 넘친 글도 화면을 넘지 않고 상자 안에서 넘겨 본다(.notice-body) */
+export const NOTICE_BODY_MAX_HEIGHT = BODY_CHROME + NOTICE_BODY_VIEW_LINES * TEXT_LINE_HEIGHT;
 
-/** 내용 입력칸의 줄 수: 입력칸은 글꼴이 작아 공지 보기보다 늦게 접히므로, 같은 줄 수면 스크롤 없이 보인다. */
-export const noticeTextareaRows = (): number => L.noticeBodyLinesMax;
+/** 내용 입력칸의 줄 수: 쓰기 화면에 들어가는 가장 큰 값. 줄바꿈이 많아 더 긴 글은 입력칸 안에서 넘겨 본다. */
+export const noticeTextareaRows = (): number => 18;
 
 /**
  * 공지 보기 화면의 높이(내용 부분). 읽는 사람(내 정보 › 앱 정보 › 공지)은 탭 아래에 제목 상자와 내용뿐이고,
- * 운영자(운영 › 공지)는 탭 아래에 동작 줄(고치기·내리기)과 안내 두 줄이 더 붙는다.
+ * 운영자(운영 › 공지)는 탭 아래에 동작 줄(고치기·내리기 또는 삭제)이 더 붙는다.
  */
 export function noticeViewHeight(viewer: 'reader' | 'operator'): number {
   const head = HEAD_CHROME + Math.max(noticeTitleLines() * BODY_LINE, 32) + GAP + SMALL_LINE;
-  const body = BODY_CHROME + noticeBodyWorstLines() * TEXT_LINE_HEIGHT;
+  const body = NOTICE_BODY_MAX_HEIGHT;
   if (viewer === 'reader') return PROFILE_TABS + sum([head, body]);
-  return OPERATOR_TABS + sum([head, body, SMALL_BUTTON_ROW, SMALL_LINE, SMALL_LINE]);
+  return OPERATOR_TABS + sum([head, body, SMALL_BUTTON_ROW]);
 }
 
 /** 입력칸 하나: 이름 줄 18 + 간격 4 + 입력칸 + 간격 4 + 글자 수 줄 18 */

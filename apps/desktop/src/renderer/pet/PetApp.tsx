@@ -4,10 +4,12 @@ import { menuOffsetOf, petAnchorAt } from '../../common/pet-layout';
 import { petScaleOf } from '../../common/pet-zoom';
 import { useSession } from '../shared/hooks/useSession';
 import { CharacterSprite } from '../shared/sprite/CharacterSprite';
+import { PetAlertMark } from './PetAlertMark';
 import { armbandsFor } from '../shared/sprite/compose';
 import { askedItemId } from './bubble-state';
 import { MenuChip } from './MenuChip';
-import { effectiveLevel, menuItems, menuStep, type MenuItem, type MenuLevel } from './menu-items';
+import { effectiveLevel, hasMenuAlert, menuItems, menuStep, type MenuItem, type MenuLevel, type MenuState } from './menu-items';
+import type { PetSignal } from '../../common/api';
 import {
   NO_MENU_MEMORY,
   panelHiddenStep,
@@ -112,32 +114,41 @@ export function PetApp() {
     setFocusFirst(false);
   }, [open]);
 
-  const items = useMemo(
-    () =>
-      menuItems({
-        user,
-        level: shownLevel,
-        requestCount,
-        overview: welfare.overview,
-        asana: asana.status,
-        asanaNews: asana.newMeetings,
-        mailplug: mailplug.status,
-        assets: assets.overview,
-        weeklyReport: weeklyReport.overview,
-        parking: parking.overview,
-        teamSpace: teamSpace.overview,
-        support: support.overview,
-        prefs,
-      }),
+  const menuState = useMemo<MenuState>(
+    () => ({
+      user,
+      level: shownLevel,
+      requestCount,
+      overview: welfare.overview,
+      asana: asana.status,
+      asanaNews: asana.newMeetings,
+      mailplug: mailplug.status,
+      assets: assets.overview,
+      weeklyReport: weeklyReport.overview,
+      parking: parking.overview,
+      teamSpace: teamSpace.overview,
+      support: support.overview,
+      prefs,
+    }),
     [user, shownLevel, requestCount, welfare.overview, asana.status, asana.newMeetings, mailplug.status, assets.overview, weeklyReport.overview, parking.overview, teamSpace.overview, support.overview, prefs],
   );
+  const items = useMemo(() => menuItems(menuState), [menuState]);
+  // 메뉴를 접어 둔 동안 알림이 있으면 캐릭터 위에 느낌표를 띄운다. 메뉴를 펼치면 칩의 느낌표가 대신한다.
+  // 잠들 때는 z가 떠오르는 자리와 겹치고, 말하는 동안에는 말풍선 꼬리에 붙으므로 그때는 거둔다.
+  const hasAlert = useMemo(() => hasMenuAlert(menuState), [menuState]);
+  const showAlert = hasAlert && !open && awake && bubble.state.phase === 'hidden';
 
-  /** 메뉴를 열 때만 묻는다. 뒤에서 주기적으로 묻지 않는다. */
-  const refreshOnOpen = useCallback(async (): Promise<void> => {
+  /** 내 소속과 역할, 승인을 기다리는 가입 요청 수 */
+  const refreshTeam = useCallback(async (): Promise<void> => {
     // 서버가 늦게 켜진 경우를 위해, 세션 복원을 다시 시도한다.
     await window.deeri.session.refresh().catch(() => null);
     const count = await window.deeri.team.requestCount().catch(() => null);
     if (count?.ok) setRequestCount(count.data);
+  }, []);
+
+  /** 메뉴를 열 때 묻는다. 뒤에서 주기적으로 묻지 않는다: 그사이 바뀐 것은 서버가 신호로 알린다(아래). */
+  const refreshOnOpen = useCallback(async (): Promise<void> => {
+    await refreshTeam();
     refreshWelfare();
     refreshAsana();
     refreshMailplug();
@@ -146,7 +157,24 @@ export function PetApp() {
     refreshParking();
     refreshTeamSpace();
     refreshSupport();
-  }, [refreshWelfare, refreshAsana, refreshMailplug, refreshAssets, refreshWeeklyReport, refreshParking, refreshTeamSpace, refreshSupport]);
+  }, [refreshTeam, refreshWelfare, refreshAsana, refreshMailplug, refreshAssets, refreshWeeklyReport, refreshParking, refreshTeamSpace, refreshSupport]);
+
+  // 서버가 무언가 바뀌었다고 알리면 그 기능의 요약만 다시 받는다. 메뉴를 접어 둔 동안에도 캐릭터 위 느낌표가 제때 뜬다.
+  useEffect(() => {
+    const byTopic: Record<PetSignal, () => void> = {
+      all: () => void refreshOnOpen(),
+      // 가입이 승인됐거나 역할이 바뀌었을 수 있다: 내 소속부터 다시 받는다(메뉴를 펼칠 때는 하지 않는 일이다).
+      team: () => void window.deeri.me.refresh().catch(() => null).then(refreshTeam),
+      'team-space': refreshTeamSpace,
+      support: refreshSupport,
+      parking: refreshParking,
+      'weekly-report': refreshWeeklyReport,
+      assets: refreshAssets,
+      welfare: refreshWelfare,
+      asana: refreshAsana,
+    };
+    return window.deeri.pet.onSignal((topic) => byTopic[topic]?.());
+  }, [refreshOnOpen, refreshTeam, refreshWelfare, refreshAsana, refreshAssets, refreshWeeklyReport, refreshParking, refreshTeamSpace, refreshSupport]);
 
   // 패널이 닫히면(X, Esc, 로그인 뒤 앱이 닫은 경우 모두) 메뉴를 보던 단계로 다시 펼친다.
   // 펼칠 때는 평소 메뉴를 열 때처럼 배지와 잠금을 새로 받고, 초점은 옮기지 않는다(focusFirst는 false인 채다).
@@ -279,7 +307,7 @@ export function PetApp() {
             data-hit
             // 캐릭터는 마우스로만 다룬다: Tab으로 초점이 오지 않고 초점 테두리도 그리지 않는다.
             tabIndex={-1}
-            aria-label={pins.character ? 'Deeri 비서: 누르면 메뉴 (자리 고정됨)' : 'Deeri 비서: 누르면 메뉴, 끌면 이동'}
+            aria-label={`${pins.character ? 'Deeri 비서: 누르면 메뉴 (자리 고정됨)' : 'Deeri 비서: 누르면 메뉴, 끌면 이동'}${showAlert ? ' · 확인할 알림이 있습니다' : ''}`}
             aria-expanded={open}
             aria-controls="pet-menu"
             disabled={!awake}
@@ -292,7 +320,9 @@ export function PetApp() {
               armbands={armbandsFor(user?.team)}
               scale={PET_SCALE}
               float={awake}
-            />
+            >
+              {showAlert && <PetAlertMark />}
+            </CharacterSprite>
           </button>
           <SpeechBubble state={bubble.state} side={bubbleSide} onDismiss={bubble.dismiss} />
         </div>

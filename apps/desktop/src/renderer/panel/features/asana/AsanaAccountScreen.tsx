@@ -3,7 +3,7 @@ import { ASANA_LIMITS, ASANA_TOKEN_PAGE_URL, asanaVerifySchema, type AsanaAccoun
 import { NEEDS_ASANA_ACCOUNT_NOTICE, NEEDS_ASANA_REVERIFY_NOTICE } from '../../../../common/asana-access';
 import { firstError } from '../../../../common/validation';
 import { useRequest } from '../../../shared/hooks/useRequest';
-import { AlertMark } from '../../../shared/ui/AlertMark';
+import { AuthMark } from '../../../shared/ui/AuthMark';
 import { Button } from '../../../shared/ui/Button';
 import { ErrorNotice } from '../../../shared/ui/ErrorNotice';
 import { CancelButton } from '../../../shared/ui/CancelButton';
@@ -84,10 +84,12 @@ interface TokenFormProps {
   onSubmit: (token: string) => void;
   /** 재인증이면 그만둘 수 있다: 제목 줄과 「취소」가 보인다. */
   onCancel?: () => void;
+  /** 토큰을 다시 넣는 사람에게: 입력칸 위에 개발자 콘솔로 가는 줄을 둔다(처음 등록할 때는 TokenGuide가 안내한다). */
+  withConsole?: boolean;
 }
 
 /** 토큰 입력 폼. 보낸 토큰은 화면 상태에 남기지 않는다. */
-function TokenForm({ label, busy, onSubmit, onCancel }: TokenFormProps) {
+function TokenForm({ label, busy, onSubmit, onCancel, withConsole }: TokenFormProps) {
   const [token, setToken] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -104,6 +106,13 @@ function TokenForm({ label, busy, onSubmit, onCancel }: TokenFormProps) {
   return (
     <form className="stack stack-tight" onSubmit={submit} noValidate>
       {onCancel && <FormTitle title={REVERIFY_TITLE} />}
+      {withConsole && (
+        <div className="verify-actions asana-console-row">
+          <Button variant="primary" onClick={() => window.deeri.asana.openTokenPage()}>
+            개발자 콘솔 열기 ↗
+          </Button>
+        </div>
+      )}
       <TextField
         label={label}
         type="password"
@@ -169,7 +178,7 @@ export function AsanaAccountScreen({ notice, navigate }: ScreenProps) {
       <LoadGuard empty={account === null} loading={loading} error={error} onRetry={reload}>
         {invalid && (
           <p className="welfare-blocked" role="alert">
-            <AlertMark label="토큰 확인이 필요합니다" />
+            <AuthMark label="토큰 확인이 필요합니다" />
             <span>{REVERIFY_WARNING}</span>
           </p>
         )}
@@ -209,6 +218,7 @@ export function AsanaAccountScreen({ notice, navigate }: ScreenProps) {
             busy={verifying.busy}
             onSubmit={(token) => void submit(token)}
             onCancel={!mustVerify ? () => setReverifying(false) : undefined}
+            withConsole={verified !== null}
           />
         )}
       </LoadGuard>

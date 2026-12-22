@@ -173,6 +173,7 @@ const api: DeeriApi = {
     cut: () => invoke(IPC.petCut),
     onCut: (listener) => subscribe(IPC.petCutChanged, listener),
     onPanelHidden: (listener) => subscribe(IPC.petPanelHidden, () => listener()),
+    onSignal: (listener) => subscribe(IPC.petSignal, listener),
     onTold: (listener) => subscribe(IPC.petTold, listener),
   },
   panel: {

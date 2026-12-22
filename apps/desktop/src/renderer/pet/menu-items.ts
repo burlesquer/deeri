@@ -41,11 +41,15 @@ export type MenuAction =
   /** 처음 메뉴로 돌아간다. */
   | { kind: 'back' };
 
+/**
+ * 칩에 붙는 표시는 두 가지뿐이다. 한 칩에는 하나만 붙고, 겹치면 자물쇠가 먼저다.
+ * 메뉴를 접어 둔 동안 캐릭터 위에 뜨는 것은 느낌표뿐이다(hasMenuAlert).
+ */
 export type MenuBadge =
-  /** 노란 느낌표: 확인하거나 처리할 것이 있다. */
-  | { kind: 'alert'; label: string }
-  /** 숫자: 승인을 기다리는 가입 요청이나 주차 신청의 수 */
-  | { kind: 'count'; text: string; label: string };
+  /** 자물쇠: 인증하거나 팀에 들어가야 이 기능을 쓸 수 있다. */
+  | { kind: 'auth'; label: string }
+  /** 느낌표: 들어가면 할 일, 새 소식, 승인을 기다리는 것이 있다. */
+  | { kind: 'alert'; label: string };
 
 export interface MenuItem {
   id: string;
@@ -121,6 +125,10 @@ const panelItem = (route: PanelRoute, label: string, icon: IconName): MenuItem =
   item(route, label, icon, { kind: 'panel', route });
 
 const alert = (on: boolean, label: string): MenuBadge | null => (on ? { kind: 'alert', label } : null);
+const auth = (on: boolean, label: string): MenuBadge | null => (on ? { kind: 'auth', label } : null);
+/** 처음 메뉴의 칩이 하위 메뉴를 따라간다: 자물쇠가 하나라도 있으면 그 자물쇠, 아니면 느낌표가 있을 때 느낌표 */
+const rollUp = (children: readonly MenuItem[], alertLabel: string): MenuBadge | null =>
+  children.find((child) => child.badge?.kind === 'auth')?.badge ?? alert(children.some((child) => child.badge !== null), alertLabel);
 
 /** 펫을 재워 화면에서 치운다. 로그인 여부와 상관없이 항상 맨 끝에 온다. */
 const HIDE_ITEM: MenuItem = item('hide', '숨기기', 'sleep', { kind: 'hide' });
@@ -169,7 +177,7 @@ export function welfareMenuItems(user: UserDto | null, overview: WelfareOverview
       alert(Boolean(badges?.transactions || badges?.capture), '확인할 내역이 있습니다'),
     ),
     welfareItem('welfare-alarms', '알림', 'bell', access, null),
-    welfareItem('welfare-account', '계정', 'key', access, alert(Boolean(badges?.account), '우리카드 인증이 필요합니다')),
+    welfareItem('welfare-account', '계정', 'key', access, auth(Boolean(badges?.account), '우리카드 인증이 필요합니다')),
     ...(access.isManager
       ? [
           welfareItem('welfare-download', '취합', 'down', access, null),
@@ -186,12 +194,11 @@ export function welfareMenuItems(user: UserDto | null, overview: WelfareOverview
   ];
 }
 
-/** 처음 메뉴의 복리후생비 칩: 팀이 없으면 잠기고, 하위 메뉴에 느낌표가 하나라도 있으면 여기에도 붙는다. */
+/** 처음 메뉴의 복리후생비 칩: 팀이 없으면 잠기고, 하위 메뉴에 표시가 하나라도 있으면 여기에도 붙는다(인증이 먼저). */
 function welfareEntry(user: UserDto, overview: WelfareOverviewDto | null): MenuItem {
   const entry = item(WELFARE_MENU_ID, '복리후생비', 'coin', { kind: 'submenu', level: 'welfare' });
   if (!user.team) return locked(entry, 'no-team');
-  const pending = welfareMenuItems(user, overview).some((child) => child.badge !== null);
-  return { ...entry, badge: alert(pending, '복리후생비에 확인할 것이 있습니다') };
+  return { ...entry, badge: rollUp(welfareMenuItems(user, overview), '복리후생비에 확인할 것이 있습니다') };
 }
 
 /** 아사나 하위 메뉴 칩이 잠긴 이유. 토큰이 없거나 막혔으면 계정만 열린다. (resolveAsanaRoute와 같은 규칙) */
@@ -202,7 +209,7 @@ export function asanaLockReason(route: AsanaRoute, status: AsanaStatus | null): 
 }
 
 const asanaAccountBadge = (status: AsanaStatus | null): MenuBadge | null =>
-  alert(status === 'none' || status === 'invalid', status === 'invalid' ? '아사나 재인증이 필요합니다' : '아사나 계정을 등록해 주세요');
+  auth(status === 'none' || status === 'invalid', status === 'invalid' ? '아사나 재인증이 필요합니다' : '아사나 계정을 등록해 주세요');
 
 export const ASANA_NEWS_LABEL = '새로 참석하게 된 회의가 있습니다';
 
@@ -237,7 +244,7 @@ export function mailplugLockReason(route: MailplugRoute, status: MailplugStatus 
 
 export const MAILPLUG_LOGIN_ALERT_LABEL = '메일플러그 로그인이 필요합니다';
 const mailplugAccountBadge = (status: MailplugStatus | null): MenuBadge | null =>
-  alert(status === 'none' || status === 'expired', MAILPLUG_LOGIN_ALERT_LABEL);
+  auth(status === 'none' || status === 'expired', MAILPLUG_LOGIN_ALERT_LABEL);
 
 /** 메일플러그 하위 메뉴: 연차, 계정, 뒤로 가기 */
 export function mailplugMenuItems(status: MailplugStatus | null): readonly MenuItem[] {
@@ -290,22 +297,22 @@ export const PARKING_ACCOUNT_ALERT_LABEL = '주차 계정 인증이 필요합니
 export const PARKING_RESULT_ALERT_LABEL = '처리된 주차 신청이 있습니다';
 const PARKING_BADGE_MAX = 99;
 
-/** 주차 관리자에게: 승인을 기다리는 신청 수 */
+/** 주차 관리자에게: 승인을 기다리는 신청이 있다. 몇 건인지는 읽는 말에만 담는다. */
 function parkingPendingBadge(count: number): MenuBadge | null {
   if (count <= 0) return null;
   const text = count > PARKING_BADGE_MAX ? `${PARKING_BADGE_MAX}+` : String(count);
-  return { kind: 'count', text, label: `승인을 기다리는 주차 신청 ${text}건` };
+  return { kind: 'alert', label: `승인을 기다리는 주차 신청 ${text}건` };
 }
 
 const isParkingManager = (user: UserDto | null): boolean => user?.team?.parkingManager ?? false;
 const parkingAccountBadge = (overview: ParkingOverviewDto | null): MenuBadge | null =>
-  alert(overview !== null && overview.account !== 'verified', PARKING_ACCOUNT_ALERT_LABEL);
+  auth(overview !== null && overview.account !== 'verified', PARKING_ACCOUNT_ALERT_LABEL);
 const parkingResultBadge = (overview: ParkingOverviewDto | null): MenuBadge | null =>
   alert((overview?.unseenCount ?? 0) > 0, PARKING_RESULT_ALERT_LABEL);
 
 /**
  * 주차 하위 메뉴: 신청, 관리, (주차 관리자만) 계정, 뒤로 가기.
- * 신청에는 내 신청이 처리됐다는 느낌표가, 관리에는 (주차 관리자에게) 승인을 기다리는 신청 수가 붙는다.
+ * 신청에는 내 신청이 처리됐다는 느낌표가, 관리에는 (주차 관리자에게) 승인을 기다리는 신청이 있다는 느낌표가 붙는다.
  */
 export function parkingMenuItems(user: UserDto | null, overview: ParkingOverviewDto | null): readonly MenuItem[] {
   const manager = isParkingManager(user);
@@ -322,7 +329,7 @@ export function parkingMenuItems(user: UserDto | null, overview: ParkingOverview
 }
 
 /**
- * 처음 메뉴의 주차 칩: 팀이 없으면 잠긴다. 주차 관리자에게는 계정 인증이 필요하면 느낌표, 아니면 기다리는 신청 수가 붙고,
+ * 처음 메뉴의 주차 칩: 팀이 없으면 잠긴다. 주차 관리자에게는 계정 인증이 필요하면 자물쇠, 아니면 기다리는 신청이 있을 때 느낌표가 붙고,
  * 그 밖에는 내 신청이 처리됐을 때 느낌표가 붙는다. (칩 하나에는 배지가 하나뿐이다.)
  */
 function parkingEntry(user: UserDto, overview: ParkingOverviewDto | null): MenuItem {
@@ -358,10 +365,10 @@ function weeklyReportEntry(user: UserDto, overview: WeeklyReportOverviewDto | nu
   return { ...entry, badge: alert(overview?.badge === true, WEEKLY_REPORT_ALERT_LABEL) };
 }
 
-/** 관리자에게만, 승인을 기다리는 가입 요청 수를 팀원 칩(과 처음 메뉴의 팀 칩)에 붙인다. */
+/** 관리자에게만, 승인을 기다리는 가입 요청이 있다는 느낌표를 팀원 칩(과 처음 메뉴의 팀 칩)에 붙인다. */
 function teamBadge(user: UserDto, requestCount: number): MenuBadge | null {
   const text = isTeamAdmin(user) ? requestBadge(requestCount) : null;
-  return text ? { kind: 'count', text, label: `가입 요청 ${text}건` } : null;
+  return text ? { kind: 'alert', label: `가입 요청 ${text}건` } : null;
 }
 
 export const TEAM_JOIN_ALERT_LABEL = '팀을 만들거나 들어가 주세요';
@@ -391,17 +398,17 @@ export function teamMenuItems(
   const news = inTeam ? overview : null;
   const members = panelItem('team', '팀원', 'face');
   return [
-    { ...members, badge: inTeam ? teamBadge(user, requestCount) : alert(true, TEAM_JOIN_ALERT_LABEL) },
+    { ...members, badge: inTeam ? teamBadge(user, requestCount) : auth(true, TEAM_JOIN_ALERT_LABEL) },
     teamSpaceItem('team-board', '게시판', 'list', inTeam, alert(boardHasNews(news), BOARD_ALERT_LABEL)),
     teamSpaceItem('team-schedule', '일정', 'cal', inTeam, alert(scheduleHasNews(news), SCHEDULE_ALERT_LABEL)),
     BACK_ITEM,
   ];
 }
 
-/** 처음 메뉴의 팀 칩: 팀이 없으면 느낌표, 새 글·새 일정이 있으면 느낌표, 아니면 (관리자에게) 가입 요청 수 */
+/** 처음 메뉴의 팀 칩: 팀이 없으면 자물쇠, 새 글·새 일정이 있거나 (관리자에게) 가입 요청이 있으면 느낌표 */
 function teamEntry(user: UserDto, requestCount: number, overview: TeamSpaceOverviewDto | null): MenuItem {
   const entry = item(TEAM_MENU_ID, '팀', 'flag', { kind: 'submenu', level: 'team' });
-  if (!user.team) return { ...entry, badge: alert(true, TEAM_JOIN_ALERT_LABEL) };
+  if (!user.team) return { ...entry, badge: auth(true, TEAM_JOIN_ALERT_LABEL) };
   const news = boardHasNews(overview) || scheduleHasNews(overview);
   return { ...entry, badge: news ? alert(true, TEAM_NEWS_ALERT_LABEL) : teamBadge(user, requestCount) };
 }
@@ -497,3 +504,11 @@ export function menuStep(chosen: MenuItem): MenuStep {
 
 /** 팀 관리자에게는 주장 완장을 채운다. */
 export const isTeamAdmin = (user: UserDto | null): boolean => user?.team?.role === 'admin';
+
+/**
+ * 메뉴를 접어 둔 동안 캐릭터 위에 느낌표를 띄울지. 처음 메뉴에 보이는 칩만 본다: 숨긴 칩의 느낌표는 세지 않는다.
+ * 자물쇠(인증)는 세지 않는다: 메뉴 안에서만 보인다.
+ */
+export function hasMenuAlert(state: MenuState): boolean {
+  return menuItems({ ...state, level: 'main' }).some((entry) => entry.badge?.kind === 'alert');
+}

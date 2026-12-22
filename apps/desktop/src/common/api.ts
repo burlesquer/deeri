@@ -97,6 +97,9 @@ import type { PetVisibility } from './pet-visibility';
 import type { PanelLocation, PanelRoute } from './routes';
 
 export type Unsubscribe = () => void;
+
+/** 펫 창이 받는 신호: 서버가 알린 주제, 또는 연결이 다시 붙어 전부 다시 받아야 하는 때 */
+export type PetSignal = import('@deeri/shared').SignalTopic | 'all';
 export interface Done {
   ok: true;
 }
@@ -338,6 +341,8 @@ export interface DeeriApi {
     onCut(listener: (cut: { x: number; y: number }) => void): Unsubscribe;
     /** 패널 창이 닫혔다(X, Esc, 앱이 닫은 경우 모두). 메뉴를 보던 자리로 다시 펼치는 데 쓴다. */
     onPanelHidden(listener: () => void): Unsubscribe;
+    /** 서버가 밀어 준 신호. 그 주제의 요약을 다시 받는다. 'all'은 연결이 끊겼다 다시 붙은 때라 전부 다시 받는다. */
+    onSignal(listener: (topic: PetSignal) => void): Unsubscribe;
     /** 패널이 캐릭터에게 시킨 말(꺼진 버튼을 눌렀을 때의 까닭). 말풍선으로 띄운다. */
     onTold(listener: (text: string) => void): Unsubscribe;
   };

@@ -1,4 +1,4 @@
-import { asanaMeetingSeenSchema, asanaMeetingSyncSchema } from '@deeri/shared';
+import { asanaAccountSchema, asanaMeetingNotifySchema, asanaMeetingSeenSchema, asanaMeetingSyncSchema } from '@deeri/shared';
 import type { FastifyInstance } from 'fastify';
 import { ok } from '../../lib/envelope.js';
 import { limited, RATE_LIMITS } from '../../lib/rateLimits.js';
@@ -18,5 +18,20 @@ export function registerAsanaMeetingRoutes(app: FastifyInstance, meetings: Asana
   app.post('/asana/meetings/seen', limit, async (request) => {
     const { user } = auth.authenticate(request.headers.authorization);
     return ok(meetings.markSeen(user.id, parseInput(asanaMeetingSeenSchema, request.body).gid));
+  });
+
+  app.put('/asana/account', limit, async (request) => {
+    const { user } = auth.authenticate(request.headers.authorization);
+    return ok(meetings.saveAccount(user.id, parseInput(asanaAccountSchema, request.body).gid));
+  });
+
+  app.delete('/asana/account', limit, async (request) => {
+    const { user } = auth.authenticate(request.headers.authorization);
+    return ok(meetings.removeAccount(user.id));
+  });
+
+  app.post('/asana/meetings/notify', limit, async (request) => {
+    const { user } = auth.authenticate(request.headers.authorization);
+    return ok(meetings.notify(user.id, parseInput(asanaMeetingNotifySchema, request.body).gids));
   });
 }

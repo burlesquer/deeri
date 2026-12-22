@@ -1,7 +1,10 @@
+import type { SignalTopic } from '@deeri/shared';
 import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Db } from './db/connection.js';
 import { createAsanaMeetingModule } from './features/asana/index.js';
+import { createSignalHub } from './features/signals/hub.js';
+import { registerSignalRoutes } from './features/signals/routes.js';
 import { registerCharacterSetHook } from './lib/characterSet.js';
 import { registerAuthRoutes } from './features/auth/routes.js';
 import type { AutoCollection } from './features/collections/autoService.js';
@@ -110,6 +113,10 @@ export async function buildServer(options: BuildAppOptions): Promise<Server> {
   }
 
   const users = createUserRepository(db);
+  const signals = createSignalHub();
+  /** 요청 없이 서버가 스스로 한 일(자동 취합 요청)을 그 팀에 알린다. */
+  const toTeam = (topic: SignalTopic) => (teamId: string): void =>
+    signals.toUsers(users.listByTeam(teamId).map((member) => member.id), topic);
   const sessions = createSessionRepository(db);
   const teams = createTeamRepository(db);
   const verification = createVerificationService({
@@ -129,6 +136,7 @@ export async function buildServer(options: BuildAppOptions): Promise<Server> {
     clock,
     log: app.log,
     options: options.welfare ?? {},
+    onAutoFired: toTeam('welfare'),
   });
   const { secretKey, slackVerifier, slackSenderFor } = options.welfare ?? {};
   const slackOptions = {
@@ -136,7 +144,7 @@ export async function buildServer(options: BuildAppOptions): Promise<Server> {
     ...(slackVerifier ? { slackVerifier } : {}),
     ...(slackSenderFor ? { slackSenderFor } : {}),
   };
-  const assets = createAssetModule({ db, users, teams, sender, clock, log: app.log, options: slackOptions });
+  const assets = createAssetModule({ db, users, teams, sender, clock, log: app.log, options: slackOptions, onAutoFired: toTeam('assets') });
   const holidays = createHolidayModule({ db, clock, log: app.log, options: options.holidays ?? {} });
   const weeklyReport = createWeeklyReportModule({
     db,
@@ -147,6 +155,7 @@ export async function buildServer(options: BuildAppOptions): Promise<Server> {
     clock,
     log: app.log,
     options: slackOptions,
+    onAutoFired: toTeam('weekly-report'),
   });
   const teamSpace = createTeamSpaceModule({ db, clock });
   const parking = createParkingModule({ db, users, teams, clock });
@@ -192,6 +201,8 @@ export async function buildServer(options: BuildAppOptions): Promise<Server> {
   // 끝난 취합의 엑셀은 끝났을 때의 내용이어야 한다: 무엇이든 바뀌기 전에 먼저 남긴다.
   const settlers = [welfare.settleLedgers, assets.settleLedgers, weeklyReport.settleLedgers];
   registerLedgerSettling(app, settlers);
+  // 무언가 바뀌면 열려 있는 앱에 알린다. 응답 훅이 뒤에 등록되는 모든 라우트에 걸리도록 먼저 붙인다.
+  registerSignalRoutes(app, { hub: signals, auth, users });
   // 프록시와 배포 스크립트가 서버가 떴는지 확인하는 주소. 로그인 없이 답하고 로그는 남기지 않는다.
   app.get('/health', { logLevel: 'silent' }, () => ok({ status: 'ok' }));
   // 앱 버전을 읽는 훅이 뒤에 등록되는 모든 라우트에 걸리도록 가장 먼저 붙인다.
@@ -217,7 +228,7 @@ export async function buildServer(options: BuildAppOptions): Promise<Server> {
   teamSpace.registerRoutes(app, auth);
   parking.registerRoutes(app, auth);
   holidays.registerRoutes(app, auth);
-  createAsanaMeetingModule({ db, clock }).registerRoutes(app, auth);
+  createAsanaMeetingModule({ db, clock, signal: (userIds) => signals.toUsers(userIds, 'asana') }).registerRoutes(app, auth);
 
   return { app, welfare, holidays, autoCollections: [welfare.auto, assets.auto, weeklyReport.auto] };
 }
